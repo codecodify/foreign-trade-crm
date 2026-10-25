@@ -26,6 +26,7 @@
     <properties>
         <java.version>25</java.version>
         <mybatis-plus.version>3.5.17</mybatis-plus.version>
+        <mybatis-spring.version>4.0.0</mybatis-spring.version>
         <archunit.version>1.5.0</archunit.version>
     </properties>
     <dependencyManagement>
@@ -61,6 +62,11 @@
                 <groupId>com.tngtech.archunit</groupId>
                 <artifactId>archunit</artifactId>
                 <version>${archunit.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mybatis</groupId>
+                <artifactId>mybatis-spring</artifactId>
+                <version>${mybatis-spring.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

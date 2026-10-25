@@ -2,13 +2,31 @@ package com.codecodify.crm.probe;
 
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
+import com.codecodify.crm.core.composition.CrmCoreConfiguration;
+import com.codecodify.crm.core.composition.support.persistence.MybatisPlusConfiguration;
+import com.codecodify.crm.core.composition.support.web.WebErrorResponseHandler;
 import com.codecodify.crm.core.server.CoreApplication;
+import com.codecodify.crm.core.modules.system.SystemModuleConfiguration;
+import com.codecodify.crm.core.modules.system.dept.application.port.DeptQueryPort;
+import com.codecodify.crm.core.modules.system.dept.domain.repository.DeptRepository;
+import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptMapper;
+import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptPersistenceAdapter;
 import com.zaxxer.hikari.HikariDataSource;
+import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.session.SqlSessionFactory;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.context.TypeExcludeFilter;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import javax.sql.DataSource;
+import java.util.Arrays;
+import java.util.Set;
 
 /** 仅将这个探针类加入正式 JAR 的类路径，不携带测试库或其他测试夹具。 */
 public final class RuntimeApplicationProbe {
@@ -19,6 +37,7 @@ public final class RuntimeApplicationProbe {
     public static void main(String[] args) {
         String source = CoreApplication.class.getResource("CoreApplication.class").toString();
         require(source.contains("BOOT-INF/classes/"), "启动类必须来自正式 Boot JAR：" + source);
+        verifyAssemblyDeclarations();
         try (var context = SpringApplication.run(CoreApplication.class,
                 "--spring.main.web-application-type=none",
                 "--spring.config.location=classpath:/",
@@ -26,7 +45,8 @@ public final class RuntimeApplicationProbe {
                 "--spring.datasource.url=jdbc:mysql://127.0.0.1:1/runtime_check?connectTimeout=250&socketTimeout=250",
                 "--spring.datasource.username=runtime-check",
                 "--spring.datasource.password=runtime-check",
-                "--spring.sql.init.mode=never")) {
+                "--spring.sql.init.mode=never",
+                "--spring.flyway.enabled=false")) {
             require(context.getBeansOfType(DataSource.class).size() == 1, "必须装配唯一 DataSource");
             require(context.getBeansOfType(SqlSessionFactory.class).size() == 1, "必须装配唯一 SqlSessionFactory");
             require(context.getBeansOfType(PlatformTransactionManager.class).size() == 1, "必须装配唯一事务管理器");
@@ -36,10 +56,73 @@ public final class RuntimeApplicationProbe {
                     "必须保留统一分页插件");
             require(!context.getBean(HikariDataSource.class).isRunning(), "装配检查不能启动连接池或访问数据库");
             var configuration = context.getBean(SqlSessionFactory.class).getConfiguration();
+            var adapter = context.getBean(DeptPersistenceAdapter.class);
+            require(context.getBeansOfType(DeptRepository.class).keySet().equals(Set.of("deptPersistenceAdapter")),
+                    "正式包必须只注册一个部门仓储实现");
+            require(context.getBeansOfType(DeptQueryPort.class).keySet().equals(Set.of("deptPersistenceAdapter")),
+                    "正式包必须只注册一个部门查询实现");
+            require(context.getBean(DeptRepository.class) == adapter && context.getBean(DeptQueryPort.class) == adapter,
+                    "两个部门端口必须由同一持久化适配器提供");
+            require(context.getBeansOfType(DeptMapper.class).keySet().equals(Set.of("deptMapper"))
+                    && Set.copyOf(configuration.getMapperRegistry().getMappers()).equals(Set.of(DeptMapper.class)),
+                    "正式包只注册 DeptMapper，不将领域仓储或应用端口当作 Mapper");
+            require(!context.containsBean("deptRepository") && !context.containsBean("deptQueryPort"),
+                    "正式包不得额外注册纯接口 Bean");
             require(configuration.isMapUnderscoreToCamelCase(), "必须读取 application.yaml 的映射配置");
             require(configuration.isArgNameBasedConstructorAutoMapping(), "必须读取 record 构造映射配置");
-            System.out.println("PACKAGED_RUNTIME_OK dataSources=1 sqlSessionFactories=1 transactionManagers=1");
+            System.out.println("PACKAGED_RUNTIME_OK dataSources=1 sqlSessionFactories=1 transactionManagers=1"
+                    + " departmentRepositories=1 departmentQueries=1 departmentMappers=1 assemblyDeclarations=verified");
         }
+    }
+
+    /** 同一份声明约束分别作用于单测类路径与正式包中实际加载的配置类。 */
+    public static void verifyAssemblyDeclarations() {
+        ComponentScan server = onlyComponentScan(CoreApplication.class);
+        require(server.value().length == 0 && server.basePackages().length == 0
+                        && server.basePackageClasses().length == 0 && server.useDefaultFilters()
+                        && server.includeFilters().length == 0,
+                "Server 组件扫描必须仅使用启动类所在包的默认范围");
+        require(hasTestExcludeFilter(server), "Server 必须保留 TypeExcludeFilter");
+        requireImports(CoreApplication.class, Set.of(CrmCoreConfiguration.class));
+
+        require(AnnotatedElementUtils.getMergedRepeatableAnnotations(CrmCoreConfiguration.class, ComponentScan.class)
+                .isEmpty(), "Composition 必须显式导入，不能通过组件扫描发现配置");
+        requireImports(CrmCoreConfiguration.class,
+                Set.of(SystemModuleConfiguration.class, MybatisPlusConfiguration.class, WebErrorResponseHandler.class));
+
+        ComponentScan system = onlyComponentScan(SystemModuleConfiguration.class);
+        require(system.value().length == 0 && system.basePackages().length == 0
+                        && Arrays.equals(system.basePackageClasses(), new Class<?>[]{SystemModuleConfiguration.class})
+                        && system.useDefaultFilters() && system.includeFilters().length == 0,
+                "System 组件扫描必须仅锚定 SystemModuleConfiguration 所在包");
+        require(hasTestExcludeFilter(system), "System 必须保留 TypeExcludeFilter");
+        MapperScan mappers = SystemModuleConfiguration.class.getAnnotation(MapperScan.class);
+        require(mappers != null && mappers.value().length == 0 && mappers.basePackages().length == 0
+                        && Arrays.equals(mappers.basePackageClasses(), new Class<?>[]{DeptMapper.class})
+                        && mappers.annotationClass() == Mapper.class && mappers.markerInterface() == Class.class,
+                "System Mapper 扫描必须仅锚定 DeptMapper 并按 Mapper 注解过滤");
+        for (Class<?> type : Set.of(CrmCoreConfiguration.class, SystemModuleConfiguration.class)) {
+            Configuration configuration = type.getAnnotation(Configuration.class);
+            require(configuration != null && !configuration.proxyBeanMethods(), "模块配置不应代理 Bean 方法：" + type);
+        }
+    }
+
+    private static ComponentScan onlyComponentScan(Class<?> type) {
+        Set<ComponentScan> scans = AnnotatedElementUtils.getMergedRepeatableAnnotations(type, ComponentScan.class);
+        require(scans.size() == 1, "配置必须只有一份明确的组件扫描声明：" + type);
+        return scans.iterator().next();
+    }
+
+    private static boolean hasTestExcludeFilter(ComponentScan scan) {
+        return Arrays.stream(scan.excludeFilters()).anyMatch(filter -> filter.type() == FilterType.CUSTOM
+                && Arrays.asList(filter.classes()).contains(TypeExcludeFilter.class));
+    }
+
+    private static void requireImports(Class<?> type, Set<Class<?>> expected) {
+        Import imports = type.getAnnotation(Import.class);
+        require(imports != null && imports.value().length == expected.size()
+                        && Set.copyOf(Arrays.asList(imports.value())).equals(expected),
+                "配置必须显式导入约定的模块/支撑入口：" + type);
     }
 
     private static void require(boolean condition, String message) {

@@ -1,0 +1,64 @@
+package com.codecodify.crm.core.server.architecture;
+
+import com.tngtech.archunit.core.domain.JavaClasses;
+
+import java.util.Set;
+
+import static com.codecodify.crm.core.server.architecture.ArchitectureTestSupport.allowedDependencies;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+
+/** 可按业务子域根包复用的 HTTP 组织规则；允许职责包继续按真实用例分组。 */
+public final class WebPackageRules {
+    private static final Set<String> JSON_ANNOTATION_DEFAULTS = Set.of(
+            "tools.jackson.databind.KeyDeserializer$None",
+            "tools.jackson.databind.ValueDeserializer$None",
+            "tools.jackson.databind.util.Converter$None");
+
+    private WebPackageRules() {
+    }
+
+    public static void checkLayout(JavaClasses production, String webRoot) {
+        // 总入口非空，避免根包拼写错误导致整组约束被跳过。
+        classes().that().resideInAPackage(webRoot + "..")
+                .should().resideInAnyPackage(webRoot, webRoot + ".controller..", webRoot + ".request..",
+                        webRoot + ".response..", webRoot + ".binding..").check(production);
+        // 控制器可以保留根包，也可以在确有多个入口时统一归 controller/。
+        classes().that().resideInAnyPackage(webRoot, webRoot + ".controller..")
+                .and().areTopLevelClasses().should().haveSimpleNameEndingWith("Controller")
+                .allowEmptyShould(true).check(production);
+        classes().that().resideInAPackage(webRoot + "..").and().areTopLevelClasses()
+                .and().haveSimpleNameEndingWith("Controller")
+                .should().resideInAnyPackage(webRoot, webRoot + ".controller..")
+                .allowEmptyShould(true).check(production);
+        classes().that().resideInAPackage(webRoot + "..").and().areTopLevelClasses()
+                .and().haveSimpleNameEndingWith("Request")
+                .should().resideInAPackage(webRoot + ".request..")
+                .allowEmptyShould(true).check(production);
+        classes().that().resideInAPackage(webRoot + "..").and().areTopLevelClasses()
+                .and().haveSimpleNameEndingWith("Response")
+                .should().resideInAPackage(webRoot + ".response..")
+                .allowEmptyShould(true).check(production);
+        // 同包协议枚举和嵌套条目不要求 Request/Response 后缀，但仍受依赖规则约束。
+    }
+
+    public static void checkModels(JavaClasses production, String webRoot, String dtoRoot,
+                                   Set<String> additionalResponseTypes) {
+        classes().that().resideInAPackage(webRoot + ".request..")
+                .should().onlyDependOnClassesThat(allowedDependencies(
+                        Set.of("java", webRoot + ".request", webRoot + ".binding", dtoRoot,
+                                "jakarta.validation", "tools.jackson.databind.annotation"), JSON_ANNOTATION_DEFAULTS))
+                .allowEmptyShould(true).check(production);
+        classes().that().resideInAPackage(webRoot + ".response..")
+                .should().onlyDependOnClassesThat(allowedDependencies(
+                        Set.of("java", webRoot + ".response", dtoRoot), additionalResponseTypes))
+                .allowEmptyShould(true).check(production);
+    }
+
+    public static void checkBinding(JavaClasses production, String webRoot, String dtoRoot) {
+        classes().that().resideInAPackage(webRoot + ".binding..")
+                .should().onlyDependOnClassesThat(allowedDependencies(
+                        Set.of("java", webRoot + ".binding", dtoRoot,
+                                "org.springframework.stereotype", "tools.jackson"), Set.of()))
+                .allowEmptyShould(true).check(production);
+    }
+}

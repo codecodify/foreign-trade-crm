@@ -5,10 +5,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -23,6 +28,83 @@ class PackagedRuntimeIT {
 
     @TempDir
     Path temporaryDirectory;
+
+    @Test
+    void embeddedLibrariesMatchOrdinaryArtifactsEntryForEntry() throws Exception {
+        Path root = Path.of(System.getProperty("crm.project-root")).toRealPath();
+        String version = System.getProperty("crm.project-version");
+        try (var archive = new ZipFile(applicationJar.toFile())) {
+            for (String module : List.of("common", "system-api", "system", "composition")) {
+                String name = "crm-core-" + module + "-" + version + ".jar";
+                var entry = archive.getEntry("BOOT-INF/lib/" + name);
+                assertThat(entry).as("必须包含普通库 %s", name).isNotNull();
+                Path extracted = temporaryDirectory.resolve(name);
+                try (var input = archive.getInputStream(entry)) {
+                    Files.copy(input, extracted);
+                }
+                Path ordinary = root.resolve("crm-core-" + module + "/target/" + name);
+                try (var nested = new ZipFile(extracted.toFile()); var expected = new ZipFile(ordinary.toFile())) {
+                    assertThat(archiveContent(nested)).as("嵌套库的类和资源必须与普通制品一致：%s", module)
+                            .containsExactlyInAnyOrderEntriesOf(archiveContent(expected));
+                }
+            }
+        }
+    }
+
+    /** 比较解压后的完整内容，避免 ZIP 条目顺序、压缩方式和时间戳导致误报。 */
+    private Map<String, String> archiveContent(ZipFile archive) throws Exception {
+        var result = new TreeMap<String, String>();
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        for (var entry : archive.stream().filter(item -> !item.isDirectory()).toList()) {
+            try (var input = archive.getInputStream(entry)) {
+                String hash = HexFormat.of().formatHex(digest.digest(input.readAllBytes()));
+                if (result.put(entry.getName(), hash) != null) {
+                    throw new IllegalStateException("制品存在重复条目：" + entry.getName());
+                }
+            }
+        }
+        return result;
+    }
+
+    @Test
+    void departmentApiConsumerCompilesAndRunsWithOnlyOrdinaryContractJars() throws Exception {
+        Path root = Path.of(System.getProperty("crm.project-root")).toRealPath();
+        String version = System.getProperty("crm.project-version");
+        var libraries = new java.util.ArrayList<String>();
+        for (String module : List.of("common", "system-api")) {
+            Path jar = root.resolve("crm-core-" + module + "/target/crm-core-" + module + "-" + version + ".jar");
+            Path copy = temporaryDirectory.resolve(jar.getFileName());
+            Files.copy(jar, copy);
+            libraries.add(copy.toString());
+        }
+        String contracts = String.join(File.pathSeparator, libraries);
+        Path classes = Files.createDirectory(temporaryDirectory.resolve("consumer-classes"));
+        Path source = root.resolve("crm-core-server/src/test/java/com/codecodify/crm/probe/DeptApiConsumerProbe.java");
+        // 再次编译源探针，防止 Maven 测试类路径掩盖对实现或框架的依赖。
+        runContractProbe(List.of(Path.of(System.getProperty("java.home"), "bin", "javac").toString(),
+                "--release", "25", "-proc:none", "-cp", contracts, "-d", classes.toString(), source.toString()),
+                temporaryDirectory.resolve("consumer-compile.log"));
+        String output = runContractProbe(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", classes + File.pathSeparator + contracts, "com.codecodify.crm.probe.DeptApiConsumerProbe"),
+                temporaryDirectory.resolve("consumer-runtime.log"));
+        assertThat(output).contains("DEPT_API_CONSUMER_OK fields=5 methods=5");
+    }
+
+    private String runContractProbe(List<String> command, Path log) throws Exception {
+        var process = new ProcessBuilder(command).directory(temporaryDirectory.toFile())
+                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try {
+            assertThat(process.waitFor(30, TimeUnit.SECONDS)).as("公开契约探针超时：%s", log).isTrue();
+            String output = Files.readString(log);
+            assertThat(process.exitValue()).as(output).isZero();
+            return output;
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
+                process.waitFor(5, TimeUnit.SECONDS);
+            }
+        }
+    }
 
     @Test
     void executableArchiveContainsRuntimeDependenciesAndExcludesTestFiles() throws IOException {
@@ -44,12 +126,21 @@ class PackagedRuntimeIT {
                 }
                 try (var nested = new ZipFile(nestedJar.toFile())) {
                     assertThat(nested.stream().map(ZipEntry::getName).toList())
-                            .noneMatch(nestedName -> nestedName.startsWith("BOOT-INF/"));
+                            .noneMatch(nestedName -> nestedName.startsWith("BOOT-INF/")
+                                    || nestedName.contains("OutsidePersistenceMapperProbe")
+                                    || nestedName.contains("UnannotatedMapperProbe")
+                                    || nestedName.contains("DeptItApplication")
+                                    || nestedName.contains("UnselectedModuleConfiguration")
+                                    || nestedName.contains("UnselectedCompositionConfiguration"));
                 }
             }
             assertThat(entries).noneMatch(name -> name.contains("application-local")
                     || name.contains("PersistenceProbe") || name.contains("TestConfiguration")
-                    || name.contains("RuntimeApplicationProbe") || name.contains("ModuleAssemblyTest")
+                    || name.contains("RuntimeApplicationProbe") || name.contains("DeptApiConsumerProbe")
+                    || name.contains("OutsidePersistenceMapperProbe") || name.contains("UnannotatedMapperProbe")
+                    || name.contains("DeptItApplication") || name.contains("UnselectedModuleConfiguration")
+                    || name.contains("UnselectedCompositionConfiguration")
+                    || name.contains("ModuleAssemblyTest")
                     || name.startsWith("BOOT-INF/lib/lombok-") || name.startsWith("BOOT-INF/lib/archunit-")
                     || name.startsWith("BOOT-INF/lib/spring-boot-test") || name.startsWith("BOOT-INF/lib/junit-")
                     || name.startsWith("BOOT-INF/lib/mockito-"));
@@ -78,6 +169,8 @@ class PackagedRuntimeIT {
             String output = Files.readString(log);
             assertThat(process.exitValue()).as(output).isZero();
             assertThat(output).contains("PACKAGED_RUNTIME_OK dataSources=1 sqlSessionFactories=1 transactionManagers=1");
+            assertThat(output).contains("departmentRepositories=1 departmentQueries=1 departmentMappers=1");
+            assertThat(output).contains("assemblyDeclarations=verified");
         } finally {
             if (process.isAlive()) {
                 process.destroyForcibly();

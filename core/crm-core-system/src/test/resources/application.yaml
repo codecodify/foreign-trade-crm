@@ -1,0 +1,3 @@
+spring:
+  config:
+    import: optional:file:../crm-core-server/config/application-local.yaml

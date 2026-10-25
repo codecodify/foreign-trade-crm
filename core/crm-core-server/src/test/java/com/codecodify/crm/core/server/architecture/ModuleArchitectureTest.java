@@ -1,24 +1,21 @@
-package com.codecodify.crm.core.server;
+package com.codecodify.crm.core.server.architecture;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
-import com.tngtech.archunit.core.importer.ClassFileImporter;
-import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.Set;
 
+import static com.codecodify.crm.core.server.architecture.ArchitectureTestSupport.*;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static org.assertj.core.api.Assertions.assertThat;
 
+/** 全局模块方向与公开契约；业务子域规则由各自架构测试维护。 */
 class ModuleArchitectureTest {
+    private static final JavaClasses PRODUCTION = productionClasses();
 
-    private static final String ROOT = "com.codecodify.crm.core";
-    private static final JavaClasses PRODUCTION = new ClassFileImporter()
-            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-            .importPackages(ROOT);
     private static final Map<String, Set<String>> ALLOWED_DEPENDENCIES = Map.of(
             "common", Set.of(),
             "system-api", Set.of("common"),
@@ -48,7 +45,7 @@ class ModuleArchitectureTest {
 
     @Test
     void commonAndSystemApiRemainPureJava() {
-        // 当前只有包说明；业务类型出现后自动受约束，不为让测试非空而造占位模型。
+        // 公开契约及错误码保持纯 Java，不让框架类型进入消费者类路径。
         classes().that().resideInAPackage(ROOT + ".common..")
                 .should().onlyDependOnClassesThat()
                 .resideInAnyPackage("java..", ROOT + ".common..")
@@ -68,7 +65,4 @@ class ModuleArchitectureTest {
         throw new AssertionError("生产类型缺少模块归属：" + type.getName());
     }
 
-    private static boolean isInPackage(JavaClass type, String packageName) {
-        return type.getPackageName().equals(packageName) || type.getPackageName().startsWith(packageName + ".");
-    }
 }

@@ -3,8 +3,22 @@ package com.codecodify.crm.core.server;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.codecodify.crm.core.composition.CrmCoreConfiguration;
+import com.codecodify.crm.core.composition.unselected.UnselectedCompositionConfiguration;
 import com.codecodify.crm.core.modules.system.SystemModuleConfiguration;
+import com.codecodify.crm.core.modules.system.dept.application.port.DeptQueryPort;
+import com.codecodify.crm.core.modules.system.dept.domain.repository.DeptRepository;
+import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptMapper;
+import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptPersistenceAdapter;
+import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.UnannotatedMapperProbe;
+import com.codecodify.crm.core.modules.system.scanning.OutsidePersistenceMapperProbe;
+import com.codecodify.crm.core.modules.unselected.UnselectedModuleConfiguration;
+import com.codecodify.crm.probe.RuntimeApplicationProbe;
+import com.zaxxer.hikari.HikariDataSource;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.Test;
+import org.mybatis.spring.annotation.MapperScan;
+import org.mybatis.spring.mapper.MapperFactoryBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
@@ -14,7 +28,11 @@ import javax.sql.DataSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(classes = CoreApplication.class, webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration")
+        properties = {
+                "spring.datasource.url=jdbc:mysql://127.0.0.1:1/assembly_check?connectTimeout=250&socketTimeout=250",
+                "spring.datasource.username=assembly-check",
+                "spring.datasource.password=assembly-check",
+                "spring.flyway.enabled=false"})
 class ModuleAssemblyTest {
 
     @Autowired
@@ -24,7 +42,7 @@ class ModuleAssemblyTest {
     void applicationExplicitlyAssemblesCoreWithoutScanningUnselectedPackages() {
         assertThat(context.getBeansOfType(CrmCoreConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(SystemModuleConfiguration.class)).hasSize(1);
-        assertThat(context.getBeansOfType(DataSource.class)).isEmpty();
+        assertThat(context.getBeansOfType(DataSource.class)).hasSize(1);
         assertThat(context.containsBean("unselectedMarker")).isFalse();
         assertThat(context.getBeansOfType(MybatisPlusInterceptor.class)).hasSize(1);
         assertThat(context.getBean(MybatisPlusInterceptor.class).getInterceptors())
@@ -35,5 +53,51 @@ class ModuleAssemblyTest {
     void topLevelTestConfigurationsAreExcludedUnlessExplicitlyImported() {
         assertThat(context.containsBean("systemTestOnlyMarker")).isFalse();
         assertThat(context.containsBean("serverTestOnlyMarker")).isFalse();
+    }
+
+    @Test
+    void componentScanningDoesNotSelectUnimportedModuleOrCompositionConfigurations() {
+        assertThat(context.getBeansOfType(UnselectedModuleConfiguration.class)).isEmpty();
+        assertThat(context.getBeansOfType(UnselectedCompositionConfiguration.class)).isEmpty();
+        assertThat(context.containsBean("unselectedModuleMarker")).isFalse();
+        assertThat(context.containsBean("unselectedCompositionMarker")).isFalse();
+    }
+
+    @Test
+    void assemblyDeclarationsKeepComponentScopesAndImportsExplicit() {
+        RuntimeApplicationProbe.verifyAssemblyDeclarations();
+    }
+
+    @Test
+    void mapperScanIsLimitedToDepartmentPersistenceAndRequiresMapperAnnotation() {
+        var scan = SystemModuleConfiguration.class.getAnnotation(MapperScan.class);
+        assertThat(scan).isNotNull();
+        assertThat(scan.basePackageClasses()).containsExactly(DeptMapper.class);
+        assertThat(scan.basePackages()).isEmpty();
+        assertThat(scan.value()).isEmpty();
+        assertThat(scan.annotationClass()).isEqualTo(Mapper.class);
+        assertThat(scan.markerInterface()).isEqualTo(Class.class);
+    }
+
+    @Test
+    void departmentPersistenceBeansAreUniqueAndPortsAreNotMappers() {
+        var adapter = context.getBean(DeptPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(DeptRepository.class)).containsOnlyKeys("deptPersistenceAdapter");
+        assertThat(context.getBeansOfType(DeptQueryPort.class)).containsOnlyKeys("deptPersistenceAdapter");
+        assertThat(context.getBean(DeptRepository.class)).isSameAs(adapter);
+        assertThat(context.getBean(DeptQueryPort.class)).isSameAs(adapter);
+        assertThat(context.getBeansOfType(DeptMapper.class)).containsOnlyKeys("deptMapper");
+        assertThat(context.getBean("&deptMapper")).isInstanceOf(MapperFactoryBean.class);
+        assertThat(context.containsBean("deptRepository")).isFalse();
+        assertThat(context.containsBean("deptQueryPort")).isFalse();
+
+        // 两个接口确实在测试类路径上：包外有 @Mapper，包内没有 @Mapper，均不应被注册。
+        assertThat(OutsidePersistenceMapperProbe.class.isAnnotationPresent(Mapper.class)).isTrue();
+        assertThat(UnannotatedMapperProbe.class.isAnnotationPresent(Mapper.class)).isFalse();
+        assertThat(context.getBeansOfType(OutsidePersistenceMapperProbe.class)).isEmpty();
+        assertThat(context.getBeansOfType(UnannotatedMapperProbe.class)).isEmpty();
+        assertThat(context.getBean(SqlSessionFactory.class).getConfiguration().getMapperRegistry().getMappers())
+                .containsExactlyInAnyOrder(DeptMapper.class);
+        assertThat(context.getBean(HikariDataSource.class).isRunning()).isFalse();
     }
 }
