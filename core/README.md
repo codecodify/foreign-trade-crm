@@ -55,7 +55,13 @@ java -jar target/crm-core-server-0.0.1-SNAPSHOT.jar --spring.profiles.active=loc
 
 集成验证只创建当前连接内的临时表，不创建永久业务表。其他部署环境通过 `CRM_DB_URL`、`CRM_DB_USERNAME`、`CRM_DB_PASSWORD` 提供数据库配置。
 
-默认 verify 执行模块方向、纯 Java 边界和显式装配测试，不连接数据库；`mysql-it` 才执行真实接入 IT。Lombok 当前仅用于 Server 的测试夹具，业务实体出现后在所属实现模块配置处理器。
+默认 verify 执行 5 项单元测试和 8 项不访问数据库的集成回归：模块方向、纯 Java 边界、显式装配、测试配置隔离、正式 JAR 的内容和数据库 Bean 装配、真实 Maven 依赖策略正反例。`mysql-it` 额外执行 1 项真实 MySQL 接入 IT。
+
+Common/API 在 validate 阶段执行 Enforcer 白名单检查，包括父 POM 继承和传递依赖：Common 无非 test 依赖，API 的非 test 依赖仅允许 Common；test 库不受此限制。Maven 策略 IT 在临时目录复制真实 POM 并离线调用当前 Maven，不修改工作区或本地制品。
+
+打包检查只将一个探针类附加到正式 JAR 的类路径，不加入测试库或其他夹具；检查数据源、SqlSessionFactory、事务管理器和分页配置，但不启动连接池。MyBatis-Plus Starter 仅经 Composition 作为生产依赖传入，Server 不用 test 声明覆盖它。System 扫描保留 TypeExcludeFilter，测试配置须显式导入。
+
+Failsafe 的默认安全回归与 mysql-it 使用独立执行和 summary 文件。Lombok 当前仅用于 Server 的测试夹具，业务实体出现后在所属实现模块配置处理器。
 
 ## 数据模型约定
 
