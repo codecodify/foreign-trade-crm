@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.codecodify.crm</groupId>
+        <artifactId>core</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+    <artifactId>crm-core-system-api</artifactId>
+    <name>CRM Core System API</name>
+    <description>System 的纯 Java 公开契约</description>
+    <dependencies>
+        <dependency>
+            <groupId>com.codecodify.crm</groupId>
+            <artifactId>crm-core-common</artifactId>
+        </dependency>
+    </dependencies>
+</project>

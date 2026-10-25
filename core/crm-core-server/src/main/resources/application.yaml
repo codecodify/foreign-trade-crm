@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: core
+  datasource:
+    url: ${CRM_DB_URL}
+    username: ${CRM_DB_USERNAME}
+    password: ${CRM_DB_PASSWORD}
+  sql:
+    init:
+      mode: never
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    arg-name-based-constructor-auto-mapping: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: assign_id
+      logic-delete-field: deletedMillis
+      logic-not-delete-value: 0
+      logic-delete-value: "CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000 AS UNSIGNED)"
