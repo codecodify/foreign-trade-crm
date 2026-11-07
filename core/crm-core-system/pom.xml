@@ -37,6 +37,11 @@
             <artifactId>mybatis-plus-core</artifactId>
         </dependency>
         <dependency>
+            <!-- 用户分页查询使用 Page 与 composition 的分页拦截器协同 -->
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-extension</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.mybatis</groupId>
             <artifactId>mybatis-spring</artifactId>
         </dependency>
@@ -88,6 +93,12 @@
         <dependency>
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-spring-boot4-starter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- UserIT 的分页拦截器与 composition 使用同一实现 -->
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-jsqlparser</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -178,6 +189,7 @@
                                 <configuration>
                                     <includes>
                                         <include>**/DeptIT.java</include>
+                                        <include>**/UserIT.java</include>
                                     </includes>
                                     <summaryFile>${project.build.directory}/failsafe-reports/mysql-it-summary.xml</summaryFile>
                                     <systemPropertyVariables>

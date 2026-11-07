@@ -170,6 +170,7 @@ class PackagedRuntimeIT {
             assertThat(process.exitValue()).as(output).isZero();
             assertThat(output).contains("PACKAGED_RUNTIME_OK dataSources=1 sqlSessionFactories=1 transactionManagers=1");
             assertThat(output).contains("departmentRepositories=1 departmentQueries=1 departmentMappers=1");
+            assertThat(output).contains("userRepositories=1 userQueries=1 userDeptPorts=1 userMappers=1");
             assertThat(output).contains("assemblyDeclarations=verified");
         } finally {
             if (process.isAlive()) {

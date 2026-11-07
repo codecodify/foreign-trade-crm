@@ -92,6 +92,8 @@ class DeptLeaderValidatorConfigurationTest {
         context.registerBean(DeptQueryPort.class, () -> queries);
         context.registerBean(Clock.class, Clock::systemUTC);
         context.registerBean(AuditOperatorResolver.class, () -> () -> 0L);
+        context.registerBean(com.codecodify.crm.core.modules.system.support.transaction.SystemWriteTransactions.class,
+                com.codecodify.crm.testing.system.DirectSystemTransactions::stub);
         context.registerBean(DeptApplicationService.class);
         return context;
     }

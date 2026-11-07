@@ -16,6 +16,7 @@ import com.codecodify.crm.core.modules.system.dept.application.dto.DeptListQuery
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptUpdateCommand;
 import com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -70,8 +71,10 @@ class DeptIT {
     DeptMapper deptMapper;
     @Autowired
     DeptApi deptApi;
-    /** 仅为事务回归提供引用保护反例，不代表用户/角色保护已实现。 */
-    @MockitoBean
+    /**
+     * 仅为事务回归提供引用保护反例；显式替换用户域守卫，不代表 05 角色引用保护已实现。
+     */
+    @MockitoBean(name = "userDeptDeleteGuard")
     DeptDeleteGuard referenceGuard;
     @Autowired
     JdbcTemplate jdbcTemplate;
@@ -88,6 +91,15 @@ class DeptIT {
 
     TransactionTemplate transactionTemplate() {
         return new TransactionTemplate(transactionManager);
+    }
+
+    @BeforeEach
+    void seedLeaderUser() {
+        // 用户模块的负责人校验已注册：为既有用例提供固定启用负责人（id=42）。
+        jdbcTemplate.update("""
+                INSERT INTO sys_user (id, username, password, nickname, creator, updater)
+                VALUES (42, 'dept-it-leader', '$2a$10$placeholderhashfordeptitonly0000000000000', '部门负责人', 0, 0)
+                """);
     }
 
     @AfterEach

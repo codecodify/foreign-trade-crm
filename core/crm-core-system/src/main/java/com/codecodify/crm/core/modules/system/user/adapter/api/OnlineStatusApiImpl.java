@@ -1,0 +1,48 @@
+package com.codecodify.crm.core.modules.system.user.adapter.api;
+
+import com.codecodify.crm.core.modules.system.api.user.OnlineStatusApi;
+import com.codecodify.crm.core.modules.system.api.user.WorkTimeRangeDto;
+import com.codecodify.crm.core.modules.system.user.application.OnlineStatusService;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.Set;
+
+/** 在线状态公开 API 适配；班次事实（含时区）由应用服务组装。 */
+@Service
+public class OnlineStatusApiImpl implements OnlineStatusApi {
+
+    /** 在线与工作时间应用服务。 */
+    private final OnlineStatusService onlineStatusService;
+
+    public OnlineStatusApiImpl(OnlineStatusService onlineStatusService) {
+        this.onlineStatusService = onlineStatusService;
+    }
+
+    /** 判断用户是否启用且存在有效会话。 */
+    @Override
+    public boolean isOnline(long userId) {
+        return onlineStatusService.isOnline(userId);
+    }
+
+    /** 返回给定 ID 中在线的子集；对外契约自行保证快照。 */
+    @Override
+    public Set<Long> getOnlineUserIds(Collection<Long> userIds) {
+        return Set.copyOf(onlineStatusService.getOnlineUserIds(userIds));
+    }
+
+    /** 查询班次时段；date 参数由具体班次语义保留。 */
+    @Override
+    public WorkTimeRangeDto getWorkTimeRange(long userId, LocalDate date) {
+        var range = onlineStatusService.getWorkTimeRange(userId);
+        return new WorkTimeRangeDto(range.start(), range.end(), range.zoneId(), range.overridden());
+    }
+
+    /** 判断时刻是否在用户工作时间内。 */
+    @Override
+    public boolean isInWorkTime(long userId, Instant instant) {
+        return onlineStatusService.isInWorkTime(userId, instant);
+    }
+}

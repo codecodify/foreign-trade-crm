@@ -11,6 +11,11 @@ import com.codecodify.crm.core.modules.system.dept.application.port.DeptQueryPor
 import com.codecodify.crm.core.modules.system.dept.domain.repository.DeptRepository;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptMapper;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptPersistenceAdapter;
+import com.codecodify.crm.core.modules.system.user.application.port.UserDeptPort;
+import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
+import com.codecodify.crm.core.modules.system.user.domain.repository.UserRepository;
+import com.codecodify.crm.core.modules.system.user.infrastructure.persistence.UserMapper;
+import com.codecodify.crm.core.modules.system.user.infrastructure.persistence.UserPersistenceAdapter;
 import com.zaxxer.hikari.HikariDataSource;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.session.SqlSessionFactory;
@@ -64,14 +69,31 @@ public final class RuntimeApplicationProbe {
             require(context.getBean(DeptRepository.class) == adapter && context.getBean(DeptQueryPort.class) == adapter,
                     "两个部门端口必须由同一持久化适配器提供");
             require(context.getBeansOfType(DeptMapper.class).keySet().equals(Set.of("deptMapper"))
-                    && Set.copyOf(configuration.getMapperRegistry().getMappers()).equals(Set.of(DeptMapper.class)),
-                    "正式包只注册 DeptMapper，不将领域仓储或应用端口当作 Mapper");
+                    && Set.copyOf(configuration.getMapperRegistry().getMappers())
+                            .equals(Set.of(DeptMapper.class, UserMapper.class)),
+                    "正式包只注册部门与用户 Mapper，不将领域仓储或应用端口当作 Mapper");
             require(!context.containsBean("deptRepository") && !context.containsBean("deptQueryPort"),
                     "正式包不得额外注册纯接口 Bean");
+            var userAdapter = context.getBean(UserPersistenceAdapter.class);
+            require(context.getBeansOfType(UserRepository.class).keySet().equals(Set.of("userPersistenceAdapter")),
+                    "正式包必须只注册一个用户仓储实现");
+            require(context.getBeansOfType(UserQueryPort.class).keySet().equals(Set.of("userPersistenceAdapter")),
+                    "正式包必须只注册一个用户查询实现");
+            require(context.getBeansOfType(UserDeptPort.class).keySet().equals(Set.of("userPersistenceAdapter")),
+                    "正式包必须只注册一个用户部门引用端口实现");
+            require(context.getBean(UserRepository.class) == userAdapter
+                    && context.getBean(UserQueryPort.class) == userAdapter
+                    && context.getBean(UserDeptPort.class) == userAdapter,
+                    "三个用户端口必须由同一持久化适配器提供");
+            require(context.getBeansOfType(UserMapper.class).keySet().equals(Set.of("userMapper")),
+                    "正式包必须只注册一个用户 Mapper");
+            require(!context.containsBean("userRepository") && !context.containsBean("userQueryPort")
+                    && !context.containsBean("userDeptPort"), "用户纯接口同样不得注册为 Bean");
             require(configuration.isMapUnderscoreToCamelCase(), "必须读取 application.yaml 的映射配置");
             require(configuration.isArgNameBasedConstructorAutoMapping(), "必须读取 record 构造映射配置");
             System.out.println("PACKAGED_RUNTIME_OK dataSources=1 sqlSessionFactories=1 transactionManagers=1"
-                    + " departmentRepositories=1 departmentQueries=1 departmentMappers=1 assemblyDeclarations=verified");
+                    + " departmentRepositories=1 departmentQueries=1 departmentMappers=1"
+                    + " userRepositories=1 userQueries=1 userDeptPorts=1 userMappers=1 assemblyDeclarations=verified");
         }
     }
 
@@ -98,9 +120,10 @@ public final class RuntimeApplicationProbe {
         require(hasTestExcludeFilter(system), "System 必须保留 TypeExcludeFilter");
         MapperScan mappers = SystemModuleConfiguration.class.getAnnotation(MapperScan.class);
         require(mappers != null && mappers.value().length == 0 && mappers.basePackages().length == 0
-                        && Arrays.equals(mappers.basePackageClasses(), new Class<?>[]{DeptMapper.class})
+                        && Arrays.equals(mappers.basePackageClasses(),
+                                new Class<?>[]{DeptMapper.class, UserMapper.class})
                         && mappers.annotationClass() == Mapper.class && mappers.markerInterface() == Class.class,
-                "System Mapper 扫描必须仅锚定 DeptMapper 并按 Mapper 注解过滤");
+                "System Mapper 扫描必须仅锚定各子域持久化包并按 Mapper 注解过滤");
         for (Class<?> type : Set.of(CrmCoreConfiguration.class, SystemModuleConfiguration.class)) {
             Configuration configuration = type.getAnnotation(Configuration.class);
             require(configuration != null && !configuration.proxyBeanMethods(), "模块配置不应代理 Bean 方法：" + type);

@@ -69,6 +69,8 @@ final class DeptTestDatabase {
             // 验证和清理必须复用同一物理连接，不能先验证一个连接再在另一个连接删除。
             verify(connection);
             try (var statement = connection.createStatement()) {
+                // 用户模块共享同一 System 库；一并清理本域种入的负责人夹具。
+                statement.executeUpdate("DELETE FROM sys_user");
                 statement.executeUpdate("DELETE FROM sys_dept WHERE id <> 100");
             }
         }

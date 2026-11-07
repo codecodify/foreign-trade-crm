@@ -10,6 +10,11 @@ import com.codecodify.crm.core.modules.system.dept.domain.repository.DeptReposit
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptMapper;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptPersistenceAdapter;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.UnannotatedMapperProbe;
+import com.codecodify.crm.core.modules.system.user.application.port.UserDeptPort;
+import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
+import com.codecodify.crm.core.modules.system.user.domain.repository.UserRepository;
+import com.codecodify.crm.core.modules.system.user.infrastructure.persistence.UserMapper;
+import com.codecodify.crm.core.modules.system.user.infrastructure.persistence.UserPersistenceAdapter;
 import com.codecodify.crm.core.modules.system.scanning.OutsidePersistenceMapperProbe;
 import com.codecodify.crm.core.modules.unselected.UnselectedModuleConfiguration;
 import com.codecodify.crm.probe.RuntimeApplicationProbe;
@@ -69,14 +74,30 @@ class ModuleAssemblyTest {
     }
 
     @Test
-    void mapperScanIsLimitedToDepartmentPersistenceAndRequiresMapperAnnotation() {
+    void mapperScanIsLimitedToRegisteredPersistencePackagesAndRequiresMapperAnnotation() {
         var scan = SystemModuleConfiguration.class.getAnnotation(MapperScan.class);
         assertThat(scan).isNotNull();
-        assertThat(scan.basePackageClasses()).containsExactly(DeptMapper.class);
+        assertThat(scan.basePackageClasses()).containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class);
         assertThat(scan.basePackages()).isEmpty();
         assertThat(scan.value()).isEmpty();
         assertThat(scan.annotationClass()).isEqualTo(Mapper.class);
         assertThat(scan.markerInterface()).isEqualTo(Class.class);
+    }
+
+    @Test
+    void userPersistenceBeansAreUniqueAndPortsAreNotMappers() {
+        var adapter = context.getBean(UserPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(UserRepository.class)).containsOnlyKeys("userPersistenceAdapter");
+        assertThat(context.getBeansOfType(UserQueryPort.class)).containsOnlyKeys("userPersistenceAdapter");
+        assertThat(context.getBeansOfType(UserDeptPort.class)).containsOnlyKeys("userPersistenceAdapter");
+        assertThat(context.getBean(UserRepository.class)).isSameAs(adapter);
+        assertThat(context.getBean(UserQueryPort.class)).isSameAs(adapter);
+        assertThat(context.getBean(UserDeptPort.class)).isSameAs(adapter);
+        assertThat(context.getBeansOfType(UserMapper.class)).containsOnlyKeys("userMapper");
+        assertThat(context.getBean("&userMapper")).isInstanceOf(MapperFactoryBean.class);
+        assertThat(context.containsBean("userRepository")).isFalse();
+        assertThat(context.containsBean("userQueryPort")).isFalse();
+        assertThat(context.containsBean("userDeptPort")).isFalse();
     }
 
     @Test
@@ -97,7 +118,7 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(OutsidePersistenceMapperProbe.class)).isEmpty();
         assertThat(context.getBeansOfType(UnannotatedMapperProbe.class)).isEmpty();
         assertThat(context.getBean(SqlSessionFactory.class).getConfiguration().getMapperRegistry().getMappers())
-                .containsExactlyInAnyOrder(DeptMapper.class);
+                .containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class);
         assertThat(context.getBean(HikariDataSource.class).isRunning()).isFalse();
     }
 }

@@ -15,6 +15,7 @@ import com.codecodify.crm.core.modules.system.dept.domain.model.DeptName;
 import com.codecodify.crm.core.modules.system.dept.domain.model.DeptStatus;
 import com.codecodify.crm.core.modules.system.dept.domain.repository.DeptRepository;
 import com.codecodify.crm.core.modules.system.support.audit.AuditOperatorResolver;
+import com.codecodify.crm.core.modules.system.support.transaction.SystemWriteTransactions;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,22 +43,28 @@ public class DeptApplicationService {
     /** 启动时解析可选单实现；缺失允许，候选歧义由 Spring 阻止启动。 */
     private final Optional<DeptLeaderValidator> leaderValidator;
     private final ObjectProvider<DeptDeleteGuard> deleteGuards;
+    private final SystemWriteTransactions writeTransactions;
 
     public DeptApplicationService(DeptRepository repository, DeptQueryPort queries, Clock clock,
                                   AuditOperatorResolver operatorResolver,
                                   Optional<DeptLeaderValidator> leaderValidator,
-                                  ObjectProvider<DeptDeleteGuard> deleteGuards) {
+                                  ObjectProvider<DeptDeleteGuard> deleteGuards,
+                                  SystemWriteTransactions writeTransactions) {
         this.repository = repository;
         this.queries = queries;
         this.clock = clock;
         this.operatorResolver = operatorResolver;
         this.leaderValidator = leaderValidator;
         this.deleteGuards = deleteGuards;
+        this.writeTransactions = writeTransactions;
     }
 
     /** 创建先锁父行，再由领域对象派生祖链，保持已有错误优先级与审计顺序。 */
-    @Transactional
     public long createDept(DeptCreateCommand command) {
+        return writeTransactions.required(() -> createDeptInTransaction(command));
+    }
+
+    private long createDeptInTransaction(DeptCreateCommand command) {
         var name = new DeptName(command.name());
         var status = DeptStatus.fromCode(command.status() == null ? 0 : command.status());
         int sort = command.sort() == null ? 0 : command.sort();
@@ -69,8 +76,11 @@ public class DeptApplicationService {
     }
 
     /** 字段存在性只在应用层解释，再执行领域行为；不将 FieldChange 传入领域仓储。 */
-    @Transactional
     public boolean updateDept(DeptUpdateCommand command) {
+        return writeTransactions.required(() -> updateDeptInTransaction(command));
+    }
+
+    private boolean updateDeptInTransaction(DeptUpdateCommand command) {
         Dept dept = lockOrThrow(command.id(), SystemErrorCodes.DEPT_NOT_FOUND);
         if (command.parentId().supplied()) {
             dept.assertParentUnchanged(command.parentId().value());
@@ -95,8 +105,14 @@ public class DeptApplicationService {
     }
 
     /** 删除在同一目标行锁内执行子部门当前读、内部守卫与原子审计删除。 */
-    @Transactional
     public void deleteDept(long id) {
+        writeTransactions.required(() -> {
+            deleteDeptInTransaction(id);
+            return null;
+        });
+    }
+
+    private void deleteDeptInTransaction(long id) {
         Dept.assertDeletionTarget(id);
         Dept dept = lockOrThrow(id, SystemErrorCodes.DEPT_NOT_FOUND);
         dept.assertDeletable(repository.hasChildrenForUpdate(id));

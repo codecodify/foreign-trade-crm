@@ -39,7 +39,7 @@ class DeptArchitectureTest {
                         Set.of("java", ROOT + ".common", DEPT + ".application", DEPT + ".domain",
                                 ROOT + ".modules.system.support.audit", "org.springframework.stereotype",
                                 "org.springframework.beans.factory", "org.springframework.transaction.annotation"),
-                        Set.of(SYSTEM_ERRORS))).check(PRODUCTION);
+                        Set.of(SYSTEM_ERRORS, ROOT + ".modules.system.support.transaction.SystemWriteTransactions"))).check(PRODUCTION);
     }
 
     @Test

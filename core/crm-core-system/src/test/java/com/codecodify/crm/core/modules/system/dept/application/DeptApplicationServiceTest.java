@@ -9,6 +9,7 @@ import com.codecodify.crm.core.modules.system.dept.application.port.DeptQueryPor
 import com.codecodify.crm.core.modules.system.dept.domain.model.Dept;
 import com.codecodify.crm.core.modules.system.dept.domain.repository.DeptRepository;
 import com.codecodify.crm.core.modules.system.support.audit.AuditOperatorResolver;
+import com.codecodify.crm.testing.system.DirectSystemTransactions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -46,7 +47,7 @@ class DeptApplicationServiceTest {
     void setUp() {
         lenient().when(deleteGuardProvider.orderedStream()).thenAnswer(ignored -> Stream.empty());
         service = new DeptApplicationService(repository, queries, Clock.fixed(NOW, ZoneOffset.UTC),
-                () -> 0L, Optional.of(leaderValidator), deleteGuardProvider);
+                () -> 0L, Optional.of(leaderValidator), deleteGuardProvider, DirectSystemTransactions.stub());
     }
 
     private static Dept dept(long id, long parentId, String ancestors) {
@@ -134,7 +135,7 @@ class DeptApplicationServiceTest {
         Clock auditClock = mock(Clock.class);
         AuditOperatorResolver operator = mock(AuditOperatorResolver.class);
         var audited = new DeptApplicationService(repository, queries, auditClock, operator,
-                Optional.of(leaderValidator), deleteGuardProvider);
+                Optional.of(leaderValidator), deleteGuardProvider, DirectSystemTransactions.stub());
         when(repository.lockById(100L)).thenReturn(Optional.of(dept(100L, 0L, "0")));
         var rejection = new IllegalStateException("负责人不可用");
         doThrow(rejection).when(leaderValidator).validate(42L);
@@ -245,7 +246,7 @@ class DeptApplicationServiceTest {
         Clock auditClock = mock(Clock.class);
         AuditOperatorResolver operator = mock(AuditOperatorResolver.class);
         var audited = new DeptApplicationService(repository, queries, auditClock, operator,
-                Optional.of(leaderValidator), deleteGuardProvider);
+                Optional.of(leaderValidator), deleteGuardProvider, DirectSystemTransactions.stub());
         when(repository.lockById(105L)).thenReturn(Optional.of(dept(105L, 103L, "0,100,103")));
         var rejection = new IllegalStateException("负责人不可用");
         doThrow(rejection).when(leaderValidator).validate(42L);
@@ -325,7 +326,7 @@ class DeptApplicationServiceTest {
         Instant precise = Instant.parse("2026-10-25T08:00:00.123456789Z");
         Instant milliseconds = Instant.parse("2026-10-25T08:00:00.123Z");
         var audited = new DeptApplicationService(repository, queries, Clock.fixed(precise, ZoneOffset.UTC),
-                () -> 77L, Optional.of(leaderValidator), deleteGuardProvider);
+                () -> 77L, Optional.of(leaderValidator), deleteGuardProvider, DirectSystemTransactions.stub());
         when(repository.lockById(105L)).thenReturn(Optional.of(dept(105L, 100L, "0,100")));
         when(repository.delete(105L, 77L, milliseconds)).thenReturn(true);
         audited.deleteDept(105L);

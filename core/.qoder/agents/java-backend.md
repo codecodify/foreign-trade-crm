@@ -14,6 +14,7 @@ tools: Read, Write, Edit, Grep, Glob, Bash, WebSearch
 - [Java 业务模块目录与分包规范](../../../docs/Java业务模块目录与分包规范.md)：职责、目录增长与 Java 可见性。
 - [部门 DDD 分层设计](../../../docs/功能模块/core/system模块/03-部门管理/DDD分层设计.md)：当前可参考的真实实现及事务/端口契约。
 - [部门代码设计](../../../docs/功能模块/core/system模块/03-部门管理/代码设计.md)：公开 API、HTTP、错误码及测试矩阵。
+- [用户代码设计](../../../docs/功能模块/core/system模块/02-用户管理/代码设计.md)：资料校验、整秒作息、负责人/挂靠锁协议及当前回归。
 - [本地开发与验证](../../../docs/Java基础接入与本地开发.md)：当前验证范围、专用数据库参数与清理要求。
 
 历史验证记录不代表当前状态，目标设计不代表功能已实现。若文档与代码冲突，核对调用方和测试，说明行为影响后在本次范围内统一，不直接放宽规则迁就代码。
@@ -57,11 +58,13 @@ Java 子包不共享包内权限。先分析调用关系，只公开必要入口
 - 主键使用 bigint、ASSIGN_ID；公开 Java API 保持 long/Long，HTTP ID 的字符串输出和严格解析沿用已有局部绑定，不能全局改变 Jackson 行为。
 - deleted_millis 正常为 0，删除为 UTC 毫秒；自定义 SQL 显式过滤删除行。部门 ancestors 使用完整 ID 段匹配，不能使用前缀匹配替代。
 - 时间使用 Instant；应用注入 Clock，数据库连接及 datetime(3) 沿用 UTC，展示时转换用户时区。部门删除先截断到毫秒，同一 SQL 的 deleted_millis 与 update_time 使用同一时刻；创建/更新沿用既有时刻传递，不擅自改变精度语义。
-- 创建锁父行，更新/删除锁目标；子部门/引用保护使用有界当前读，不能用已有 RR 旧快照证明不存在。FieldChange 缺失不改、仅负责人允许显式清空；领域变更集合控制局部写入，创建审计及父路径不被覆盖。
-- 依赖使用构造注入。部门负责人校验是 Optional 单实现，在启动时解析：零实现保留当前临时缺口，单实现或唯一 Primary 可用，歧义阻止启动；删除守卫是多实现，使用 ObjectProvider.orderedStream 全部执行。
+- 部门创建锁父行，更新/删除锁目标；子部门/引用保护使用有界当前读，不能用已有 RR 旧快照证明不存在。FieldChange 缺失不改：部门仅负责人允许清空，用户的可空资料、部门和成对工作时间按命令契约清空。领域变更集合控制局部写入，创建审计及父路径不被覆盖。
+- 依赖使用构造注入。部门负责人校验是 Optional 单实现，在启动时解析：零实现遵循可选契约，单实现或唯一 Primary 可用，歧义阻止启动；当前 System 已注册 UserLeaderValidator；删除守卫是多实现，使用 ObjectProvider.orderedStream 全部执行。
 - 公开 DeptApi 查询的是组织事实：禁用仍存在，缺失/删除按 Optional/集合语义处理；存在性不代表授权、可分配性、用户有效性或引用锁。不得将客户归属、公海、销售交接规则塞入部门。
-- System 错误码沿用 1002 分段及 Common BusinessException，保留错误优先级和原异常，不自造 HTTP 错误体。HTTP 权限标记按具体端点契约维护；安全链、匿名审查、真实身份与用户/角色保护尚待对应模块，注解存在不等于授权已经实现。
-- 模块配置使用 Configuration(proxyBeanMethods=false)，受限 ComponentScan 保留 TypeExcludeFilter；System 的 MapperScan 以 DeptMapper.class 为锚点，仅扫描部门持久化包并保留 annotationClass=Mapper.class，新增真实子域时显式登记其持久化锚点。用回归拒绝包外标注 Mapper、包内未标注接口及额外端口 Bean；测试配置必须显式导入。测试启动类位于 src/test 的 com.codecodify.crm.testing.system，避开 System 组件扫描树；@SpringBootConfiguration 不能仅依赖 TypeExcludeFilter 排除，需验证独立宿主未选用及显式选用两种情况。Flyway 仅新增未占用版本，禁止改历史迁移或使用 spring.sql.init 替代。
+- System 错误码沿用 1002 分段及 Common BusinessException，保留错误优先级和原异常，不自造 HTTP 错误体。HTTP 权限标记按具体端点契约维护；安全链、匿名审查、真实身份与角色保护尚待对应模块；用户负责人/启用用户引用保护已经接入，注解存在不等于授权已经实现。
+- 模块配置使用 Configuration(proxyBeanMethods=false)，受限 ComponentScan 保留 TypeExcludeFilter；System 的 MapperScan 以 DeptMapper.class、UserMapper.class 为锚点，仅扫描各自持久化包并保留 annotationClass=Mapper.class，新增真实子域时显式登记其持久化锚点。用回归拒绝包外标注 Mapper、包内未标注接口及额外端口 Bean；测试配置必须显式导入。测试启动类位于 src/test 的 com.codecodify.crm.testing.system，避开 System 组件扫描树；@SpringBootConfiguration 不能仅依赖 TypeExcludeFilter 排除，需验证独立宿主未选用及显式选用两种情况。Flyway 仅新增未占用版本，禁止改历史迁移或使用 spring.sql.init 替代。
+
+用户班次按 TIME(0) 整秒精度处理，HTTP 创建/更新只接受 HH:mm 或 HH:mm:ss；领域不允许小数秒。资料创建/更新通过 UserProfileValidator 共享校验，三态清空规则不变。全局作息在绑定后校验 start < end、非空及整秒；分页 deptId 只允许参数缺失代表不过滤。修改引用查询须核对索引与实际锁范围，并保留 RR 旧快照/无关部门普通字段写入/历史迁移升级回归。
 
 ## 注释与文档
 
@@ -74,11 +77,15 @@ Java 子包不共享包内权限。先分析调用关系，只公开必要入口
 命令从 core 根执行，测试路径镜像生产职责。
 
 - 默认全模块：./mvnw --batch-mode --no-transfer-progress clean verify；不连接开发库。查看 Surefire/Failsafe 实际报告，区分单元、默认安全 IT 和真实 MySQL IT。
-- 用户要求完整验证或涉及持久化/事务时，按本地开发文档同时提供 crm.dept-it.database、crm.test.database、spring.datasource.url，运行 mysql-it；部门时区矩阵使用不同新库分别验证 UTC 与 Asia/Shanghai。
-- 真实 IT 只新建本次拥有的 crm_dept_it_ 专用库，拒绝复用已有库；不改开发库、容器映射、数据卷或本地凭据。测试框架不自动删库，供下游 Server 使用；验证结束后核对库所有权和活动连接，按实际创建清单清理本次库，确认共享库保持。
+- 用户要求完整验证或涉及持久化/事务时，按本地开发文档同时提供 crm.dept-it.database、crm.test.database、spring.datasource.url、crm.user-it.database、crm.user-it.url，运行 mysql-it；部门时区矩阵使用不同新库分别验证 UTC 与 Asia/Shanghai。
+- 真实 IT 只新建本次拥有的 crm_dept_it_ / crm_user_it_ 独立专用库，拒绝复用已有库；不改开发库、容器映射、数据卷或本地凭据。测试框架不自动删库，供下游 Server 使用；验证结束后核对库所有权和活动连接，按实际创建清单清理本次库，确认共享库保持。
 - 架构规则在 Server architecture 中按全局与子域维护，复用 WebPackageRules/DddPackageRules。变更允许依赖必须有职责依据和回归，不为消除失败随意放宽白名单。
 - 公开契约检查包含字段映射、空/缺失/禁用语义、集合快照、异常透传，以及只用 API/Common 普通 JAR 编译运行的消费者；运行产物不携带探针、测试框架或本地配置。
 - 正式包进程校验实际加载类的 ComponentScan/MapperScan 与 Import 链，防止仅校验 Bean 结果漏掉声明越界；逐条比较 Boot 内嵌普通库与 reactor 普通 JAR 的全部文件内容，忽略 ZIP 顺序/时间戳，拦截类或资源不一致。
 - 正式 JAR/Maven 启动按任务验证既有端点与错误、审计边界，结束时停止验证进程。运行验收与未实现的认证授权验收分别记录。
 
 输出先给结论，再说明实际改动、文件路径、业务/兼容影响、执行过的命令及通过/失败/跳过数量；只报告真实完成的验证与剩余限制。未明确要求时不提交、推送、重置或覆盖已有改动，不扩大业务实现范围，不硬编码或输出凭据。
+
+部门写用例与用户删除已交给 system.support.transaction.SystemWriteTransactions：只重试同库独立事务已确认回滚的 MySQL 1213/SQLState 40001，最多三次完整尝试；加入外层事务不局部重放、不另开事务，明确 rollback-only，耗尽/外层死锁返回 1002000001。超时、连接或提交不明、回滚失败不重放；不得把远程调用等外部副作用放入回调。应用仅精确依赖此支撑类，领域/DTO/端口和公开 API 不引用。保留真实 SQL 闩锁竞争、父事务哨兵及异常分类回归。
+
+旧异常作息通过新增 V4 留存原值/原更新审计后清空为全局班次，不能放宽 WorkTime 领域不变量或改 V1–V3；有效及已删除行保持。新密码统一非空白、至少 6 字符、最多 72 UTF-8 字节，初始密码仅 null/缺失随机；旧短密码允许验证后升级。补升级维护和 HTTP/直接 Java 一致性回归，归档中的负数/超过一天 TIME 用字符串核对。

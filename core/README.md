@@ -9,8 +9,8 @@ Java 25、Spring Boot 4、Maven、MyBatis-Plus 和 MySQL 8.0 的 CRM 项目。
 | 模块 | 当前内容 |
 |---|---|
 | `crm-core-common` | 纯 Java 错误码与业务异常基础类型 |
-| `crm-core-system-api` | DeptApi、DeptDto 等纯 Java 公开契约，依赖 Common |
-| `crm-core-system` | 部门基础 CRUD、树、审计与 V1 迁移；其他子域待实现 |
+| `crm-core-system-api` | DeptApi/DeptDto、UserApi/OnlineStatusApi 及纯 Java DTO，依赖 Common |
+| `crm-core-system` | 部门与用户 DDD 实现、审计、作息与 V1–V3 迁移；认证/角色等按后续阶段实现 |
 | `crm-core-composition` | 显式装配 System、分页、Flyway 与统一错误映射 |
 | `crm-core-server` | 启动、运行配置、模块边界/装配测试与 MySQL 接入 IT |
 
@@ -51,17 +51,20 @@ java -jar target/crm-core-server-0.0.1-SNAPSHOT.jar --spring.profiles.active=loc
 
 ```bash
 dept_it_db="crm_dept_it_$(uuidgen | tr -d '-' | tr '[:upper:]' '[:lower:]')"
+user_it_db="crm_user_it_$(uuidgen | tr -d '-' | tr '[:upper:]' '[:lower:]')"
 ./mvnw --batch-mode --no-transfer-progress -Pmysql-it verify \
   "-Dcrm.dept-it.database=$dept_it_db" \
   "-Dcrm.test.database=$dept_it_db" \
-  "-Dspring.datasource.url=jdbc:mysql://127.0.0.1:33062/$dept_it_db?characterEncoding=UTF-8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
+  "-Dspring.datasource.url=jdbc:mysql://127.0.0.1:33062/$dept_it_db?characterEncoding=UTF-8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true" \
+  "-Dcrm.user-it.database=$user_it_db" \
+  "-Dcrm.user-it.url=jdbc:mysql://127.0.0.1:33062/$user_it_db?characterEncoding=UTF-8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
 ```
 
-System 只新建本次专用测试库，拒绝已有库、开发库名及实际 URL/catalog 不一致；在 Flyway 前校验实际数据源与迁移目标，清理时再次检查 catalog 和 server_uuid。Server 在同一库验证迁移装配，并使用连接内临时表执行接入探针。测试结束后核对并删除本次生成的 `$dept_it_db`；不自动删库，以便 reactor 下游 Server 使用同一库。其他部署环境通过 `CRM_DB_URL`、`CRM_DB_USERNAME`、`CRM_DB_PASSWORD` 提供数据库配置。
+System 只新建本次专用测试库，拒绝已有库、开发库名及实际 URL/catalog 不一致；在 Flyway 前校验实际数据源与迁移目标，清理时再次检查 catalog 和 server_uuid。DeptIT 与 Server 使用同一个 crm_dept_it_ 库；UserIT 使用独立 crm_user_it_ 库。Server 使用连接内临时表执行接入探针。测试结束后核对所有权、活动连接并删除本次 `$dept_it_db` 与 `$user_it_db`；测试框架不自动删库，以便下游 Server 使用部门库。其他部署环境通过 `CRM_DB_URL`、`CRM_DB_USERNAME`、`CRM_DB_PASSWORD` 提供数据库配置。
 
-默认 verify 执行 System 137 项单测、Server 43 项单测和 10 项安全 IT，共 190 项，不访问数据库。mysql-it 再增加部门 22 项真实 MySQL IT 与 Server 接入 IT 1 项，共 213 项。
+默认 verify 执行 System 246 项单测、Server 66 项单测和 10 项安全 IT，共 322 项，不访问数据库。mysql-it 再增加 DeptIT 22 项、UserIT 25 项与 Server 接入 IT 1 项，共 370 项。
 
-部门保留原有 RR 旧快照、删除审计和固定 103/1030 段边界回归，并新增测试库防误连/防误清理、字符串 ID、统一错误体及内部包依赖检查。真实 IT 必须显式设置以上三个参数，不再默认使用 crm_dept_it/crm；每次运行使用新库名，凭据与实际本地配置保持原样。
+部门保留原有 RR 旧快照、删除审计和固定 103/1030 段边界回归，并新增测试库防误连/防误清理、字符串 ID、统一错误体及内部包依赖检查。真实 IT 必须显式设置以上五个参数，不再默认使用 crm_dept_it/crm；每次运行使用新库名，凭据与实际本地配置保持原样。
 
 System 的 dept 包采用 adapter/application/domain/infrastructure。DeptApplicationService 组织事务和端口调用；应用输入输出归 application.dto，领域 Dept/DeptName/DeptStatus 维护组织规则，DeptTreeBuilder 基于 DeptView 组树并保持包内可见。DeptPersistenceAdapter 实现领域仓储和应用查询端口，DeptPO、Mapper 和 Wrapper 仅在基础设施使用；审计来源仍归 system.support.audit。
 
@@ -71,7 +74,7 @@ System 的 dept 包采用 adapter/application/domain/infrastructure。DeptApplic
 
 [部门 DDD 分层设计](../docs/功能模块/core/system模块/03-部门管理/DDD分层设计.md)已落实到代码、测试和架构约束。公开 System API、运行配置及五个 Maven 模块保留；客户归属、公海和交接继续归各业务域，详见[业务分层调研](../docs/JavaCRM业务分层与模块划分调研.md)。
 
-HTTP 响应中的 id/parentId/leaderUserId 为字符串，可空负责人仍为 null；JSON 请求兼容规范十进制字符串与非负整数，GET/DELETE 的 id 使用相同文本规则，拒绝隐式截断和溢出。DeptApi/DeptDto 与数据库仍使用 long/Long。validateDeptsExist 只要求存在且未删除，禁用部门仍可查询和参与组织范围；新用户挂入禁用部门的限制待用户功能实现。
+HTTP 响应中的 id/parentId/leaderUserId 为字符串，可空负责人仍为 null；JSON 请求兼容规范十进制字符串与非负整数，GET/DELETE 的 id 使用相同文本规则，拒绝隐式截断和溢出。DeptApi/DeptDto 与数据库仍使用 long/Long。validateDeptsExist 只要求存在且未删除，禁用部门仍可查询和参与组织范围；用户创建/换部门已由 UserDeptPort 在事务内锁定校验部门存在且启用，旧快照下禁用/删除与新挂靠由真实 MySQL 回归覆盖。
 
 部门创建/更新的 sort、status 共用严格的 32 位 JSON 整数规则，拒绝小数、指数、字符串、布尔、容器及溢出；创建缺失/null 仍使用默认值。更新可空性由纯 Java DeptUpdateCommand 统一检查，每个 FieldChange 对象必须存在，只有负责人允许显式清空；直接 Java 调用也在访问仓储前拒绝非法命令。架构回归禁止 adapter.web/adapter.api 直接依赖领域仓储、基础设施、BaseMapper 或 @Mapper 接口，应用 DTO 到响应的映射保留，ORM 对象不越过持久化端口。
 
@@ -85,7 +88,7 @@ Failsafe 的默认安全回归与 mysql-it 使用独立执行和 summary 文件�
 
 公开部门接口继续平铺在 system.api.dept，DeptApiImpl 留在 adapter.api，私有 toDto 映射不额外拆类。公开接口 Javadoc 明确空集合、缺失/删除、禁用事实、负责人及顺序语义；ID 保持 long/Long。API 适配器只引用本能力公开契约和应用入口/DTO，不引用 Web、内部端口或存储。后代 ID 在适配器以 Set.copyOf 保证不可变快照；现有接口签名和业务语义保持。
 
-SystemModuleConfiguration 的组件扫描仍限定 System 并保留 TypeExcludeFilter，MapperScan 单独以 DeptMapper.class 为锚点并保留 annotationClass=Mapper.class，仅扫描 dept.infrastructure.persistence。运行时 DeptRepository/DeptQueryPort 由同一个 deptPersistenceAdapter 唯一提供，只有 deptMapper 注册为 Mapper；纯仓储、应用端口、包外标注接口和包内未标注接口都不额外注册。后续真实子域按持久化包显式增加锚点。
+SystemModuleConfiguration 的组件扫描限定 System 并保留 TypeExcludeFilter；MapperScan 以 DeptMapper.class、UserMapper.class 双锚点限定两个子域的 persistence 包，保留 annotationClass=Mapper.class。部门仓储/查询端口由 deptPersistenceAdapter 唯一提供，用户仓储/查询/部门事实端口由 userPersistenceAdapter 唯一提供；Mapper 注册表只有 deptMapper、userMapper。纯仓储、应用端口、包外标注接口和包内未标注接口均不额外注册。后续真实子域按持久化包显式增加锚点。
 
 测试启动类 DeptItApplication 已迁至 System 的 src/test/java/com/codecodify/crm/testing/system，独立宿主未选用时不会被 System 组件扫描带入，显式 classes 选用仍可装配。组件边界以普通相邻模块/未导入 Composition 配置作负例，显式 Import 可加载；单测与正式包共享组件/Mapper 扫描声明及 Import 链校验。Boot 内嵌四个普通库逐条比较全部文件内容，忽略 ZIP 顺序/时间戳，拦截类及资源不一致。生产配置和部门业务保持。
 
@@ -97,4 +100,6 @@ SystemModuleConfiguration 的组件扫描仍限定 System 并保留 TypeExcludeF
 - 请求、响应、跨模块 DTO 和事件：优先使用 Java `record`。
 - 主键：`bigint`，默认由应用生成雪花 ID。
 - 逻辑删除：`deleted_millis bigint`，正常为 `0`，删除后为 UTC 毫秒时间戳；自定义 SQL 显式过滤已删除记录。
-- 当前已实现部门基础能力与迁移；认证授权、数据权限、真实审计身份、负责人及用户/角色引用校验仍待后续模块。本轮不实现其他业务模块。
+- 当前已实现部门、用户与 V1–V4 迁移，负责人有效性和启用用户删除保护已接入。认证授权、真实会话吊销、数据权限、真实审计身份、角色引用与脱敏仍待对应模块。
+
+用户 HTTP 工作时间仅接受 HH:mm / HH:mm:ss，领域拒绝小数秒，精度与 TIME(0) 一致。UserProfileValidator 在创建/更新应用入口共享 Jakarta 邮箱与长度约束，HTTP 和直接 Java 调用均受保护；FieldChange 缺失不改、显式 null 清空仍保留。WorkTimeProperties 绑定后校验整秒、非空和 start < end；分页 deptId 只有缺失表示不过滤，空串/空白/溢出由 UserHttpIds 统一拒绝。V3 增加负责人引用索引，V4 留存并修复旧异常作息，历史 V1–V3 不变。部门写入/用户删除由 SystemWriteTransactions 编排完整 REQUIRED 事务：独立死锁最多三次，外层事务不重放且整体回滚，冲突耗尽返回 1002000001。新密码统一非空白、至少 6 字符/最多 72 UTF-8 字节，历史短旧密码可升级。最新结果见[用户边界复审记录](../docs/功能模块/core/system模块/02-用户管理/代码设计.md#10-边界复审修复2026-11-01)。
