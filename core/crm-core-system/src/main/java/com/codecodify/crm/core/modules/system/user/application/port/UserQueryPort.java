@@ -1,5 +1,6 @@
 package com.codecodify.crm.core.modules.system.user.application.port;
 
+import com.codecodify.crm.core.modules.system.user.application.dto.UserCredential;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserPageQuery;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserPageView;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserSimpleView;
@@ -39,6 +40,15 @@ public interface UserQueryPort {
 
     /** 是否存在未删除的同名登录账号；并发下的最终一致性由唯一索引兜底。 */
     boolean existsActiveUsername(String username);
+
+    /** 返回未删除的同名登录账号 ID；不存在返回空。供管理员初始化等幂等编排。 */
+    Optional<Long> findActiveIdByUsername(String username);
+
+    /** 按账号查询未删除用户的登录凭据投影（含密码哈希）；不存在返回空。仅供认证子域。 */
+    Optional<UserCredential> findCredentialByUsername(String username);
+
+    /** 加行锁当前读登录凭据投影；供登录与禁用竞争下复核状态，禁用/删除用户仍返回事实。 */
+    Optional<UserCredential> lockCredentialById(long id);
 
     /**
      * 有界当前读：检查用户是否仍被未删除部门登记为负责人（锁定命中的部门行）。

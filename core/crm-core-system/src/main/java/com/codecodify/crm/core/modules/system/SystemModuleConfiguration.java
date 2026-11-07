@@ -1,6 +1,12 @@
 package com.codecodify.crm.core.modules.system;
 
+import com.codecodify.crm.core.modules.system.auth.application.SecurityProperties;
+import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.LoginLogMapper;
+import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.UserTokenMapper;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptMapper;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.MenuMapper;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleMapper;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.UserRoleMapper;
 import com.codecodify.crm.core.modules.system.user.application.WorkTimeProperties;
 import com.codecodify.crm.core.modules.system.user.infrastructure.persistence.UserMapper;
 import org.apache.ibatis.annotations.Mapper;
@@ -20,8 +26,11 @@ import java.time.Clock;
 @ComponentScan(basePackageClasses = SystemModuleConfiguration.class,
         excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))
 // Mapper 扫描单独限定到各子域持久化包，领域仓储及应用端口不属于 Mapper 候选。
-@MapperScan(basePackageClasses = {DeptMapper.class, UserMapper.class}, annotationClass = Mapper.class)
-@EnableConfigurationProperties(WorkTimeProperties.class)
+@MapperScan(basePackageClasses = {DeptMapper.class, UserMapper.class,
+        UserTokenMapper.class, LoginLogMapper.class,
+        RoleMapper.class, MenuMapper.class, UserRoleMapper.class},
+        annotationClass = Mapper.class)
+@EnableConfigurationProperties({WorkTimeProperties.class, SecurityProperties.class})
 public class SystemModuleConfiguration {
 
     @Bean

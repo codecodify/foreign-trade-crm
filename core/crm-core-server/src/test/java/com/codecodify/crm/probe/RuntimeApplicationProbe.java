@@ -3,16 +3,31 @@ package com.codecodify.crm.probe;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.codecodify.crm.core.composition.CrmCoreConfiguration;
+import com.codecodify.crm.core.composition.security.SecurityConfiguration;
 import com.codecodify.crm.core.composition.support.persistence.MybatisPlusConfiguration;
 import com.codecodify.crm.core.composition.support.web.WebErrorResponseHandler;
 import com.codecodify.crm.core.server.CoreApplication;
 import com.codecodify.crm.core.modules.system.SystemModuleConfiguration;
+import com.codecodify.crm.core.modules.system.api.auth.CurrentUserAccessor;
+import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
+import com.codecodify.crm.core.modules.system.api.role.RoleApi;
+import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.LoginLogMapper;
+import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.TokenPersistenceAdapter;
+import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.UserTokenMapper;
 import com.codecodify.crm.core.modules.system.dept.application.port.DeptQueryPort;
 import com.codecodify.crm.core.modules.system.dept.domain.repository.DeptRepository;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptMapper;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptPersistenceAdapter;
+import com.codecodify.crm.core.modules.system.role.application.port.RoleAssignmentPort;
+import com.codecodify.crm.core.modules.system.role.application.port.RoleQueryPort;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.MenuMapper;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleMapper;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RolePersistenceAdapter;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.UserRoleMapper;
+import com.codecodify.crm.core.modules.system.support.audit.AuditOperatorResolver;
 import com.codecodify.crm.core.modules.system.user.application.port.UserDeptPort;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
+import com.codecodify.crm.core.modules.system.user.application.port.UserTokenPort;
 import com.codecodify.crm.core.modules.system.user.domain.repository.UserRepository;
 import com.codecodify.crm.core.modules.system.user.infrastructure.persistence.UserMapper;
 import com.codecodify.crm.core.modules.system.user.infrastructure.persistence.UserPersistenceAdapter;
@@ -70,8 +85,9 @@ public final class RuntimeApplicationProbe {
                     "两个部门端口必须由同一持久化适配器提供");
             require(context.getBeansOfType(DeptMapper.class).keySet().equals(Set.of("deptMapper"))
                     && Set.copyOf(configuration.getMapperRegistry().getMappers())
-                            .equals(Set.of(DeptMapper.class, UserMapper.class)),
-                    "正式包只注册部门与用户 Mapper，不将领域仓储或应用端口当作 Mapper");
+                            .equals(Set.of(DeptMapper.class, UserMapper.class, UserTokenMapper.class,
+                                    LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class)),
+                    "正式包只注册各子域持久化 Mapper，不将领域仓储或应用端口当作 Mapper");
             require(!context.containsBean("deptRepository") && !context.containsBean("deptQueryPort"),
                     "正式包不得额外注册纯接口 Bean");
             var userAdapter = context.getBean(UserPersistenceAdapter.class);
@@ -89,6 +105,18 @@ public final class RuntimeApplicationProbe {
                     "正式包必须只注册一个用户 Mapper");
             require(!context.containsBean("userRepository") && !context.containsBean("userQueryPort")
                     && !context.containsBean("userDeptPort"), "用户纯接口同样不得注册为 Bean");
+            var tokenAdapter = context.getBean(TokenPersistenceAdapter.class);
+            require(context.getBeansOfType(UserTokenPort.class).keySet().equals(Set.of("tokenPersistenceAdapter")),
+                    "正式包必须只注册一个用户会话端口实现");
+            require(context.getBean(UserTokenPort.class) == tokenAdapter, "UserTokenPort 必须由令牌持久化适配器提供");
+            require(context.getBeansOfType(RoleQueryPort.class).keySet().equals(Set.of("rolePersistenceAdapter"))
+                    && context.getBeansOfType(RoleAssignmentPort.class).keySet().equals(Set.of("rolePersistenceAdapter")),
+                    "正式包必须只注册一个角色查询与授权端口实现");
+            require(context.getBeansOfType(RoleApi.class).size() == 1, "RoleApi 必须唯一");
+            require(context.getBeansOfType(PermissionChecker.class).size() == 1, "PermissionChecker 必须唯一");
+            require(context.getBeansOfType(CurrentUserAccessor.class).size() == 1, "CurrentUserAccessor 必须唯一");
+            require(context.getBeansOfType(AuditOperatorResolver.class).size() == 1, "AuditOperatorResolver 必须唯一");
+            require(context.containsBean("permission"), "必须注册名为 permission 的表达式 Bean");
             require(configuration.isMapUnderscoreToCamelCase(), "必须读取 application.yaml 的映射配置");
             require(configuration.isArgNameBasedConstructorAutoMapping(), "必须读取 record 构造映射配置");
             System.out.println("PACKAGED_RUNTIME_OK dataSources=1 sqlSessionFactories=1 transactionManagers=1"
@@ -110,7 +138,8 @@ public final class RuntimeApplicationProbe {
         require(AnnotatedElementUtils.getMergedRepeatableAnnotations(CrmCoreConfiguration.class, ComponentScan.class)
                 .isEmpty(), "Composition 必须显式导入，不能通过组件扫描发现配置");
         requireImports(CrmCoreConfiguration.class,
-                Set.of(SystemModuleConfiguration.class, MybatisPlusConfiguration.class, WebErrorResponseHandler.class));
+                Set.of(SystemModuleConfiguration.class, MybatisPlusConfiguration.class, WebErrorResponseHandler.class,
+                        SecurityConfiguration.class));
 
         ComponentScan system = onlyComponentScan(SystemModuleConfiguration.class);
         require(system.value().length == 0 && system.basePackages().length == 0
@@ -121,7 +150,8 @@ public final class RuntimeApplicationProbe {
         MapperScan mappers = SystemModuleConfiguration.class.getAnnotation(MapperScan.class);
         require(mappers != null && mappers.value().length == 0 && mappers.basePackages().length == 0
                         && Arrays.equals(mappers.basePackageClasses(),
-                                new Class<?>[]{DeptMapper.class, UserMapper.class})
+                                new Class<?>[]{DeptMapper.class, UserMapper.class, UserTokenMapper.class,
+                                        LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class})
                         && mappers.annotationClass() == Mapper.class && mappers.markerInterface() == Class.class,
                 "System Mapper 扫描必须仅锚定各子域持久化包并按 Mapper 注解过滤");
         for (Class<?> type : Set.of(CrmCoreConfiguration.class, SystemModuleConfiguration.class)) {

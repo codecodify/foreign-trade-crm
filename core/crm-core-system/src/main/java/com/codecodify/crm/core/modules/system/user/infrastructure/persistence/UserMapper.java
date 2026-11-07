@@ -2,11 +2,11 @@ package com.codecodify.crm.core.modules.system.user.infrastructure.persistence;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.codecodify.crm.core.modules.system.user.application.dto.DeptFact;
+import com.codecodify.crm.core.modules.system.user.application.dto.UserCredential;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
-
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -42,6 +42,21 @@ public interface UserMapper extends BaseMapper<UserPO> {
             SELECT id FROM sys_user WHERE username = #{username} AND deleted_millis = 0 LIMIT 1
             """)
     Long selectActiveIdByUsername(@Param("username") String username);
+
+    /** 按账号查询未删除用户的登录凭据投影（含密码哈希）；仅供认证子域。 */
+    @Select("""
+            SELECT id, password AS passwordHash, status, dept_id, password_change_required
+            FROM sys_user WHERE username = #{username} AND deleted_millis = 0 LIMIT 1
+            """)
+    UserCredential selectCredentialByUsername(@Param("username") String username);
+
+    /** 加行锁当前读登录凭据投影；供登录与禁用竞争下复核状态。 */
+    @Select("""
+            SELECT id, password AS passwordHash, status, dept_id, password_change_required
+            FROM sys_user WHERE id = #{id} AND deleted_millis = 0
+            FOR UPDATE
+            """)
+    UserCredential selectCredentialByIdForUpdate(@Param("id") long id);
 
     /** 按主键加行锁读取未删除用户，不存在返回 null。 */
     @Select("""

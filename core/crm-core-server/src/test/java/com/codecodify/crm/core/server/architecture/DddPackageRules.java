@@ -24,7 +24,7 @@ public final class DddPackageRules {
                 .check(production);
         classes().that().resideInAPackage(domain + "..")
                 .should().resideInAnyPackage(domain + ".model..", domain + ".repository..")
-                .check(production);
+                .allowEmptyShould(true).check(production);
         classes().that().resideInAPackage(featureRoot + ".infrastructure..")
                 .should().resideInAnyPackage(infrastructurePackages.stream()
                         .map(name -> name + "..").toArray(String[]::new))

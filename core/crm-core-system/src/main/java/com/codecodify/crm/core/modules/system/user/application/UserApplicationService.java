@@ -18,13 +18,13 @@ import com.codecodify.crm.core.modules.system.user.domain.model.UserStatus;
 import com.codecodify.crm.core.modules.system.user.domain.model.WorkTime;
 import com.codecodify.crm.core.modules.system.user.domain.repository.UserRepository;
 import com.codecodify.crm.core.modules.system.support.audit.AuditOperatorResolver;
+import com.codecodify.crm.core.modules.system.support.password.BcryptPasswordInput;
 import com.codecodify.crm.core.modules.system.support.transaction.SystemWriteTransactions;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
@@ -47,8 +47,6 @@ public class UserApplicationService {
     /** 随机初始密码字符集。 */
     private static final String RANDOM_PASSWORD_CHARS =
             "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-    /** BCrypt 明文字节长度上限，超长直接拒绝而不是静默截断。 */
-    private static final int PASSWORD_MAX_BYTES = 72;
     private static final int PASSWORD_MIN_LENGTH = 6;
 
     /** 用户写仓储。 */
@@ -160,7 +158,7 @@ public class UserApplicationService {
             throw new BusinessException(SystemErrorCodes.USER_NOT_FOUND);
         }
         if (status == UserStatus.DISABLED) {
-            tokens.ifPresent(port -> port.revokeAll(id));
+            tokens.ifPresent(port -> port.revokeAll(id, operatorResolver.resolve(), clock.instant()));
         }
         return true;
     }
@@ -178,7 +176,7 @@ public class UserApplicationService {
             throw new BusinessException(SystemErrorCodes.USER_REFERENCED_AS_DEPT_LEADER);
         }
         lockOrThrow(id);
-        if (tokens.map(port -> port.hasActiveToken(id)).orElse(false)) {
+        if (tokens.map(port -> port.hasActiveTokenForUpdate(id)).orElse(false)) {
             throw new BusinessException(SystemErrorCodes.USER_DELETE_TOKEN_ACTIVE);
         }
         Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
@@ -191,7 +189,7 @@ public class UserApplicationService {
     @Transactional
     public void updateOwnPassword(String oldPassword, String newPassword) {
         requireAcceptablePassword(newPassword, "newPassword");
-        requireBcryptInput(oldPassword, "oldPassword");
+        BcryptPasswordInput.require(oldPassword, "oldPassword");
         long selfId = operatorResolver.resolve();
         User user = lockOrThrow(selfId);
         if (!passwordEncoder.matches(oldPassword, user.password())) {
@@ -201,14 +199,14 @@ public class UserApplicationService {
         if (!repository.update(user, selfId, clock.instant())) {
             throw new BusinessException(SystemErrorCodes.USER_NOT_FOUND);
         }
-        tokens.ifPresent(port -> port.revokeAll(selfId));
+        tokens.ifPresent(port -> port.revokeAll(selfId, selfId, clock.instant()));
     }
 
     /** 强制下线：吊销目标用户全部会话；认证子域落地前是幂等空操作。 */
     @Transactional
     public void revokeUserTokens(long userId) {
         lockOrThrow(userId);
-        tokens.ifPresent(port -> port.revokeAll(userId));
+        tokens.ifPresent(port -> port.revokeAll(userId, operatorResolver.resolve(), clock.instant()));
     }
 
     /** 查询单个用户视图；含禁用用户。 */
@@ -288,19 +286,10 @@ public class UserApplicationService {
 
     /** 新密码共用 HTTP 的字符下限，并限制 BCrypt 的 UTF-8 字节长度。 */
     private void requireAcceptablePassword(String password, String field) {
-        requireBcryptInput(password, field);
+        BcryptPasswordInput.require(password, field);
         if (password.length() < PASSWORD_MIN_LENGTH) {
             throw new IllegalArgumentException(field + " 至少 " + PASSWORD_MIN_LENGTH + " 个字符");
         }
     }
 
-    /** 旧密码允许历史短密码，以便改为合规新密码；所有 BCrypt 输入均禁止截断。 */
-    private void requireBcryptInput(String password, String field) {
-        if (password == null || password.isBlank()) {
-            throw new IllegalArgumentException(field + " 不能为空");
-        }
-        if (password.getBytes(StandardCharsets.UTF_8).length > PASSWORD_MAX_BYTES) {
-            throw new IllegalArgumentException(field + " 最长 " + PASSWORD_MAX_BYTES + " 字节");
-        }
-    }
 }

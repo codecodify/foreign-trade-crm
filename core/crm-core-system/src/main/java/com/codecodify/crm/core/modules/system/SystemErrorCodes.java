@@ -25,7 +25,12 @@ public enum SystemErrorCodes implements ErrorCode {
     USER_DEPT_HAS_ENABLED_USERS(1002002007, "部门下存在启用用户，无法删除"),
     USER_DISABLED(1002002008, "用户已禁用"),
     USER_DELETE_TOKEN_ACTIVE(1002002009, "用户存在有效登录会话，无法删除"),
-    USER_REFERENCED_AS_DEPT_LEADER(1002002010, "用户是部门负责人，无法删除");
+    USER_REFERENCED_AS_DEPT_LEADER(1002002010, "用户是部门负责人，无法删除"),
+
+    AUTH_LOGIN_FAILED(1002003001, "用户名或密码错误"),
+
+    ROLE_NOT_FOUND(1002004001, "角色不存在"),
+    ROLE_DISABLED(1002004002, "角色已禁用");
 
     private final int code;
     private final String message;

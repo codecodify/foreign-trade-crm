@@ -41,6 +41,7 @@ class UserArchitectureTest {
                                 "org.springframework.transaction.annotation", "org.springframework.boot.context",
                                 "org.springframework.security.crypto", "org.springframework.dao", "jakarta.validation"),
                         Set.of(SYSTEM_ERRORS, DEPT_LEADER_VALIDATOR, DEPT_DELETE_GUARD,
+                                ROOT + ".modules.system.support.password.BcryptPasswordInput",
                                 ROOT + ".modules.system.support.transaction.SystemWriteTransactions"))).check(PRODUCTION);
     }
 

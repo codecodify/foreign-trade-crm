@@ -5,17 +5,31 @@ import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerIntercept
 import com.codecodify.crm.core.composition.CrmCoreConfiguration;
 import com.codecodify.crm.core.composition.unselected.UnselectedCompositionConfiguration;
 import com.codecodify.crm.core.modules.system.SystemModuleConfiguration;
+import com.codecodify.crm.core.modules.system.api.auth.CurrentUserAccessor;
+import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
+import com.codecodify.crm.core.modules.system.api.role.RoleApi;
+import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.LoginLogMapper;
+import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.TokenPersistenceAdapter;
+import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.UserTokenMapper;
 import com.codecodify.crm.core.modules.system.dept.application.port.DeptQueryPort;
 import com.codecodify.crm.core.modules.system.dept.domain.repository.DeptRepository;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptMapper;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptPersistenceAdapter;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.UnannotatedMapperProbe;
+import com.codecodify.crm.core.modules.system.role.application.port.RoleAssignmentPort;
+import com.codecodify.crm.core.modules.system.role.application.port.RoleQueryPort;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.MenuMapper;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleMapper;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RolePersistenceAdapter;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.UserRoleMapper;
+import com.codecodify.crm.core.modules.system.scanning.OutsidePersistenceMapperProbe;
+import com.codecodify.crm.core.modules.system.support.audit.AuditOperatorResolver;
 import com.codecodify.crm.core.modules.system.user.application.port.UserDeptPort;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
+import com.codecodify.crm.core.modules.system.user.application.port.UserTokenPort;
 import com.codecodify.crm.core.modules.system.user.domain.repository.UserRepository;
 import com.codecodify.crm.core.modules.system.user.infrastructure.persistence.UserMapper;
 import com.codecodify.crm.core.modules.system.user.infrastructure.persistence.UserPersistenceAdapter;
-import com.codecodify.crm.core.modules.system.scanning.OutsidePersistenceMapperProbe;
 import com.codecodify.crm.core.modules.unselected.UnselectedModuleConfiguration;
 import com.codecodify.crm.probe.RuntimeApplicationProbe;
 import com.zaxxer.hikari.HikariDataSource;
@@ -77,7 +91,8 @@ class ModuleAssemblyTest {
     void mapperScanIsLimitedToRegisteredPersistencePackagesAndRequiresMapperAnnotation() {
         var scan = SystemModuleConfiguration.class.getAnnotation(MapperScan.class);
         assertThat(scan).isNotNull();
-        assertThat(scan.basePackageClasses()).containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class);
+        assertThat(scan.basePackageClasses()).containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class,
+                UserTokenMapper.class, LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class);
         assertThat(scan.basePackages()).isEmpty();
         assertThat(scan.value()).isEmpty();
         assertThat(scan.annotationClass()).isEqualTo(Mapper.class);
@@ -118,7 +133,25 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(OutsidePersistenceMapperProbe.class)).isEmpty();
         assertThat(context.getBeansOfType(UnannotatedMapperProbe.class)).isEmpty();
         assertThat(context.getBean(SqlSessionFactory.class).getConfiguration().getMapperRegistry().getMappers())
-                .containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class);
+                .containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class, UserTokenMapper.class,
+                        LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class);
         assertThat(context.getBean(HikariDataSource.class).isRunning()).isFalse();
+    }
+
+    @Test
+    void authRoleAndPermissionBeansAreUniqueAndPortsAreNotMappers() {
+        var tokenAdapter = context.getBean(TokenPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(UserTokenPort.class)).containsOnlyKeys("tokenPersistenceAdapter");
+        assertThat(context.getBean(UserTokenPort.class)).isSameAs(tokenAdapter);
+        var roleAdapter = context.getBean(RolePersistenceAdapter.class);
+        assertThat(context.getBeansOfType(RoleQueryPort.class)).containsOnlyKeys("rolePersistenceAdapter");
+        assertThat(context.getBeansOfType(RoleAssignmentPort.class)).containsOnlyKeys("rolePersistenceAdapter");
+        assertThat(context.getBean(RoleQueryPort.class)).isSameAs(roleAdapter);
+        assertThat(context.getBean(RoleAssignmentPort.class)).isSameAs(roleAdapter);
+        assertThat(context.getBeansOfType(RoleApi.class)).hasSize(1);
+        assertThat(context.getBeansOfType(PermissionChecker.class)).hasSize(1);
+        assertThat(context.getBeansOfType(CurrentUserAccessor.class)).hasSize(1);
+        assertThat(context.getBeansOfType(AuditOperatorResolver.class)).hasSize(1);
+        assertThat(context.containsBean("permission")).isTrue();
     }
 }

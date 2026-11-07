@@ -3,6 +3,7 @@ package com.codecodify.crm.core.modules.system.user.infrastructure.persistence;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.codecodify.crm.core.modules.system.user.application.dto.DeptFact;
+import com.codecodify.crm.core.modules.system.user.application.dto.UserCredential;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserPageQuery;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserPageView;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserSimpleView;
@@ -174,6 +175,24 @@ public class UserPersistenceAdapter implements UserRepository, UserQueryPort, Us
     @Override
     public boolean existsActiveUsername(String username) {
         return mapper.selectActiveIdByUsername(username) != null;
+    }
+
+    /** 返回未删除的同名登录账号 ID；不存在返回空。 */
+    @Override
+    public Optional<Long> findActiveIdByUsername(String username) {
+        return Optional.ofNullable(mapper.selectActiveIdByUsername(username));
+    }
+
+    /** 按账号查询登录凭据投影（含密码哈希）；仅供认证子域，不用于普通查询。 */
+    @Override
+    public Optional<UserCredential> findCredentialByUsername(String username) {
+        return Optional.ofNullable(mapper.selectCredentialByUsername(username));
+    }
+
+    /** 加行锁当前读登录凭据投影；供登录与禁用竞争下复核状态。 */
+    @Override
+    public Optional<UserCredential> lockCredentialById(long id) {
+        return Optional.ofNullable(mapper.selectCredentialByIdForUpdate(id));
     }
 
     /** 删除保护：用户是否仍被未删除部门登记为负责人（锁定命中的部门行）。 */

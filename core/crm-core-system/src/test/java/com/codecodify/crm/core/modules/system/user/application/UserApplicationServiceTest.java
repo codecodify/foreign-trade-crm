@@ -227,7 +227,7 @@ class UserApplicationServiceTest {
         var order = inOrder(repository, tokens);
         order.verify(repository).lockById(105L);
         order.verify(repository).update(any(), eq(9L), eq(NOW));
-        order.verify(tokens).revokeAll(105L);
+        order.verify(tokens).revokeAll(105L, 9L, NOW);
     }
 
     @Test
@@ -239,7 +239,7 @@ class UserApplicationServiceTest {
 
         service.updateUserStatus(105L, 0);
 
-        verify(tokens, never()).revokeAll(anyLong());
+        verify(tokens, never()).revokeAll(anyLong(), anyLong(), any());
         var captor = ArgumentCaptor.forClass(User.class);
         verify(repository).update(captor.capture(), eq(9L), eq(NOW));
         assertThat(captor.getValue().status()).isEqualTo(UserStatus.ENABLED);
@@ -259,7 +259,7 @@ class UserApplicationServiceTest {
     void deleteUserRejectsActiveTokenHolder() {
         when(queries.hasDeptLeaderReferenceForUpdate(105L)).thenReturn(false);
         when(repository.lockById(105L)).thenReturn(Optional.of(user(105L)));
-        when(tokens.hasActiveToken(105L)).thenReturn(true);
+        when(tokens.hasActiveTokenForUpdate(105L)).thenReturn(true);
         assertThatThrownBy(() -> service.deleteUser(105L))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.USER_DELETE_TOKEN_ACTIVE));
@@ -294,7 +294,7 @@ class UserApplicationServiceTest {
         var order = inOrder(repository, tokens);
         var captor = ArgumentCaptor.forClass(User.class);
         order.verify(repository).update(captor.capture(), eq(9L), eq(NOW));
-        order.verify(tokens).revokeAll(9L);
+        order.verify(tokens).revokeAll(9L, 9L, NOW);
         assertThat(captor.getValue().password()).isEqualTo("new-hash");
         assertThat(captor.getValue().passwordChangeRequired()).isFalse();
     }
@@ -312,7 +312,7 @@ class UserApplicationServiceTest {
         assertThatThrownBy(() -> service.revokeUserTokens(105L))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.USER_NOT_FOUND));
-        verify(tokens, never()).revokeAll(anyLong());
+        verify(tokens, never()).revokeAll(anyLong(), anyLong(), any());
     }
 
     @Test

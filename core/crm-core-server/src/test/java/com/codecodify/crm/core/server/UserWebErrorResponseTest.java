@@ -3,6 +3,7 @@ package com.codecodify.crm.core.server;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserPageView;
 import com.codecodify.crm.core.modules.system.user.domain.model.User;
 import com.codecodify.crm.core.modules.system.user.infrastructure.persistence.UserPersistenceAdapter;
+import com.codecodify.crm.core.server.security.AuthenticatedRequestsFilter;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,9 @@ class UserWebErrorResponseTest {
     @BeforeEach
     void setup() {
         when(transactions.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
-        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        // 仅建立全功能登录身份以越过方法安全到达 Controller 验证错误体；不代表安全链验收。
+        mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(new AuthenticatedRequestsFilter()).build();
     }
 
     @Test

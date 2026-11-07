@@ -3,6 +3,7 @@ package com.codecodify.crm.core.server;
 import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.modules.system.SystemErrorCodes;
 import com.codecodify.crm.core.modules.system.dept.application.DeptApplicationService;
+import com.codecodify.crm.core.server.security.AuthenticatedRequestsFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,7 +41,9 @@ class DeptWebErrorResponseTest {
 
     @BeforeEach
     void setup() {
-        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        // 仅建立全功能登录身份以越过方法安全到达 Controller 验证错误体；不代表安全链验收。
+        mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(new AuthenticatedRequestsFilter()).build();
     }
 
     @Test
