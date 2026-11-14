@@ -13,6 +13,7 @@ import com.codecodify.crm.core.modules.system.role.application.dto.RoleView;
 import com.codecodify.crm.core.modules.system.role.application.port.RoleAssignmentPort;
 import com.codecodify.crm.core.modules.system.role.application.port.RoleQueryPort;
 import com.codecodify.crm.core.modules.system.support.persistence.SqlLikes;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -24,20 +25,13 @@ import java.util.Set;
 
 /** 角色与权限的 MyBatis 适配器，实现只读查询端口与授权写入端口。 */
 @Repository
+@RequiredArgsConstructor
 public class RolePersistenceAdapter implements RoleQueryPort, RoleAssignmentPort {
 
     private final RoleMapper roleMapper;
     private final MenuMapper menuMapper;
     private final UserRoleMapper userRoleMapper;
     private final RoleMenuMapper roleMenuMapper;
-
-    public RolePersistenceAdapter(RoleMapper roleMapper, MenuMapper menuMapper, UserRoleMapper userRoleMapper,
-                                  RoleMenuMapper roleMenuMapper) {
-        this.roleMapper = roleMapper;
-        this.menuMapper = menuMapper;
-        this.userRoleMapper = userRoleMapper;
-        this.roleMenuMapper = roleMenuMapper;
-    }
 
     @Override
     public List<RoleGrant> findEnabledRoleGrants(long userId) {
@@ -186,32 +180,13 @@ public class RolePersistenceAdapter implements RoleQueryPort, RoleAssignmentPort
         if (userRoleMapper.selectActiveId(userId, roleId) != null) {
             return;
         }
-        Instant millis = now.truncatedTo(ChronoUnit.MILLIS);
-        UserRolePO row = new UserRolePO();
-        row.setUserId(userId);
-        row.setRoleId(roleId);
-        row.setCreator(operator);
-        row.setCreateTime(millis);
-        row.setUpdater(operator);
-        row.setUpdateTime(millis);
-        userRoleMapper.insert(row);
+        userRoleMapper.insert(UserRolePO.of(null, userId, roleId, operator, now.truncatedTo(ChronoUnit.MILLIS)));
     }
 
     @Override
     public long createRole(String code, String name, int dataScope, int sort, int status, String remark,
                            long operator, Instant now) {
-        Instant millis = now.truncatedTo(ChronoUnit.MILLIS);
-        RolePO row = new RolePO();
-        row.setCode(code);
-        row.setName(name);
-        row.setDataScope(dataScope);
-        row.setSort(sort);
-        row.setStatus(status);
-        row.setRemark(remark);
-        row.setCreator(operator);
-        row.setCreateTime(millis);
-        row.setUpdater(operator);
-        row.setUpdateTime(millis);
+        RolePO row = RolePO.ofNew(code, name, dataScope, sort, status, remark, operator, now.truncatedTo(ChronoUnit.MILLIS));
         if (roleMapper.insert(row) != 1 || row.getId() == null) {
             throw new IllegalStateException("角色插入未返回有效 ID");
         }
@@ -241,17 +216,9 @@ public class RolePersistenceAdapter implements RoleQueryPort, RoleAssignmentPort
             roleMenuMapper.logicalDeleteByMenus(roleId, removeMenuIds, operator, millis);
         }
         if (addMenuIds != null && !addMenuIds.isEmpty()) {
-            List<RoleMenuPO> rows = addMenuIds.stream().map(menuId -> {
-                RoleMenuPO row = new RoleMenuPO();
-                row.setId(IdWorker.getId());
-                row.setRoleId(roleId);
-                row.setMenuId(menuId);
-                row.setCreator(operator);
-                row.setCreateTime(millis);
-                row.setUpdater(operator);
-                row.setUpdateTime(millis);
-                return row;
-            }).toList();
+            List<RoleMenuPO> rows = addMenuIds.stream()
+                    .map(menuId -> RoleMenuPO.of(IdWorker.getId(), roleId, menuId, operator, millis))
+                    .toList();
             roleMenuMapper.insertBatch(rows);
         }
     }
@@ -263,17 +230,9 @@ public class RolePersistenceAdapter implements RoleQueryPort, RoleAssignmentPort
             userRoleMapper.logicalDeleteByRoles(userId, removeRoleIds, operator, millis);
         }
         if (addRoleIds != null && !addRoleIds.isEmpty()) {
-            List<UserRolePO> rows = addRoleIds.stream().map(roleId -> {
-                UserRolePO row = new UserRolePO();
-                row.setId(IdWorker.getId());
-                row.setUserId(userId);
-                row.setRoleId(roleId);
-                row.setCreator(operator);
-                row.setCreateTime(millis);
-                row.setUpdater(operator);
-                row.setUpdateTime(millis);
-                return row;
-            }).toList();
+            List<UserRolePO> rows = addRoleIds.stream()
+                    .map(roleId -> UserRolePO.of(IdWorker.getId(), userId, roleId, operator, millis))
+                    .toList();
             userRoleMapper.insertBatch(rows);
         }
     }

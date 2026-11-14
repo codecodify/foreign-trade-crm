@@ -7,6 +7,7 @@ import com.codecodify.crm.core.modules.system.auth.application.dto.LoginCommand;
 import jakarta.annotation.security.PermitAll;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,15 +22,12 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/admin-api/system/auth")
+@RequiredArgsConstructor
 public class AuthController {
 
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final AuthApplicationService authService;
-
-    public AuthController(AuthApplicationService authService) {
-        this.authService = authService;
-    }
 
     /** 账号密码登录；成功返回 Token 与当前用户信息，失败返回 401 统一错误体。 */
     @PostMapping("/login")

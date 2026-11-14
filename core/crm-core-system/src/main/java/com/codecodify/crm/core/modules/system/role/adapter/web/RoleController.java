@@ -13,6 +13,7 @@ import com.codecodify.crm.core.modules.system.support.web.binding.HttpIds;
 import com.codecodify.crm.core.modules.system.support.web.response.IdResponse;
 import com.codecodify.crm.core.modules.system.support.web.response.MutationResponse;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,13 +32,10 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/admin-api/system")
+@RequiredArgsConstructor
 public class RoleController {
 
     private final RoleManagementService roleManagement;
-
-    public RoleController(RoleManagementService roleManagement) {
-        this.roleManagement = roleManagement;
-    }
 
     @GetMapping("/role/page")
     @PreAuthorize("@permission.hasPermission('system:role:query')")

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.codecodify.crm.core.modules.system.user.domain.model.User;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -52,4 +53,26 @@ public class UserPO {
     /** 逻辑删除时间戳（UTC 毫秒），0 表示未删除。 */
     @TableLogic
     private Long deletedMillis = 0L;
+
+    static UserPO fromNew(User user, long operator, Instant now) {
+        var row = new UserPO();
+        row.username = user.username().value();
+        row.password = user.password();
+        row.nickname = user.nickname().value();
+        row.deptId = user.deptId();
+        row.email = user.email();
+        row.mobile = user.mobile();
+        if (user.workTime().overridden()) {
+            row.workStartTime = user.workTime().requireStart();
+            row.workEndTime = user.workTime().requireEnd();
+        }
+        row.passwordChangeRequired = user.passwordChangeRequired();
+        row.status = user.status().code();
+        row.remark = user.remark();
+        row.creator = operator;
+        row.createTime = now;
+        row.updater = operator;
+        row.updateTime = now;
+        return row;
+    }
 }

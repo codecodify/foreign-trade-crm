@@ -3,12 +3,11 @@ package com.codecodify.crm.core.modules.system.dept.application;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptView;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptTreeNode;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /** 部门树组装工具：每个节点只构建一次，同级按 sort 和 id 排序，返回不可变列表。 */
 final class DeptTreeBuilder {
@@ -21,10 +20,7 @@ final class DeptTreeBuilder {
 
     /** 将扁平部门集合组装为以 parentId=0 为根的树。 */
     static List<DeptTreeNode> build(Collection<DeptView> departments) {
-        Map<Long, List<DeptView>> byParent = new HashMap<>();
-        for (DeptView dept : departments) {
-            byParent.computeIfAbsent(dept.parentId(), key -> new ArrayList<>()).add(dept);
-        }
+        Map<Long, List<DeptView>> byParent = departments.stream().collect(Collectors.groupingBy(DeptView::parentId));
         return childrenOf(0L, byParent);
     }
 

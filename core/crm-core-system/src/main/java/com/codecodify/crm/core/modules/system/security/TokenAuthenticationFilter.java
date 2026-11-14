@@ -6,6 +6,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -25,6 +26,7 @@ import java.util.Optional;
  * 令牌无效/过期/账号禁用返回 401；数据库等服务故障返回 503，不伪装成凭据错误。
  * 由 Composition 安全链装配（非 Servlet 自动注册），保证只在安全链执行一次。
  */
+@RequiredArgsConstructor
 public final class TokenAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
@@ -33,14 +35,6 @@ public final class TokenAuthenticationFilter extends OncePerRequestFilter {
     private final RequestMatcher publicEndpoints;
     private final AuthenticationEntryPoint entryPoint;
     private final ObjectMapper objectMapper;
-
-    public TokenAuthenticationFilter(AuthApplicationService authService, RequestMatcher publicEndpoints,
-                                     AuthenticationEntryPoint entryPoint, ObjectMapper objectMapper) {
-        this.authService = authService;
-        this.publicEndpoints = publicEndpoints;
-        this.entryPoint = entryPoint;
-        this.objectMapper = objectMapper;
-    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -57,7 +51,7 @@ public final class TokenAuthenticationFilter extends OncePerRequestFilter {
         Optional<LoginUser> user;
         try {
             user = authService.authenticate(token);
-        } catch (DataAccessException | TransactionException serviceFault) {
+        } catch (DataAccessException | TransactionException _) {
             SecurityContextHolder.clearContext();
             SecurityErrorResponses.write(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "服务暂不可用", objectMapper);
             return;

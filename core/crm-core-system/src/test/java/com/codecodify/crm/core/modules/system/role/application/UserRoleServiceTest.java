@@ -12,6 +12,7 @@ import com.codecodify.crm.core.modules.system.support.audit.AuditOperatorResolve
 import com.codecodify.crm.core.modules.system.support.transaction.SystemWriteTransactions;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserCredential;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
+import com.codecodify.crm.testing.system.DirectSystemTransactions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -46,14 +47,12 @@ class UserRoleServiceTest {
     private final UserQueryPort userQueries = mock(UserQueryPort.class);
     private final InitialAdminGuard initialAdminGuard = mock(InitialAdminGuard.class);
     private final AuditOperatorResolver operatorResolver = mock(AuditOperatorResolver.class);
-    private final SystemWriteTransactions writeTransactions = mock(SystemWriteTransactions.class);
+    private final SystemWriteTransactions writeTransactions = DirectSystemTransactions.stub();
 
     private UserRoleService service;
 
     @BeforeEach
     void setUp() {
-        when(writeTransactions.required(any())).thenAnswer(invocation ->
-                invocation.getArgument(0, java.util.function.Supplier.class).get());
         when(operatorResolver.resolve()).thenReturn(1L);
         service = new UserRoleService(queries, assignment, rolePermission, authorizer, userQueries,
                 initialAdminGuard, operatorResolver, Clock.fixed(NOW, ZoneOffset.UTC), writeTransactions);

@@ -25,4 +25,16 @@ public class RoleMenuPO {
     private Instant updateTime;
     @TableLogic
     private Long deletedMillis = 0L;
+
+    static RoleMenuPO of(long id, long roleId, long menuId, long operator, Instant now) {
+        var row = new RoleMenuPO();
+        row.id = id;
+        row.roleId = roleId;
+        row.menuId = menuId;
+        row.creator = operator;
+        row.createTime = now;
+        row.updater = operator;
+        row.updateTime = now;
+        return row;
+    }
 }

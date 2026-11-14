@@ -13,6 +13,7 @@ import com.codecodify.crm.core.modules.system.support.web.binding.JsonObjectPatc
 import com.codecodify.crm.core.modules.system.support.web.response.IdResponse;
 import com.codecodify.crm.core.modules.system.support.web.response.MutationResponse;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,17 +30,13 @@ import java.util.List;
 /** 部门管理 HTTP 接口。 */
 @RestController
 @RequestMapping("/admin-api/system/dept")
+@RequiredArgsConstructor
 public class DeptController {
 
     /** 部门应用服务。 */
     private final DeptApplicationService deptService;
     /** 更新参数绑定器，用来区分字段“未传”与“显式传 null”。 */
     private final DeptUpdateBinder updateBinder;
-
-    public DeptController(DeptApplicationService deptService, DeptUpdateBinder updateBinder) {
-        this.deptService = deptService;
-        this.updateBinder = updateBinder;
-    }
 
     /** 创建部门，返回十进制字符串 ID。 */
     @PostMapping("/create")

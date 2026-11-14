@@ -40,7 +40,8 @@ class UserArchitectureTest {
                                 ROOT + ".modules.system.support.status",
                                 "org.springframework.stereotype", "org.springframework.beans.factory",
                                 "org.springframework.transaction.annotation", "org.springframework.boot.context",
-                                "org.springframework.security.crypto", "org.springframework.dao", "jakarta.validation"),
+                                "org.springframework.security.crypto", "org.springframework.dao",
+                                "jakarta.validation", "lombok"),
                         Set.of(SYSTEM_ERRORS, DEPT_LEADER_VALIDATOR, DEPT_DELETE_GUARD,
                                 ROOT + ".modules.system.support.password.BcryptPasswordInput",
                                 ROOT + ".modules.system.support.transaction.SystemWriteTransactions",
@@ -57,7 +58,8 @@ class UserArchitectureTest {
                                 ROOT + ".modules.system.support.web.binding",
                                 ROOT + ".modules.system.support.web.response",
                                 "org.springframework.stereotype", "org.springframework.web",
-                                "org.springframework.security.access.prepost", "jakarta.validation", "tools.jackson"),
+                                "org.springframework.security.access.prepost", "jakarta.validation",
+                                "tools.jackson", "lombok"),
                         Set.of(SYSTEM_ERRORS, USER + ".application.UserApplicationService",
                                 USER + ".application.OnlineStatusService",
                                 WebPackageRules.STRICT_INTEGER_DESERIALIZER))).check(PRODUCTION);
@@ -68,7 +70,7 @@ class UserArchitectureTest {
         classes().that().resideInAPackage(USER + ".adapter.api..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".modules.system.api.user", USER + ".adapter.api",
-                                USER + ".application.dto", "org.springframework.stereotype"),
+                                USER + ".application.dto", "org.springframework.stereotype", "lombok"),
                         Set.of(USER + ".application.UserApplicationService",
                                 USER + ".application.OnlineStatusService")))
                 .check(PRODUCTION);

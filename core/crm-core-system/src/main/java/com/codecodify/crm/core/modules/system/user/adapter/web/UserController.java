@@ -16,6 +16,7 @@ import com.codecodify.crm.core.modules.system.user.adapter.web.response.UserResp
 import com.codecodify.crm.core.modules.system.user.adapter.web.response.UserSimpleResponse;
 import com.codecodify.crm.core.modules.system.user.application.UserApplicationService;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,17 +35,13 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/admin-api/system/user")
+@RequiredArgsConstructor
 public class UserController {
 
     /** 用户应用服务。 */
     private final UserApplicationService userService;
     /** 更新参数绑定器，用来区分字段“未传”与“显式传 null”。 */
     private final UserUpdateBinder updateBinder;
-
-    public UserController(UserApplicationService userService, UserUpdateBinder updateBinder) {
-        this.userService = userService;
-        this.updateBinder = updateBinder;
-    }
 
     /** 创建用户，返回新账号与明文初始密码（只此一次）。 */
     @PostMapping("/create")

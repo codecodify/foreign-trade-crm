@@ -1,6 +1,7 @@
 package com.codecodify.crm.core.modules.system.support.audit;
 
 import com.codecodify.crm.core.modules.system.api.auth.CurrentUserAccessor;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -8,13 +9,10 @@ import org.springframework.stereotype.Component;
  * 无登录上下文（数据初始化、后台任务等）时返回 0（系统）。
  */
 @Component
+@RequiredArgsConstructor
 public class DefaultAuditOperatorResolver implements AuditOperatorResolver {
 
     private final CurrentUserAccessor currentUserAccessor;
-
-    public DefaultAuditOperatorResolver(CurrentUserAccessor currentUserAccessor) {
-        this.currentUserAccessor = currentUserAccessor;
-    }
 
     @Override
     public long resolve() {

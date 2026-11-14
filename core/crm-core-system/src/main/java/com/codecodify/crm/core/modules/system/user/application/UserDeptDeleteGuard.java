@@ -4,6 +4,7 @@ import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.modules.system.SystemErrorCodes;
 import com.codecodify.crm.core.modules.system.dept.application.port.DeptDeleteGuard;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
@@ -11,14 +12,11 @@ import org.springframework.stereotype.Service;
  * 调用前部门行已被锁定，这里通过加行锁实时查询，避免读取外层 REPEATABLE READ 事务的旧数据。
  */
 @Service
+@RequiredArgsConstructor
 public class UserDeptDeleteGuard implements DeptDeleteGuard {
 
     /** 用户只读端口。 */
     private final UserQueryPort queries;
-
-    public UserDeptDeleteGuard(UserQueryPort queries) {
-        this.queries = queries;
-    }
 
     /** 存在启用用户挂靠本部门时拒绝删除。 */
     @Override

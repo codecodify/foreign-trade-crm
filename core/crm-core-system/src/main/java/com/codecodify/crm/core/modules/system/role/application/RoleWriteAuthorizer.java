@@ -9,6 +9,7 @@ import com.codecodify.crm.core.modules.system.support.audit.AuditOperatorResolve
 import com.codecodify.crm.core.modules.system.support.status.EnableStatus;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserCredential;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
@@ -17,20 +18,13 @@ import org.springframework.stereotype.Component;
  * 账号状态、BOSS 资格与所需权限。权限不足时返回 403（AccessDeniedException 由安全链转换）。
  */
 @Component
+@RequiredArgsConstructor
 public class RoleWriteAuthorizer {
 
     private final RoleQueryPort queries;
     private final UserQueryPort userQueries;
     private final RolePermissionService rolePermission;
     private final AuditOperatorResolver operatorResolver;
-
-    public RoleWriteAuthorizer(RoleQueryPort queries, UserQueryPort userQueries,
-                               RolePermissionService rolePermission, AuditOperatorResolver operatorResolver) {
-        this.queries = queries;
-        this.userQueries = userQueries;
-        this.rolePermission = rolePermission;
-        this.operatorResolver = operatorResolver;
-    }
 
     /** 锁定 BOSS 行；BOSS 缺失属严重配置错误。 */
     public RoleSnapshot lockBoss() {

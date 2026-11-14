@@ -9,6 +9,7 @@ import com.codecodify.crm.core.modules.system.role.application.UserRoleService;
 import com.codecodify.crm.core.modules.system.support.web.binding.HttpIds;
 import com.codecodify.crm.core.modules.system.support.web.response.MutationResponse;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -25,15 +26,11 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/admin-api/system/permission")
+@RequiredArgsConstructor
 public class PermissionController {
 
     private final UserRoleService userRoleService;
     private final CurrentUserAccessor currentUserAccessor;
-
-    public PermissionController(UserRoleService userRoleService, CurrentUserAccessor currentUserAccessor) {
-        this.userRoleService = userRoleService;
-        this.currentUserAccessor = currentUserAccessor;
-    }
 
     @GetMapping("/list-user-roles")
     @PreAuthorize("@permission.hasRole('BOSS') and @permission.hasPermission('system:permission:assign-user-role')")

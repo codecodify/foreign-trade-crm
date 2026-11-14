@@ -36,7 +36,7 @@ public final class HttpIds {
         if (value != null && value.matches("0|[1-9][0-9]*")) {
             try {
                 return Long.parseLong(value);
-            } catch (NumberFormatException ignored) {
+            } catch (NumberFormatException _) {
                 // 不把原始超长输入拼入报错信息，避免误导或泄露。
             }
         }

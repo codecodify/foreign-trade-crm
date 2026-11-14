@@ -24,6 +24,7 @@ import com.codecodify.crm.core.modules.system.user.domain.repository.UserReposit
 import com.codecodify.crm.core.modules.system.support.audit.AuditOperatorResolver;
 import com.codecodify.crm.core.modules.system.support.password.BcryptPasswordInput;
 import com.codecodify.crm.core.modules.system.support.transaction.SystemWriteTransactions;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -44,6 +45,7 @@ import java.util.Set;
  * 密码 BCrypt 哈希的生成与校验均在本层处理，领域实体仅保存哈希字符串。
  */
 @Service
+@RequiredArgsConstructor
 public class UserApplicationService {
 
     /** 随机初始密码长度。 */
@@ -77,24 +79,6 @@ public class UserApplicationService {
     /** 随机初始密码来源。 */
     private final SecureRandom secureRandom = new SecureRandom();
 
-    public UserApplicationService(UserRepository repository, UserQueryPort queries, UserDeptPort deptPort,
-                                  Optional<UserTokenPort> tokens, PasswordEncoder passwordEncoder,
-                                  Clock clock, AuditOperatorResolver operatorResolver,
-                                  UserProfileValidator profileValidator, SystemWriteTransactions writeTransactions,
-                                  InitialAdminGuard initialAdminGuard, RoleAssignmentPort roleAssignment) {
-        this.repository = repository;
-        this.queries = queries;
-        this.deptPort = deptPort;
-        this.tokens = tokens;
-        this.passwordEncoder = passwordEncoder;
-        this.clock = clock;
-        this.operatorResolver = operatorResolver;
-        this.profileValidator = profileValidator;
-        this.writeTransactions = writeTransactions;
-        this.initialAdminGuard = initialAdminGuard;
-        this.roleAssignment = roleAssignment;
-    }
-
     /**
      * 新建账号：先锁定并校验部门启用状态，再预检账号唯一；并发撞唯一索引时
      * 统一翻译为业务错误。初始密码未提供时安全随机生成，明文只随本结果返回一次。
@@ -118,7 +102,7 @@ public class UserApplicationService {
             long id;
             try {
                 id = repository.create(user, operatorResolver.resolve(), clock.instant());
-            } catch (DuplicateKeyException exception) {
+            } catch (DuplicateKeyException _) {
                 // 并发创建同名账号时由 (username, deleted_millis) 唯一索引兜底。
                 throw new BusinessException(SystemErrorCodes.USER_USERNAME_EXISTS);
             }
@@ -128,33 +112,21 @@ public class UserApplicationService {
 
     /** 更新用户资料：在应用层解析各字段变更意图；若重新分配部门，则先锁部门行校验，再锁目标用户行。 */
     public boolean updateUser(UserUpdateCommand command) {
-        profileValidator.validate(command.email().supplied() ? command.email().value() : null,
-                command.mobile().supplied() ? command.mobile().value() : null,
-                command.remark().supplied() ? command.remark().value() : null);
+        profileValidator.validate(command.email().orElseNull(),
+                command.mobile().orElseNull(),
+                command.remark().orElseNull());
         return writeTransactions.required(() -> {
-            if (command.deptId().supplied() && command.deptId().value() != null) {
+            if (command.deptId().orElseNull() != null) {
                 validateDeptAssignable(command.deptId().value());
             }
             User user = lockOrThrow(command.id());
-            if (command.nickname().supplied()) {
-                user.rename(new Nickname(command.nickname().value()));
-            }
-            if (command.deptId().supplied()) {
-                user.assignDept(command.deptId().value());
-            }
-            if (command.email().supplied()) {
-                user.changeEmail(command.email().value());
-            }
-            if (command.mobile().supplied()) {
-                user.changeMobile(command.mobile().value());
-            }
-            if (command.remark().supplied()) {
-                user.changeRemark(command.remark().value());
-            }
-            if (command.workStartTime().supplied()) {
-                user.changeWorkTime(new WorkTime(
-                        command.workStartTime().value(), command.workEndTime().value()));
-            }
+            command.nickname().ifSupplied(v -> user.rename(new Nickname(v)));
+            command.deptId().ifSupplied(user::assignDept);
+            command.email().ifSupplied(user::changeEmail);
+            command.mobile().ifSupplied(user::changeMobile);
+            command.remark().ifSupplied(user::changeRemark);
+            command.workStartTime().ifSupplied(start ->
+                    user.changeWorkTime(new WorkTime(start, command.workEndTime().value())));
             if (!repository.update(user, operatorResolver.resolve(), clock.instant())) {
                 throw new BusinessException(SystemErrorCodes.USER_NOT_FOUND);
             }
@@ -183,10 +155,7 @@ public class UserApplicationService {
 
     /** 逻辑删除：默认只禁用不删除；命中有效会话或部门负责人引用即拒绝。 */
     public void deleteUser(long id) {
-        writeTransactions.required(() -> {
-            deleteUserInTransaction(id);
-            return null;
-        });
+        writeTransactions.required(() -> deleteUserInTransaction(id));
     }
 
     private void deleteUserInTransaction(long id) {
@@ -223,7 +192,6 @@ public class UserApplicationService {
                 throw new BusinessException(SystemErrorCodes.USER_NOT_FOUND);
             }
             tokens.ifPresent(port -> port.revokeAll(selfId, selfId, clock.instant()));
-            return null;
         });
     }
 
@@ -232,7 +200,6 @@ public class UserApplicationService {
         writeTransactions.required(() -> {
             lockOrThrow(userId);
             tokens.ifPresent(port -> port.revokeAll(userId, operatorResolver.resolve(), clock.instant()));
-            return null;
         });
     }
 

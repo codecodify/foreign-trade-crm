@@ -9,6 +9,7 @@ import com.codecodify.crm.core.modules.system.dept.domain.repository.DeptReposit
 import com.codecodify.crm.core.modules.system.support.persistence.SqlLikes;
 import com.codecodify.crm.core.modules.system.user.application.dto.DeptFact;
 import com.codecodify.crm.core.modules.system.user.application.port.UserDeptPort;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -20,14 +21,11 @@ import java.util.Set;
 
 /** 部门仓储与查询端口的 MyBatis 实现，同时承担用户子域需要的部门行锁校验。 */
 @Repository
+@RequiredArgsConstructor
 public class DeptPersistenceAdapter implements DeptRepository, DeptQueryPort, UserDeptPort {
 
     /** 部门表 Mapper。 */
     private final DeptMapper mapper;
-
-    public DeptPersistenceAdapter(DeptMapper mapper) {
-        this.mapper = mapper;
-    }
 
     /** 加行锁读取未删除部门，并转为领域聚合。 */
     @Override
@@ -47,17 +45,7 @@ public class DeptPersistenceAdapter implements DeptRepository, DeptQueryPort, Us
         if (dept.id() != null) {
             throw new IllegalArgumentException("新建部门不能已有 ID");
         }
-        DeptPO row = new DeptPO();
-        row.setParentId(dept.parentId());
-        row.setAncestors(dept.ancestors());
-        row.setName(dept.name().value());
-        row.setLeaderUserId(dept.leaderUserId());
-        row.setSort(dept.sort());
-        row.setStatus(dept.status().code());
-        row.setCreator(operator);
-        row.setCreateTime(now);
-        row.setUpdater(operator);
-        row.setUpdateTime(now);
+        DeptPO row = DeptPO.fromNew(dept, operator, now);
         if (mapper.insert(row) != 1 || row.getId() == null) {
             throw new IllegalStateException("部门插入未返回有效 ID");
         }
@@ -68,11 +56,7 @@ public class DeptPersistenceAdapter implements DeptRepository, DeptQueryPort, Us
     @Override
     public boolean update(Dept dept, long operator, Instant now) {
         var update = Wrappers.<DeptPO>lambdaUpdate().eq(DeptPO::getId, dept.persistedId());
-        Set<Dept.Change> changes = dept.changes();
-        for (Dept.Change change : Dept.Change.values()) {
-            if (!changes.contains(change)) {
-                continue;
-            }
+        for (var change : dept.changes()) {
             switch (change) {
                 case NAME -> update.set(DeptPO::getName, dept.name().value());
                 case SORT -> update.set(DeptPO::getSort, dept.sort());

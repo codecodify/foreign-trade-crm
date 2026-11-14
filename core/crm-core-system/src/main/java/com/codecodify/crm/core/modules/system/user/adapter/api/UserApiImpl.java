@@ -4,6 +4,7 @@ import com.codecodify.crm.core.modules.system.api.user.UserApi;
 import com.codecodify.crm.core.modules.system.api.user.UserDto;
 import com.codecodify.crm.core.modules.system.user.application.UserApplicationService;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserView;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
@@ -12,14 +13,11 @@ import java.util.Optional;
 
 /** 用户公开 API 适配，将内部查询结果转换为跨模块 DTO。 */
 @Service
+@RequiredArgsConstructor
 public class UserApiImpl implements UserApi {
 
     /** 用户应用服务。 */
     private final UserApplicationService userService;
-
-    public UserApiImpl(UserApplicationService userService) {
-        this.userService = userService;
-    }
 
     /** 查询单个用户，不存在或已删除返回空。 */
     @Override

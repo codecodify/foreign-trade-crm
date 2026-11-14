@@ -65,4 +65,18 @@ class UserUpdateCommandTest {
                 FieldChange.of(LocalTime.of(17, 30)), FieldChange.absent());
         assertThat(replaced.workStartTime().value()).isEqualTo(LocalTime.of(8, 30));
     }
+
+    @Test
+    void fieldChangeHelpersReuseAbsentSingletonAndApplySuppliedValues() {
+        assertThat(FieldChange.absent()).isSameAs(FieldChange.absent());
+        assertThat(FieldChange.<String>absent().orElseNull()).isNull();
+        assertThat(FieldChange.of("alice").orElseNull()).isEqualTo("alice");
+        assertThat(FieldChange.<String>of(null).orElseNull()).isNull();
+
+        var seen = new java.util.ArrayList<String>();
+        FieldChange.<String>absent().ifSupplied(seen::add);
+        FieldChange.of((String) null).ifSupplied(seen::add);
+        FieldChange.of("alice").ifSupplied(seen::add);
+        assertThat(seen).containsExactly(null, "alice");
+    }
 }

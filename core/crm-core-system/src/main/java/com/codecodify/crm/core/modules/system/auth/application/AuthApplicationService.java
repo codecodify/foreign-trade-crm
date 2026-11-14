@@ -16,6 +16,7 @@ import com.codecodify.crm.core.modules.system.support.status.EnableStatus;
 import com.codecodify.crm.core.modules.system.support.transaction.SystemWriteTransactions;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserCredential;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -32,6 +33,7 @@ import java.util.UUID;
  * 绝不记录密码或明文 Token。登录建会话与用户锁定/禁用在同一事务内串行执行。
  */
 @Service
+@RequiredArgsConstructor
 public class AuthApplicationService {
 
     private final TokenStore tokens;
@@ -44,21 +46,6 @@ public class AuthApplicationService {
     private final Clock clock;
     private final SystemWriteTransactions writeTransactions;
 
-    public AuthApplicationService(TokenStore tokens, LoginLogStore loginLog, UserQueryPort userQueries,
-                                  RolePermissionService rolePermission, LoginFailureLockService failureLock,
-                                  PasswordEncoder passwordEncoder, SecurityProperties properties, Clock clock,
-                                  SystemWriteTransactions writeTransactions) {
-        this.tokens = tokens;
-        this.loginLog = loginLog;
-        this.userQueries = userQueries;
-        this.rolePermission = rolePermission;
-        this.failureLock = failureLock;
-        this.passwordEncoder = passwordEncoder;
-        this.properties = properties;
-        this.clock = clock;
-        this.writeTransactions = writeTransactions;
-    }
-
     /**
      * 账号密码登录。失败统一抛 AUTH_LOGIN_FAILED（HTTP 401），具体原因只写入登录日志。
      * 成功在同一事务内锁定用户行、复核状态并建立会话，避免与禁用竞争签发出失效会话。
@@ -67,12 +54,11 @@ public class AuthApplicationService {
         BcryptPasswordInput.require(command.password(), "password");
         Instant now = clock.instant();
         String username = command.username();
-        var found = userQueries.findCredentialByUsername(username);
-        if (found.isEmpty()) {
-            logFailure(username, command, now, "user_not_found");
-            throw new BusinessException(SystemErrorCodes.AUTH_LOGIN_FAILED);
-        }
-        UserCredential credential = found.get();
+        UserCredential credential = userQueries.findCredentialByUsername(username)
+                .orElseThrow(() -> {
+                    logFailure(username, command, now, "user_not_found");
+                    return new BusinessException(SystemErrorCodes.AUTH_LOGIN_FAILED);
+                });
         if (failureLock.isBlocked(credential.id(), now)) {
             logFailure(username, command, now, "account_locked");
             throw new BusinessException(SystemErrorCodes.AUTH_LOGIN_FAILED);
@@ -82,24 +68,24 @@ public class AuthApplicationService {
             logFailure(username, command, now, "bad_credentials");
             throw new BusinessException(SystemErrorCodes.AUTH_LOGIN_FAILED);
         }
-        Optional<LoginResult> issued = writeTransactions.required(
-                () -> issueSession(credential, command, now));
-        if (issued.isEmpty()) {
-            failureLock.recordFailure(credential.id(), clock.instant());
-            throw new BusinessException(SystemErrorCodes.AUTH_LOGIN_FAILED);
-        }
+        LoginResult result = writeTransactions.required(() -> issueSession(credential, command, now))
+                .orElseThrow(() -> {
+                    failureLock.recordFailure(credential.id(), clock.instant());
+                    return new BusinessException(SystemErrorCodes.AUTH_LOGIN_FAILED);
+                });
         failureLock.recordSuccess(credential.id());
-        return issued.get();
+        return result;
     }
 
     /** 建会话事务：锁定用户行复核状态和已经比对的哈希，避免并发改密后签发会话。 */
     private Optional<LoginResult> issueSession(UserCredential credential, LoginCommand command, Instant now) {
-        Optional<UserCredential> locked = userQueries.lockCredentialById(credential.id());
-        if (locked.isEmpty() || !EnableStatus.isEnabled(locked.get().status())) {
+        UserCredential user = userQueries.lockCredentialById(credential.id())
+                .filter(candidate -> EnableStatus.isEnabled(candidate.status()))
+                .orElse(null);
+        if (user == null) {
             logFailure(command.username(), command, now, "user_disabled");
             return Optional.empty();
         }
-        UserCredential user = locked.get();
         if (!Objects.equals(credential.passwordHash(), user.passwordHash())) {
             logFailure(command.username(), command, now, "credential_changed");
             return Optional.empty();
@@ -129,20 +115,15 @@ public class AuthApplicationService {
      */
     public Optional<LoginUser> authenticate(String rawToken) {
         Instant now = clock.instant();
-        Optional<StoredToken> stored = tokens.findValidByToken(rawToken, now);
-        if (stored.isEmpty()) {
-            return Optional.empty();
-        }
-        Optional<UserCredential> credential = userQueries.findCredentialById(stored.get().userId());
-        if (credential.isEmpty() || !EnableStatus.isEnabled(credential.get().status())) {
-            return Optional.empty();
-        }
-        renewIfNeeded(stored.get(), now);
-        UserCredential user = credential.get();
-        EffectivePermissions permissions = rolePermission.loadEffective(user.id());
-        LoginUser loginUser = new LoginUser(user.id(), user.deptId(), permissions.permissions(),
-                permissions.roleCodes(), user.passwordChangeRequired());
-        return Optional.of(loginUser);
+        return tokens.findValidByToken(rawToken, now)
+                .flatMap(stored -> userQueries.findCredentialById(stored.userId())
+                        .filter(user -> EnableStatus.isEnabled(user.status()))
+                        .map(user -> {
+                            renewIfNeeded(stored, now);
+                            EffectivePermissions permissions = rolePermission.loadEffective(user.id());
+                            return new LoginUser(user.id(), user.deptId(), permissions.permissions(),
+                                    permissions.roleCodes(), user.passwordChangeRequired());
+                        }));
     }
 
     /** 剩余不足阈值时滑动续期为当前时间后一个完整有效期；只更新仍有效的原会话。 */

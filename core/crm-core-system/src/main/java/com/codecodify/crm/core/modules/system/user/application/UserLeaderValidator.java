@@ -6,6 +6,7 @@ import com.codecodify.crm.core.modules.system.dept.application.port.DeptLeaderVa
 import com.codecodify.crm.core.modules.system.support.status.EnableStatus;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserView;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
@@ -14,14 +15,11 @@ import java.util.Optional;
  * 部门负责人有效性校验：加行锁查询目标用户，区分不存在与已禁用两种情况。
  */
 @Service
+@RequiredArgsConstructor
 public class UserLeaderValidator implements DeptLeaderValidator {
 
     /** 用户只读端口。 */
     private final UserQueryPort queries;
-
-    public UserLeaderValidator(UserQueryPort queries) {
-        this.queries = queries;
-    }
 
     /** 校验负责人为存在且启用的用户，否则以用户域错误码拒绝。 */
     @Override

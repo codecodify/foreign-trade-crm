@@ -5,6 +5,7 @@ import com.codecodify.crm.core.modules.system.support.transaction.SystemWriteTra
 import com.codecodify.crm.core.modules.system.user.application.UserApplicationService;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserCreateCommand;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -20,6 +21,7 @@ import java.util.Optional;
  * 依赖 Flyway 先完成建表与初始角色数据迁移。
  */
 @Component
+@RequiredArgsConstructor
 public class AdminProvisioningService implements SmartInitializingSingleton {
 
     private static final String ADMIN_USERNAME = "admin";
@@ -32,17 +34,6 @@ public class AdminProvisioningService implements SmartInitializingSingleton {
     private final RolePermissionService rolePermission;
     private final Clock clock;
     private final SystemWriteTransactions writeTransactions;
-
-    public AdminProvisioningService(SecurityProperties properties, UserApplicationService userService,
-                                    UserQueryPort userQueries, RolePermissionService rolePermission, Clock clock,
-                                    SystemWriteTransactions writeTransactions) {
-        this.properties = properties;
-        this.userService = userService;
-        this.userQueries = userQueries;
-        this.rolePermission = rolePermission;
-        this.clock = clock;
-        this.writeTransactions = writeTransactions;
-    }
 
     @Override
     public void afterSingletonsInstantiated() {
@@ -58,14 +49,13 @@ public class AdminProvisioningService implements SmartInitializingSingleton {
                         || !rolePermission.getEnabledRoleCodes(existing.get()).contains(BOSS_ROLE)) {
                     throw new IllegalStateException("管理员初始化冲突：已有同名 admin 账号缺少有效 BOSS 授权");
                 }
-                return null;
+                return;
             }
             long adminId = createAdmin();
             if (userQueries.lockCredentialById(adminId).isEmpty()) {
                 throw new IllegalStateException("管理员初始化失败：新建 admin 未能锁定");
             }
             rolePermission.bindRoleByCode(adminId, BOSS_ROLE, 0L, clock.instant());
-            return null;
         });
     }
 

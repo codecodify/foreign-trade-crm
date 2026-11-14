@@ -42,14 +42,14 @@ public class LoginFailureLockService {
     /** 记录一次认证失败；若已达锁定上限则保留原有截止时刻。 */
     public void recordFailure(long userId, Instant now) {
         if (failures.containsKey(userId)) {
-            failures.compute(userId, (key, existing) -> nextState(existing, now));
+            failures.compute(userId, (_, existing) -> nextState(existing, now));
         } else {
             evictionLock.lock();
             try {
                 if (!failures.containsKey(userId) && failures.size() >= MAX_CAPACITY) {
                     evictToMakeRoom(now);
                 }
-                failures.compute(userId, (key, existing) -> nextState(existing, now));
+                failures.compute(userId, (_, existing) -> nextState(existing, now));
             } finally {
                 evictionLock.unlock();
             }

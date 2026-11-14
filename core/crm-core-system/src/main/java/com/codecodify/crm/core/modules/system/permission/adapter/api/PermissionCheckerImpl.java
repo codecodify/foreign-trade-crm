@@ -3,6 +3,7 @@ package com.codecodify.crm.core.modules.system.permission.adapter.api;
 import com.codecodify.crm.core.modules.system.api.auth.CurrentUserAccessor;
 import com.codecodify.crm.core.modules.system.api.auth.LoginUser;
 import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
@@ -13,13 +14,10 @@ import java.util.Optional;
  * 会先确认已真实登录且账号无需强制改密，再校验权限或角色集合；匿名访问或传入空参数均返回 false。
  */
 @Service
+@RequiredArgsConstructor
 public class PermissionCheckerImpl implements PermissionChecker {
 
     private final CurrentUserAccessor currentUserAccessor;
-
-    public PermissionCheckerImpl(CurrentUserAccessor currentUserAccessor) {
-        this.currentUserAccessor = currentUserAccessor;
-    }
 
     @Override
     public boolean hasPermission(String permission) {

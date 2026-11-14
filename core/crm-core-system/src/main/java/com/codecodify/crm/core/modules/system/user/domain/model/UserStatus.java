@@ -23,13 +23,10 @@ public enum UserStatus {
 
     /** 按编码解析状态，非法编码报错。 */
     public static UserStatus fromCode(Integer code) {
-        if (code != null) {
-            for (UserStatus status : values()) {
-                if (status.code == code) {
-                    return status;
-                }
-            }
-        }
-        throw new InvalidParameterException("status 只允许 0 或 1");
+        return switch (code) {
+            case 0 -> ENABLED;
+            case 1 -> DISABLED;
+            case null, default -> throw new InvalidParameterException("status 只允许 0 或 1");
+        };
     }
 }

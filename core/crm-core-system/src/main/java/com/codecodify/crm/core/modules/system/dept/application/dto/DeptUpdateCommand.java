@@ -1,7 +1,6 @@
 package com.codecodify.crm.core.modules.system.dept.application.dto;
 
 import com.codecodify.crm.core.common.change.FieldChange;
-import com.codecodify.crm.core.common.error.InvalidParameterException;
 
 /**
  * 更新部门命令。各字段使用 {@link FieldChange} 区分“未传（不修改）/ 显式 null（清空可空字段）/ 新值”。
@@ -23,20 +22,10 @@ public record DeptUpdateCommand(
 
     /** 校验各字段更新规则，HTTP 入口与内部直接调用保持一致。 */
     public DeptUpdateCommand {
-        validateChange("name", name, false);
-        validateChange("parentId", parentId, false);
-        validateChange("leaderUserId", leaderUserId, true);
-        validateChange("sort", sort, false);
-        validateChange("status", status, false);
-    }
-
-    /** 校验 FieldChange 非空，且不可空字段不得显式赋 null。 */
-    private static void validateChange(String field, FieldChange<?> change, boolean nullable) {
-        if (change == null) {
-            throw new InvalidParameterException(field + " 的 FieldChange 不能为空");
-        }
-        if (change.supplied() && change.value() == null && !nullable) {
-            throw new InvalidParameterException(field + " 不允许为 null");
-        }
+        FieldChange.requireNonNull("name", name);
+        FieldChange.requireNonNull("parentId", parentId);
+        FieldChange.requireNullable("leaderUserId", leaderUserId);
+        FieldChange.requireNonNull("sort", sort);
+        FieldChange.requireNonNull("status", status);
     }
 }

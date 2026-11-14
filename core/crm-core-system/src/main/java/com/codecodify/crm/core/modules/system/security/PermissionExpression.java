@@ -1,6 +1,7 @@
 package com.codecodify.crm.core.modules.system.security;
 
 import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -9,13 +10,10 @@ import org.springframework.stereotype.Component;
  * 未登录拦截仍由安全过滤链负责，表达式不会自行放宽登录要求。
  */
 @Component("permission")
+@RequiredArgsConstructor
 public class PermissionExpression {
 
     private final PermissionChecker permissionChecker;
-
-    public PermissionExpression(PermissionChecker permissionChecker) {
-        this.permissionChecker = permissionChecker;
-    }
 
     public boolean hasPermission(String permission) {
         return permissionChecker.hasPermission(permission);

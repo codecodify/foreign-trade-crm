@@ -25,6 +25,14 @@ public final class SystemWriteTransactions {
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
+    /** 无返回值的写事务入口，死锁重试与外层回滚规则与带返回值版本一致。 */
+    public void required(Runnable action) {
+        required(() -> {
+            action.run();
+            return null;
+        });
+    }
+
     /** 独立用例最多执行三次完整事务；回调只含同库事务操作，不得包含外部副作用。 */
     public <T> T required(Supplier<T> action) {
         boolean participating = TransactionSynchronizationManager.isActualTransactionActive();

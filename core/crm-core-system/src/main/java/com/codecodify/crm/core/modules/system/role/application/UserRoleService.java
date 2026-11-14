@@ -12,6 +12,7 @@ import com.codecodify.crm.core.modules.system.support.status.EnableStatus;
 import com.codecodify.crm.core.modules.system.support.transaction.SystemWriteTransactions;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserCredential;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +32,7 @@ import java.util.stream.Collectors;
  * 必须是操作者有效权限的子集；新增角色必须存在、启用且未删除，已绑定的禁用角色可保留或移除。
  */
 @Service
+@RequiredArgsConstructor
 public class UserRoleService {
 
     private final RoleQueryPort queries;
@@ -42,22 +44,6 @@ public class UserRoleService {
     private final AuditOperatorResolver operatorResolver;
     private final Clock clock;
     private final SystemWriteTransactions writeTransactions;
-
-    public UserRoleService(RoleQueryPort queries, RoleAssignmentPort assignment,
-                           RolePermissionService rolePermission, RoleWriteAuthorizer authorizer,
-                           UserQueryPort userQueries, InitialAdminGuard initialAdminGuard,
-                           AuditOperatorResolver operatorResolver, Clock clock,
-                           SystemWriteTransactions writeTransactions) {
-        this.queries = queries;
-        this.assignment = assignment;
-        this.rolePermission = rolePermission;
-        this.authorizer = authorizer;
-        this.userQueries = userQueries;
-        this.initialAdminGuard = initialAdminGuard;
-        this.operatorResolver = operatorResolver;
-        this.clock = clock;
-        this.writeTransactions = writeTransactions;
-    }
 
     /** 目标用户当前有效（未逻辑删除）关联的角色 ID 集合，按 ID 升序；含已绑定的禁用角色。 */
     @Transactional(readOnly = true)
@@ -101,12 +87,12 @@ public class UserRoleService {
                     .collect(Collectors.toSet());
             Set<Long> current = Set.copyOf(queries.lockActiveUserRoleIds(command.userId()));
             if (current.equals(target)) {
-                return null;
+                return;
             }
             if (!current.equals(command.expectedRoleIds())) {
                 throw new BusinessException(SystemErrorCodes.SYSTEM_CONCURRENT_MODIFICATION);
             }
-            Set<Long> toAdd = difference(target, current);
+            Set<Long> toAdd = RoleManagementService.difference(target, current);
             if (!EnableStatus.isEnabled(targetUser.status()) && !toAdd.isEmpty()) {
                 throw new BusinessException(SystemErrorCodes.USER_DISABLED);
             }
@@ -125,15 +111,8 @@ public class UserRoleService {
                     throw new BusinessException(SystemErrorCodes.ROLE_ASSIGN_INVALID);
                 }
             }
-            assignment.setUserRoles(command.userId(), difference(current, target), toAdd,
+            assignment.setUserRoles(command.userId(), RoleManagementService.difference(current, target), toAdd,
                     operatorResolver.resolve(), clock.instant());
-            return null;
         });
-    }
-
-    private static Set<Long> difference(Set<Long> left, Set<Long> right) {
-        Set<Long> result = new LinkedHashSet<>(left);
-        result.removeAll(right);
-        return result;
     }
 }

@@ -6,6 +6,7 @@ import com.codecodify.crm.core.modules.system.support.status.EnableStatus;
 import com.codecodify.crm.core.modules.system.user.application.dto.WorkTimeView;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
 import com.codecodify.crm.core.modules.system.user.application.port.UserTokenPort;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +24,7 @@ import java.util.Set;
  * 工作时间按全局配置时区解释，个人覆盖只覆盖起止时间。
  */
 @Service
+@RequiredArgsConstructor
 public class OnlineStatusService {
 
     /** 用户只读端口。 */
@@ -31,13 +33,6 @@ public class OnlineStatusService {
     private final Optional<UserTokenPort> tokens;
     /** 全局工作时间配置。 */
     private final WorkTimeProperties workTimeProperties;
-
-    public OnlineStatusService(UserQueryPort queries, Optional<UserTokenPort> tokens,
-                               WorkTimeProperties workTimeProperties) {
-        this.queries = queries;
-        this.tokens = tokens;
-        this.workTimeProperties = workTimeProperties;
-    }
 
     /** 账号启用且存在有效会话时在线；缺失、禁用或无会话均为离线。 */
     @Transactional(readOnly = true)

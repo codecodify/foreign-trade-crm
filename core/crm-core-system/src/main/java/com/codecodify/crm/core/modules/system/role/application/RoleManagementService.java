@@ -18,6 +18,7 @@ import com.codecodify.crm.core.modules.system.role.application.port.RoleQueryPor
 import com.codecodify.crm.core.modules.system.support.audit.AuditOperatorResolver;
 import com.codecodify.crm.core.modules.system.support.status.EnableStatus;
 import com.codecodify.crm.core.modules.system.support.transaction.SystemWriteTransactions;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +37,7 @@ import java.util.Set;
  * BOSS 必须保留最低管理权限。预置角色不可删除或修改编码，BOSS 不可禁用。
  */
 @Service
+@RequiredArgsConstructor
 public class RoleManagementService {
 
     /** 本阶段仅 BOSS 可持有的管理写权限串。 */
@@ -57,19 +59,6 @@ public class RoleManagementService {
     private final AuditOperatorResolver operatorResolver;
     private final Clock clock;
     private final SystemWriteTransactions writeTransactions;
-
-    public RoleManagementService(RoleQueryPort queries, RoleAssignmentPort assignment,
-                                 RolePermissionService rolePermission, RoleWriteAuthorizer authorizer,
-                                 AuditOperatorResolver operatorResolver, Clock clock,
-                                 SystemWriteTransactions writeTransactions) {
-        this.queries = queries;
-        this.assignment = assignment;
-        this.rolePermission = rolePermission;
-        this.authorizer = authorizer;
-        this.operatorResolver = operatorResolver;
-        this.clock = clock;
-        this.writeTransactions = writeTransactions;
-    }
 
     @Transactional(readOnly = true)
     public RolePageView getRolePage(RolePageQuery query) {
@@ -104,7 +93,7 @@ public class RoleManagementService {
                 return assignment.createRole(command.code(), command.name(), CUSTOM_DATA_SCOPE,
                         command.sort(), EnableStatus.ENABLED, command.remark(),
                         operatorResolver.resolve(), clock.instant());
-            } catch (DuplicateKeyException exception) {
+            } catch (DuplicateKeyException _) {
                 throw new BusinessException(SystemErrorCodes.ROLE_CODE_EXISTS);
             }
         });
@@ -126,7 +115,6 @@ public class RoleManagementService {
             }
             assignment.updateRole(command.id(), command.name(), command.sort(), command.status(),
                     command.remark(), operatorResolver.resolve(), clock.instant());
-            return null;
         });
     }
 
@@ -147,7 +135,6 @@ public class RoleManagementService {
             Instant now = clock.instant();
             assignment.logicalDeleteRoleMenus(id, operator, now);
             assignment.logicalDeleteRole(id, operator, now);
-            return null;
         });
     }
 
@@ -161,7 +148,7 @@ public class RoleManagementService {
             Set<Long> current = Set.copyOf(queries.lockActiveMenuIds(command.roleId()));
             Set<Long> target = command.menuIds();
             if (current.equals(target)) {
-                return null;
+                return;
             }
             if (!current.equals(command.expectedMenuIds())) {
                 throw new BusinessException(SystemErrorCodes.SYSTEM_CONCURRENT_MODIFICATION);
@@ -176,7 +163,6 @@ public class RoleManagementService {
             long operator = operatorResolver.resolve();
             Instant now = clock.instant();
             assignment.setRoleMenus(command.roleId(), difference(current, target), added, operator, now);
-            return null;
         });
     }
 
@@ -195,7 +181,7 @@ public class RoleManagementService {
         }
     }
 
-    private static Set<Long> difference(Set<Long> left, Set<Long> right) {
+    static Set<Long> difference(Set<Long> left, Set<Long> right) {
         Set<Long> result = new LinkedHashSet<>(left);
         result.removeAll(right);
         return result;

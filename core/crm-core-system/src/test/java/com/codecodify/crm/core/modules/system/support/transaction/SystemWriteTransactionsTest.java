@@ -42,7 +42,7 @@ class SystemWriteTransactionsTest {
     @Test
     void exhaustedDeadlocksBecomeAControlledConflictAfterThreeRollbacks() {
         var attempts = new AtomicInteger();
-        assertThatThrownBy(() -> transactions.required(() -> {
+        assertThatThrownBy(() -> transactions.required((Runnable) () -> {
             attempts.incrementAndGet();
             throw deadlock();
         })).hasCauseInstanceOf(CannotAcquireLockException.class).isInstanceOfSatisfying(BusinessException.class,
@@ -57,7 +57,7 @@ class SystemWriteTransactionsTest {
         var attempts = new AtomicInteger();
         assertThatThrownBy(() -> new TransactionTemplate(manager).executeWithoutResult(outer -> {
             try {
-                transactions.required(() -> {
+                transactions.required((Runnable) () -> {
                     attempts.incrementAndGet();
                     throw deadlock();
                 });
@@ -88,7 +88,7 @@ class SystemWriteTransactionsTest {
         connection.initCause(new SQLException("earlier deadlock", "40001", 1213));
         for (var failure : List.of(business, timeout, new CannotAcquireLockException("connection", connection))) {
             int count = manager.sequence;
-            assertThatThrownBy(() -> transactions.required(() -> { throw failure; })).isSameAs(failure);
+            assertThatThrownBy(() -> transactions.required((Runnable) () -> { throw failure; })).isSameAs(failure);
             assertThat(manager.sequence).isEqualTo(count + 1);
         }
     }
@@ -98,7 +98,7 @@ class SystemWriteTransactionsTest {
         var attempts = new AtomicInteger();
         var unknown = new TransactionSystemException("commit outcome unknown", new SQLException("link lost", "08007", 0));
         manager.commitFailure = unknown;
-        assertThatThrownBy(() -> transactions.required(attempts::incrementAndGet)).isSameAs(unknown);
+        assertThatThrownBy(() -> transactions.required((Runnable) attempts::incrementAndGet)).isSameAs(unknown);
         assertThat(attempts).hasValue(1);
         assertThat(manager.sequence).isEqualTo(1);
     }
@@ -107,7 +107,7 @@ class SystemWriteTransactionsTest {
     void aRollbackFailureIsNeverMistakenForAConfirmedRollback() {
         var attempts = new AtomicInteger();
         manager.rollbackFailure = new TransactionSystemException("rollback failed", new SQLException("link lost", "08006", 0));
-        assertThatThrownBy(() -> transactions.required(() -> {
+        assertThatThrownBy(() -> transactions.required((Runnable) () -> {
             attempts.incrementAndGet();
             throw deadlock();
         })).isSameAs(manager.rollbackFailure);

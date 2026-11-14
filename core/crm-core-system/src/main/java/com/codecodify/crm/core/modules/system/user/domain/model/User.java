@@ -2,6 +2,7 @@ package com.codecodify.crm.core.modules.system.user.domain.model;
 
 import com.codecodify.crm.core.common.error.InvalidParameterException;
 
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -183,7 +184,9 @@ public final class User {
     public UserStatus status() { return status; }
     public String remark() { return remark; }
     /** 返回本次被修改的字段集合（只读）。 */
-    public Set<Change> changes() { return Set.copyOf(changes); }
+    public Set<Change> changes() {
+        return changes.isEmpty() ? Set.of() : Collections.unmodifiableSet(EnumSet.copyOf(changes));
+    }
 
     /**
      * 个人工作时间的原始起止对：两个 null 表示跟随全局，两个非 null 表示个人覆盖。

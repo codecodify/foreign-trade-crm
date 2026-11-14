@@ -13,6 +13,7 @@ import com.codecodify.crm.core.modules.system.role.application.dto.EffectivePerm
 import com.codecodify.crm.core.modules.system.support.transaction.SystemWriteTransactions;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserCredential;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
+import com.codecodify.crm.testing.system.DirectSystemTransactions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -49,15 +50,13 @@ class AuthApplicationServiceTest {
     private final LoginFailureLockService failureLock = mock(LoginFailureLockService.class);
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
     private final SecurityProperties properties = new SecurityProperties();
-    private final SystemWriteTransactions writeTransactions = mock(SystemWriteTransactions.class);
+    private final SystemWriteTransactions writeTransactions = DirectSystemTransactions.stub();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
     private AuthApplicationService service;
 
     @BeforeEach
     void setUp() {
-        // 让事务模板包装直接执行回调，聚焦认证业务逻辑。
-        when(writeTransactions.required(any())).thenAnswer(invocation -> invocation.getArgument(0, java.util.function.Supplier.class).get());
         service = new AuthApplicationService(tokens, loginLog, userQueries, rolePermission, failureLock,
                 passwordEncoder, properties, clock, writeTransactions);
     }

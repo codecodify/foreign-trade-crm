@@ -4,6 +4,7 @@ import com.codecodify.crm.core.modules.system.api.dept.DeptApi;
 import com.codecodify.crm.core.modules.system.api.dept.DeptDto;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptView;
 import com.codecodify.crm.core.modules.system.dept.application.DeptApplicationService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
@@ -13,14 +14,11 @@ import java.util.Set;
 
 /** 部门公开 API 适配，将内部查询结果转换为跨模块 DTO。 */
 @Service
+@RequiredArgsConstructor
 public class DeptApiImpl implements DeptApi {
 
     /** 部门应用服务。 */
     private final DeptApplicationService deptService;
-
-    public DeptApiImpl(DeptApplicationService deptService) {
-        this.deptService = deptService;
-    }
 
     /** 查询单个部门，不存在返回空。 */
     @Override

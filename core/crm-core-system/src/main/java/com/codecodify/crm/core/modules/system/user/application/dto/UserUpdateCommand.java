@@ -31,30 +31,17 @@ public record UserUpdateCommand(
 
     /** 校验各字段更新规则，HTTP 入口与内部直接调用保持一致。 */
     public UserUpdateCommand {
-        validateChange("nickname", nickname, false);
-        validateChange("deptId", deptId, true);
-        validateChange("email", email, true);
-        validateChange("mobile", mobile, true);
-        validateChange("workStartTime", workStartTime, true);
-        validateChange("workEndTime", workEndTime, true);
-        validateChange("remark", remark, true);
-        boolean bothAbsent = !workStartTime.supplied() && !workEndTime.supplied();
-        boolean bothSupplied = workStartTime.supplied() && workEndTime.supplied();
-        boolean bothNull = workStartTime.value() == null && workEndTime.value() == null;
-        boolean bothPresent = workStartTime.value() != null && workEndTime.value() != null;
+        FieldChange.requireNonNull("nickname", nickname);
+        FieldChange.requireNullable("deptId", deptId);
+        FieldChange.requireNullable("email", email);
+        FieldChange.requireNullable("mobile", mobile);
+        FieldChange.requireNullable("workStartTime", workStartTime);
+        FieldChange.requireNullable("workEndTime", workEndTime);
+        FieldChange.requireNullable("remark", remark);
         // 个人工作时间成对出现：要么整体不修改，要么整体跟随全局或整体覆盖。
-        if (!bothAbsent && !(bothSupplied && (bothNull || bothPresent))) {
+        if (workStartTime.supplied() != workEndTime.supplied()
+                || (workStartTime.supplied() && (workStartTime.value() == null) != (workEndTime.value() == null))) {
             throw new InvalidParameterException("workStartTime 与 workEndTime 必须成对提供或同时不提供");
-        }
-    }
-
-    /** 校验 FieldChange 非空，且不可空字段不得显式赋 null。 */
-    private static void validateChange(String field, FieldChange<?> change, boolean nullable) {
-        if (change == null) {
-            throw new InvalidParameterException(field + " 的 FieldChange 不能为空");
-        }
-        if (change.supplied() && change.value() == null && !nullable) {
-            throw new InvalidParameterException(field + " 不允许为 null");
         }
     }
 }

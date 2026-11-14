@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.codecodify.crm.core.modules.system.dept.domain.model.Dept;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -41,4 +42,19 @@ public class DeptPO {
     /** 逻辑删除时间戳（UTC 毫秒），0 表示未删除。 */
     @TableLogic
     private Long deletedMillis = 0L;
+
+    static DeptPO fromNew(Dept dept, long operator, Instant now) {
+        var row = new DeptPO();
+        row.parentId = dept.parentId();
+        row.ancestors = dept.ancestors();
+        row.name = dept.name().value();
+        row.leaderUserId = dept.leaderUserId();
+        row.sort = dept.sort();
+        row.status = dept.status().code();
+        row.creator = operator;
+        row.createTime = now;
+        row.updater = operator;
+        row.updateTime = now;
+        return row;
+    }
 }

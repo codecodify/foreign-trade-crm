@@ -12,6 +12,7 @@ import com.codecodify.crm.core.modules.system.role.application.port.RoleAssignme
 import com.codecodify.crm.core.modules.system.role.application.port.RoleQueryPort;
 import com.codecodify.crm.core.modules.system.support.audit.AuditOperatorResolver;
 import com.codecodify.crm.core.modules.system.support.transaction.SystemWriteTransactions;
+import com.codecodify.crm.testing.system.DirectSystemTransactions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -44,14 +45,12 @@ class RoleManagementServiceTest {
     private final RolePermissionService rolePermission = mock(RolePermissionService.class);
     private final RoleWriteAuthorizer authorizer = mock(RoleWriteAuthorizer.class);
     private final AuditOperatorResolver operatorResolver = mock(AuditOperatorResolver.class);
-    private final SystemWriteTransactions writeTransactions = mock(SystemWriteTransactions.class);
+    private final SystemWriteTransactions writeTransactions = DirectSystemTransactions.stub();
 
     private RoleManagementService service;
 
     @BeforeEach
     void setUp() {
-        when(writeTransactions.required(any())).thenAnswer(invocation ->
-                invocation.getArgument(0, java.util.function.Supplier.class).get());
         when(operatorResolver.resolve()).thenReturn(1L);
         service = new RoleManagementService(queries, assignment, rolePermission, authorizer,
                 operatorResolver, Clock.fixed(NOW, ZoneOffset.UTC), writeTransactions);

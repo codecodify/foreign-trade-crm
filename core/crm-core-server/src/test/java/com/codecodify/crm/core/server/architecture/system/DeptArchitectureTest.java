@@ -38,7 +38,7 @@ class DeptArchitectureTest {
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".common", DEPT + ".application", DEPT + ".domain",
                                 ROOT + ".modules.system.support.audit", "org.springframework.stereotype",
-                                "org.springframework.beans.factory", "org.springframework.transaction.annotation"),
+                                "org.springframework.beans.factory", "org.springframework.transaction.annotation", "lombok"),
                         Set.of(SYSTEM_ERRORS, ROOT + ".modules.system.support.transaction.SystemWriteTransactions"))).check(PRODUCTION);
     }
 
@@ -51,7 +51,7 @@ class DeptArchitectureTest {
                                 ROOT + ".modules.system.support.web.binding",
                                 ROOT + ".modules.system.support.web.response",
                                 "org.springframework.stereotype", "org.springframework.web",
-                                "org.springframework.security.access.prepost", "jakarta.validation", "tools.jackson"),
+                                "org.springframework.security.access.prepost", "jakarta.validation", "tools.jackson", "lombok"),
                         Set.of(SYSTEM_ERRORS, DEPT + ".application.DeptApplicationService"))).check(PRODUCTION);
     }
 
@@ -60,7 +60,7 @@ class DeptArchitectureTest {
         classes().that().resideInAPackage(DEPT + ".adapter.api..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".modules.system.api.dept", DEPT + ".adapter.api",
-                                DEPT + ".application.dto", "org.springframework.stereotype"),
+                                DEPT + ".application.dto", "org.springframework.stereotype", "lombok"),
                         Set.of(DEPT + ".application.DeptApplicationService")))
                 .check(PRODUCTION);
     }

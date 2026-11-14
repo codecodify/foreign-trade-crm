@@ -29,4 +29,20 @@ public class RolePO {
     private Instant updateTime;
     @TableLogic
     private Long deletedMillis = 0L;
+
+    static RolePO ofNew(String code, String name, int dataScope, int sort, int status, String remark,
+                        long operator, Instant now) {
+        var row = new RolePO();
+        row.code = code;
+        row.name = name;
+        row.dataScope = dataScope;
+        row.sort = sort;
+        row.status = status;
+        row.remark = remark;
+        row.creator = operator;
+        row.createTime = now;
+        row.updater = operator;
+        row.updateTime = now;
+        return row;
+    }
 }

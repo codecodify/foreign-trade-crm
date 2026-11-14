@@ -5,6 +5,7 @@ import com.codecodify.crm.core.modules.system.auth.application.dto.TokenEntry;
 import com.codecodify.crm.core.modules.system.auth.application.port.LoginLogStore;
 import com.codecodify.crm.core.modules.system.auth.application.port.TokenStore;
 import com.codecodify.crm.core.modules.system.user.application.port.UserTokenPort;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.Clock;
@@ -19,31 +20,16 @@ import java.util.Set;
  * 保证禁用用户、改密、强制下线与会话吊销在同一数据库事务内执行。
  */
 @Repository
+@RequiredArgsConstructor
 public class TokenPersistenceAdapter implements TokenStore, LoginLogStore, UserTokenPort {
 
     private final UserTokenMapper tokenMapper;
     private final LoginLogMapper loginLogMapper;
     private final Clock clock;
 
-    public TokenPersistenceAdapter(UserTokenMapper tokenMapper, LoginLogMapper loginLogMapper, Clock clock) {
-        this.tokenMapper = tokenMapper;
-        this.loginLogMapper = loginLogMapper;
-        this.clock = clock;
-    }
-
     @Override
     public long insert(TokenEntry entry, long operator, Instant now) {
-        UserTokenPO row = new UserTokenPO();
-        row.setUserId(entry.userId());
-        row.setToken(TokenHashes.sha256(entry.token()));
-        row.setExpireTime(entry.expireTime());
-        row.setLastAccessTime(entry.lastAccessTime());
-        row.setIp(entry.ip());
-        row.setUserAgent(entry.userAgent());
-        row.setCreator(operator);
-        row.setCreateTime(now);
-        row.setUpdater(operator);
-        row.setUpdateTime(now);
+        UserTokenPO row = UserTokenPO.fromEntry(entry, TokenHashes.sha256(entry.token()), operator, now);
         if (tokenMapper.insert(row) != 1 || row.getId() == null) {
             throw new IllegalStateException("登录会话插入未返回有效 ID");
         }
@@ -114,13 +100,7 @@ public class TokenPersistenceAdapter implements TokenStore, LoginLogStore, UserT
 
     @Override
     public void record(String username, boolean success, String ip, String userAgent, String message, Instant now) {
-        LoginLogPO row = new LoginLogPO();
-        row.setUsername(username);
-        row.setSuccess(success);
-        row.setIp(ip);
-        row.setUserAgent(userAgent);
-        row.setMessage(message);
-        row.setCreateTime(now.truncatedTo(ChronoUnit.MILLIS));
-        loginLogMapper.insert(row);
+        loginLogMapper.insert(LoginLogPO.of(username, success, ip, userAgent, message,
+                now.truncatedTo(ChronoUnit.MILLIS)));
     }
 }

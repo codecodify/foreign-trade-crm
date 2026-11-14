@@ -25,4 +25,16 @@ public class UserRolePO {
     private Instant updateTime;
     @TableLogic
     private Long deletedMillis = 0L;
+
+    static UserRolePO of(Long id, long userId, long roleId, long operator, Instant now) {
+        var row = new UserRolePO();
+        row.id = id;
+        row.userId = userId;
+        row.roleId = roleId;
+        row.creator = operator;
+        row.createTime = now;
+        row.updater = operator;
+        row.updateTime = now;
+        return row;
+    }
 }

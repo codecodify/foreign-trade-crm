@@ -16,6 +16,7 @@ import com.codecodify.crm.core.modules.system.dept.domain.model.DeptStatus;
 import com.codecodify.crm.core.modules.system.dept.domain.repository.DeptRepository;
 import com.codecodify.crm.core.modules.system.support.audit.AuditOperatorResolver;
 import com.codecodify.crm.core.modules.system.support.transaction.SystemWriteTransactions;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,7 @@ import java.util.Set;
 
 /** 部门应用服务，负责用例事务控制；具体组织规则由 Dept 领域对象维护。 */
 @Service
+@RequiredArgsConstructor
 public class DeptApplicationService {
 
     /** 部门写仓储。 */
@@ -44,20 +46,6 @@ public class DeptApplicationService {
     private final Optional<DeptLeaderValidator> leaderValidator;
     private final ObjectProvider<DeptDeleteGuard> deleteGuards;
     private final SystemWriteTransactions writeTransactions;
-
-    public DeptApplicationService(DeptRepository repository, DeptQueryPort queries, Clock clock,
-                                  AuditOperatorResolver operatorResolver,
-                                  Optional<DeptLeaderValidator> leaderValidator,
-                                  ObjectProvider<DeptDeleteGuard> deleteGuards,
-                                  SystemWriteTransactions writeTransactions) {
-        this.repository = repository;
-        this.queries = queries;
-        this.clock = clock;
-        this.operatorResolver = operatorResolver;
-        this.leaderValidator = leaderValidator;
-        this.deleteGuards = deleteGuards;
-        this.writeTransactions = writeTransactions;
-    }
 
     /** 创建部门：先锁父部门行，再生成祖先路径并入库，保持原有的校验优先级。 */
     public long createDept(DeptCreateCommand command) {
@@ -82,22 +70,14 @@ public class DeptApplicationService {
 
     private boolean updateDeptInTransaction(DeptUpdateCommand command) {
         Dept dept = lockOrThrow(command.id(), SystemErrorCodes.DEPT_NOT_FOUND);
-        if (command.parentId().supplied()) {
-            dept.assertParentUnchanged(command.parentId().value());
-        }
-        if (command.name().supplied()) {
-            dept.rename(new DeptName(command.name().value()));
-        }
-        if (command.status().supplied()) {
-            dept.changeStatus(DeptStatus.fromCode(command.status().value()));
-        }
-        if (command.leaderUserId().supplied()) {
-            validateLeader(command.leaderUserId().value());
-            dept.assignLeader(command.leaderUserId().value());
-        }
-        if (command.sort().supplied()) {
-            dept.changeSort(command.sort().value());
-        }
+        command.parentId().ifSupplied(dept::assertParentUnchanged);
+        command.name().ifSupplied(v -> dept.rename(new DeptName(v)));
+        command.status().ifSupplied(v -> dept.changeStatus(DeptStatus.fromCode(v)));
+        command.leaderUserId().ifSupplied(v -> {
+            validateLeader(v);
+            dept.assignLeader(v);
+        });
+        command.sort().ifSupplied(dept::changeSort);
         if (!repository.update(dept, operatorResolver.resolve(), clock.instant())) {
             throw new BusinessException(SystemErrorCodes.DEPT_NOT_FOUND);
         }
@@ -106,10 +86,7 @@ public class DeptApplicationService {
 
     /** 删除部门：在目标行锁内实时检查是否有子部门、执行删除前置检查并逻辑删除。 */
     public void deleteDept(long id) {
-        writeTransactions.required(() -> {
-            deleteDeptInTransaction(id);
-            return null;
-        });
+        writeTransactions.required(() -> deleteDeptInTransaction(id));
     }
 
     private void deleteDeptInTransaction(long id) {

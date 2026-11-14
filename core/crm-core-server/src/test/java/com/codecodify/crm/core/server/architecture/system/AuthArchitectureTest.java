@@ -40,7 +40,7 @@ class AuthArchitectureTest {
                                 ROOT + ".modules.system.support.audit", ROOT + ".modules.system.support.status",
                                 "org.springframework.stereotype", "org.springframework.transaction.annotation",
                                 "org.springframework.beans.factory", "org.springframework.security.crypto",
-                                "org.springframework.util", "org.springframework.boot.context.properties"),
+                                "org.springframework.util", "org.springframework.boot.context.properties", "lombok"),
                         Set.of(SYSTEM_ERRORS,
                                 ROOT + ".modules.system.support.password.BcryptPasswordInput",
                                 ROOT + ".modules.system.support.transaction.SystemWriteTransactions"))).check(PRODUCTION);
@@ -53,7 +53,7 @@ class AuthArchitectureTest {
                         Set.of("java", ROOT + ".common", ROOT + ".modules.system.api.auth", AUTH + ".adapter",
                                 AUTH + ".application.dto", "org.springframework.stereotype", "org.springframework.web",
                                 "org.springframework.http", "jakarta.annotation.security", "jakarta.validation",
-                                "jakarta.servlet"),
+                                "jakarta.servlet", "lombok"),
                         Set.of(SYSTEM_ERRORS, AUTH + ".application.AuthApplicationService",
                                 "org.springframework.dao.DataAccessException",
                                 "org.springframework.transaction.TransactionException"))).check(PRODUCTION);
@@ -96,7 +96,7 @@ class AuthArchitectureTest {
                                 ROOT + ".modules.system.api.role", AUTH + ".application", AUTH + ".application.dto",
                                 "org.springframework.security", "org.springframework.web", "org.springframework.http",
                                 "org.springframework.core", "org.springframework.dao", "org.springframework.stereotype",
-                                "jakarta.servlet", "tools.jackson"),
+                                "jakarta.servlet", "tools.jackson", "lombok"),
                         Set.of("org.springframework.transaction.TransactionException"))).check(PRODUCTION);
     }
 

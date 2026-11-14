@@ -22,4 +22,16 @@ public class LoginLogPO {
     private String userAgent;
     private String message;
     private Instant createTime;
+
+    static LoginLogPO of(String username, boolean success, String ip, String userAgent, String message,
+                         Instant createTime) {
+        var row = new LoginLogPO();
+        row.username = username;
+        row.success = success;
+        row.ip = ip;
+        row.userAgent = userAgent;
+        row.message = message;
+        row.createTime = createTime;
+        return row;
+    }
 }

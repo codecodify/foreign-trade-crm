@@ -4,6 +4,7 @@ import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.common.error.InvalidParameterException;
 import com.codecodify.crm.core.modules.system.SystemErrorCodes;
 
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -144,5 +145,7 @@ public final class Dept {
     public int sort() { return sort; }
     public DeptStatus status() { return status; }
     /** 返回本次修改涉及的字段集合（只读）。 */
-    public Set<Change> changes() { return Set.copyOf(changes); }
+    public Set<Change> changes() {
+        return changes.isEmpty() ? Set.of() : Collections.unmodifiableSet(EnumSet.copyOf(changes));
+    }
 }

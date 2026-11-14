@@ -3,6 +3,7 @@ package com.codecodify.crm.core.modules.system.user.adapter.api;
 import com.codecodify.crm.core.modules.system.api.user.OnlineStatusApi;
 import com.codecodify.crm.core.modules.system.api.user.WorkTimeRangeDto;
 import com.codecodify.crm.core.modules.system.user.application.OnlineStatusService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -12,14 +13,11 @@ import java.util.Set;
 
 /** 在线状态公开 API 实现；工作时间范围与配置时区由应用服务组装。 */
 @Service
+@RequiredArgsConstructor
 public class OnlineStatusApiImpl implements OnlineStatusApi {
 
     /** 在线与工作时间应用服务。 */
     private final OnlineStatusService onlineStatusService;
-
-    public OnlineStatusApiImpl(OnlineStatusService onlineStatusService) {
-        this.onlineStatusService = onlineStatusService;
-    }
 
     /** 判断用户是否启用且存在有效会话。 */
     @Override

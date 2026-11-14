@@ -12,6 +12,7 @@ import com.codecodify.crm.core.modules.system.user.application.dto.UserView;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
 import com.codecodify.crm.core.modules.system.user.domain.model.User;
 import com.codecodify.crm.core.modules.system.user.domain.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -22,14 +23,11 @@ import java.util.Set;
 
 /** 用户仓储与查询端口的 MyBatis 实现。 */
 @Repository
+@RequiredArgsConstructor
 public class UserPersistenceAdapter implements UserRepository, UserQueryPort {
 
     /** 用户表 Mapper。 */
     private final UserMapper mapper;
-
-    public UserPersistenceAdapter(UserMapper mapper) {
-        this.mapper = mapper;
-    }
 
     /** 加行锁读取未删除用户，并转为领域聚合。 */
     @Override
@@ -43,24 +41,7 @@ public class UserPersistenceAdapter implements UserRepository, UserQueryPort {
         if (user.id() != null) {
             throw new IllegalArgumentException("新建用户不能已有 ID");
         }
-        UserPO row = new UserPO();
-        row.setUsername(user.username().value());
-        row.setPassword(user.password());
-        row.setNickname(user.nickname().value());
-        row.setDeptId(user.deptId());
-        row.setEmail(user.email());
-        row.setMobile(user.mobile());
-        if (user.workTime().overridden()) {
-            row.setWorkStartTime(user.workTime().requireStart());
-            row.setWorkEndTime(user.workTime().requireEnd());
-        }
-        row.setPasswordChangeRequired(user.passwordChangeRequired());
-        row.setStatus(user.status().code());
-        row.setRemark(user.remark());
-        row.setCreator(operator);
-        row.setCreateTime(now);
-        row.setUpdater(operator);
-        row.setUpdateTime(now);
+        UserPO row = UserPO.fromNew(user, operator, now);
         if (mapper.insert(row) != 1 || row.getId() == null) {
             throw new IllegalStateException("用户插入未返回有效 ID");
         }
@@ -71,11 +52,7 @@ public class UserPersistenceAdapter implements UserRepository, UserQueryPort {
     @Override
     public boolean update(User user, long operator, Instant now) {
         var update = Wrappers.<UserPO>lambdaUpdate().eq(UserPO::getId, user.persistedId());
-        Set<User.Change> changes = user.changes();
-        for (User.Change change : User.Change.values()) {
-            if (!changes.contains(change)) {
-                continue;
-            }
+        for (var change : user.changes()) {
             switch (change) {
                 case NICKNAME -> update.set(UserPO::getNickname, user.nickname().value());
                 case DEPT_ID -> update.set(UserPO::getDeptId, user.deptId());

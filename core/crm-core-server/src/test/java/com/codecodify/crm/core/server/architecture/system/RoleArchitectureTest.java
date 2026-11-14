@@ -40,7 +40,7 @@ class RoleArchitectureTest {
                                 ROOT + ".modules.system.support.audit",
                                 ROOT + ".modules.system.support.status",
                                 "org.springframework.stereotype", "org.springframework.transaction.annotation",
-                                "org.springframework.dao", "org.springframework.security.access"),
+                                "org.springframework.dao", "org.springframework.security.access", "lombok"),
                         Set.of(SYSTEM_ERRORS,
                                 ROOT + ".modules.system.support.transaction.SystemWriteTransactions",
                                 ROOT + ".modules.system.auth.application.port.InitialAdminGuard"))).check(PRODUCTION);
@@ -51,7 +51,7 @@ class RoleArchitectureTest {
         classes().that().resideInAPackage(ROLE + ".adapter.api..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".modules.system.api.role", ROLE + ".adapter.api",
-                                "org.springframework.stereotype"),
+                                "org.springframework.stereotype", "lombok"),
                         Set.of(ROLE + ".application.RolePermissionService"))).check(PRODUCTION);
     }
 
@@ -63,7 +63,8 @@ class RoleArchitectureTest {
                                 ROOT + ".modules.system.support.web.binding",
                                 ROOT + ".modules.system.support.web.response",
                                 "org.springframework.stereotype", "org.springframework.web",
-                                "org.springframework.security.access.prepost", "jakarta.validation", "tools.jackson"),
+                                "org.springframework.security.access.prepost", "jakarta.validation",
+                                "tools.jackson", "lombok"),
                         Set.of(ROLE + ".application.RoleManagementService",
                                 WebPackageRules.STRICT_INTEGER_DESERIALIZER))).check(PRODUCTION);
     }
@@ -73,7 +74,7 @@ class RoleArchitectureTest {
         classes().that().resideInAPackage(PERMISSION + ".adapter.api..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".modules.system.api.auth", ROOT + ".modules.system.api.role",
-                                PERMISSION + ".adapter.api", "org.springframework.stereotype"),
+                                PERMISSION + ".adapter.api", "org.springframework.stereotype", "lombok"),
                         Set.of())).check(PRODUCTION);
     }
 
@@ -88,7 +89,8 @@ class RoleArchitectureTest {
                                 ROOT + ".modules.system.support.web.response",
                                 ROLE_WEB + ".response",
                                 "org.springframework.stereotype", "org.springframework.web",
-                                "org.springframework.security.access.prepost", "jakarta.validation", "tools.jackson"),
+                                "org.springframework.security.access.prepost", "jakarta.validation",
+                                "tools.jackson", "lombok"),
                         Set.of(ROLE + ".application.UserRoleService"))).check(PRODUCTION);
     }
 

@@ -51,16 +51,12 @@ public class WebErrorResponseHandler {
 
     @ExceptionHandler({MethodArgumentNotValidException.class, MissingServletRequestParameterException.class})
     public ResponseEntity<ErrorBody> invalidRequest(Exception ex) {
-        String message;
-        if (ex instanceof MethodArgumentNotValidException validation
-                && validation.getBindingResult().getFieldError() != null) {
-            var error = validation.getBindingResult().getFieldError();
-            message = error.getField() + " " + error.getDefaultMessage();
-        } else if (ex instanceof MissingServletRequestParameterException missing) {
-            message = "缺少请求参数: " + missing.getParameterName();
-        } else {
-            message = "请求参数不合法";
-        }
+        String message = switch (ex) {
+            case MethodArgumentNotValidException v when v.getFieldError() != null ->
+                    v.getFieldError().getField() + " " + v.getFieldError().getDefaultMessage();
+            case MissingServletRequestParameterException m -> "缺少请求参数: " + m.getParameterName();
+            default -> "请求参数不合法";
+        };
         return ResponseEntity.badRequest().body(new ErrorBody(400, message));
     }
 

@@ -4,19 +4,17 @@ import com.codecodify.crm.core.common.error.InvalidParameterException;
 import jakarta.validation.Validator;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
 
 /** 创建与局部更新共用的资料校验，HTTP 入口和内部直接调用遵守同一约束。 */
 @Component
+@RequiredArgsConstructor
 public final class UserProfileValidator {
 
     private final Validator validator;
-
-    public UserProfileValidator(Validator validator) {
-        this.validator = validator;
-    }
 
     /** 字段均可空；更新时未提供的字段按 null 跳过校验，不读取或覆盖原值。 */
     void validate(String email, String mobile, String remark) {

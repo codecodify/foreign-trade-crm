@@ -7,6 +7,7 @@ import com.codecodify.crm.core.modules.system.role.application.dto.MenuRow;
 import com.codecodify.crm.core.modules.system.role.application.dto.RoleGrant;
 import com.codecodify.crm.core.modules.system.role.application.port.RoleAssignmentPort;
 import com.codecodify.crm.core.modules.system.role.application.port.RoleQueryPort;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +19,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 有效角色与权限加载服务：每次从数据库实时读取启用的角色、有效授权与启用菜单，
@@ -25,15 +27,11 @@ import java.util.Set;
  * 同一次请求内复用认证过滤器构建的 {@link LoginUser}。
  */
 @Service
+@RequiredArgsConstructor
 public class RolePermissionService {
 
     private final RoleQueryPort queries;
     private final RoleAssignmentPort assignment;
-
-    public RolePermissionService(RoleQueryPort queries, RoleAssignmentPort assignment) {
-        this.queries = queries;
-        this.assignment = assignment;
-    }
 
     /** 加载用户本次认证的有效角色编码与权限串集合。 */
     @Transactional(readOnly = true)
@@ -55,12 +53,9 @@ public class RolePermissionService {
     /** 返回用户启用且有效授权的角色编码；无有效角色返回空集合。 */
     @Transactional(readOnly = true)
     public Set<String> getEnabledRoleCodes(long userId) {
-        List<RoleGrant> grants = queries.findEnabledRoleGrants(userId);
-        Set<String> codes = new LinkedHashSet<>();
-        for (RoleGrant grant : grants) {
-            codes.add(grant.code());
-        }
-        return Set.copyOf(codes);
+        return queries.findEnabledRoleGrants(userId).stream()
+                .map(RoleGrant::code)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     /** 校验给定角色全部存在、启用且未删除；null/空集合无校验目标。 */
@@ -152,13 +147,9 @@ public class RolePermissionService {
         if (menuIds == null || menuIds.isEmpty()) {
             return Set.of();
         }
-        List<MenuRow> rows = queries.lockMenuRowsByIds(menuIds);
-        List<MenuRow> enabled = new ArrayList<>();
-        for (MenuRow row : rows) {
-            if (row.enabled()) {
-                enabled.add(row);
-            }
-        }
+        List<MenuRow> enabled = queries.lockMenuRowsByIds(menuIds).stream()
+                .filter(MenuRow::enabled)
+                .toList();
         return MenuPermissionResolver.resolveEffectivePermissions(enabled, collectAncestors(enabled));
     }
 
