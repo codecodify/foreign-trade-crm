@@ -1,15 +1,17 @@
 package com.codecodify.crm.core.modules.system.user.application;
 
+import com.codecodify.crm.core.common.change.FieldChange;
 import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.modules.system.SystemErrorCodes;
 import com.codecodify.crm.core.modules.system.support.audit.AuditOperatorResolver;
 import com.codecodify.crm.core.modules.system.user.application.dto.CreatedUser;
 import com.codecodify.crm.core.modules.system.user.application.dto.DeptFact;
-import com.codecodify.crm.core.modules.system.user.application.dto.FieldChange;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserCreateCommand;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserUpdateCommand;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserView;
 import com.codecodify.crm.core.modules.system.user.application.port.UserDeptPort;
+import com.codecodify.crm.core.modules.system.auth.application.port.InitialAdminGuard;
+import com.codecodify.crm.core.modules.system.role.application.port.RoleAssignmentPort;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
 import com.codecodify.crm.core.modules.system.user.application.port.UserTokenPort;
 import com.codecodify.crm.core.modules.system.user.domain.model.User;
@@ -47,7 +49,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** 用户用例编排：锁顺序、唯一性、密码与状态事务及引用保护。 */
+/** 用户应用服务单元测试：加锁顺序、唯一性、密码与状态事务及引用保护。 */
 @ExtendWith(MockitoExtension.class)
 class UserApplicationServiceTest {
 
@@ -59,6 +61,8 @@ class UserApplicationServiceTest {
     @Mock UserTokenPort tokens;
     @Mock PasswordEncoder passwordEncoder;
     @Mock AuditOperatorResolver operatorResolver;
+    @Mock InitialAdminGuard initialAdminGuard;
+    @Mock RoleAssignmentPort roleAssignment;
 
     UserApplicationService service;
     static LocalValidatorFactoryBean validator;
@@ -78,7 +82,8 @@ class UserApplicationServiceTest {
     void setUp() {
         lenient().when(operatorResolver.resolve()).thenReturn(9L);
         service = new UserApplicationService(repository, queries, deptPort, Optional.of(tokens),
-                passwordEncoder, Clock.fixed(NOW, ZoneOffset.UTC), operatorResolver, new UserProfileValidator(validator), DirectSystemTransactions.stub());
+                passwordEncoder, Clock.fixed(NOW, ZoneOffset.UTC), operatorResolver, new UserProfileValidator(validator), DirectSystemTransactions.stub(),
+                initialAdminGuard, roleAssignment);
     }
 
     private static User user(long id) {
@@ -247,7 +252,7 @@ class UserApplicationServiceTest {
 
     @Test
     void deleteUserChecksLeaderReferenceBeforeLockingUserRow() {
-        when(queries.hasDeptLeaderReferenceForUpdate(105L)).thenReturn(true);
+        when(deptPort.hasLeaderReferenceForUpdate(105L)).thenReturn(true);
         assertThatThrownBy(() -> service.deleteUser(105L))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.USER_REFERENCED_AS_DEPT_LEADER));
@@ -257,7 +262,7 @@ class UserApplicationServiceTest {
 
     @Test
     void deleteUserRejectsActiveTokenHolder() {
-        when(queries.hasDeptLeaderReferenceForUpdate(105L)).thenReturn(false);
+        when(deptPort.hasLeaderReferenceForUpdate(105L)).thenReturn(false);
         when(repository.lockById(105L)).thenReturn(Optional.of(user(105L)));
         when(tokens.hasActiveTokenForUpdate(105L)).thenReturn(true);
         assertThatThrownBy(() -> service.deleteUser(105L))
@@ -268,7 +273,7 @@ class UserApplicationServiceTest {
 
     @Test
     void deleteUserTruncatesMillisAndWritesAudit() {
-        when(queries.hasDeptLeaderReferenceForUpdate(105L)).thenReturn(false);
+        when(deptPort.hasLeaderReferenceForUpdate(105L)).thenReturn(false);
         when(repository.lockById(105L)).thenReturn(Optional.of(user(105L)));
         when(repository.delete(105L, 9L, NOW)).thenReturn(true);
 
@@ -318,7 +323,8 @@ class UserApplicationServiceTest {
     @Test
     void missingTokenPortKeepsQueriesAndRevokesNoOp() {
         var noTokens = new UserApplicationService(repository, queries, deptPort, Optional.empty(),
-                passwordEncoder, Clock.fixed(NOW, ZoneOffset.UTC), operatorResolver, new UserProfileValidator(validator), DirectSystemTransactions.stub());
+                passwordEncoder, Clock.fixed(NOW, ZoneOffset.UTC), operatorResolver, new UserProfileValidator(validator), DirectSystemTransactions.stub(),
+                initialAdminGuard, roleAssignment);
         when(repository.lockById(105L)).thenReturn(Optional.of(user(105L)));
         when(repository.update(any(), eq(9L), eq(NOW))).thenReturn(true);
         noTokens.revokeUserTokens(105L);

@@ -80,7 +80,7 @@ class PackagedRuntimeIT {
         String contracts = String.join(File.pathSeparator, libraries);
         Path classes = Files.createDirectory(temporaryDirectory.resolve("consumer-classes"));
         Path source = root.resolve("crm-core-server/src/test/java/com/codecodify/crm/probe/DeptApiConsumerProbe.java");
-        // 再次编译源探针，防止 Maven 测试类路径掩盖对实现或框架的依赖。
+        // 仅针对 API/Common JAR 现场重新编译调用示例，确认没有隐式依赖实现模块或第三方框架。
         runContractProbe(List.of(Path.of(System.getProperty("java.home"), "bin", "javac").toString(),
                 "--release", "25", "-proc:none", "-cp", contracts, "-d", classes.toString(), source.toString()),
                 temporaryDirectory.resolve("consumer-compile.log"));

@@ -8,7 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
-/** 纯应用编排单测的直通替身；真实事务边界由事务专项与 MySQL IT 验证。 */
+/** 单元测试使用的直通事务工具（直接执行回调）；真实事务隔离由事务专项单测与 MySQL IT 验证。 */
 public final class DirectSystemTransactions {
     private DirectSystemTransactions() {
     }

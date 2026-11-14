@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
-/** 公开 API 的数据契约独立于 HTTP 和 ORM，覆盖大 ID、层级和可空负责人。 */
+/** 验证部门公开 API 行为（不依赖 HTTP 与 ORM），覆盖大 ID、层级与可空负责人。 */
 @ExtendWith(MockitoExtension.class)
 class DeptApiImplTest {
 

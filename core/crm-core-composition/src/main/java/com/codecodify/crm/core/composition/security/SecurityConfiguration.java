@@ -21,10 +21,9 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 统一安全链与方法安全装配：唯一默认 SecurityFilterChain，默认请求要求登录，
- * 匿名端点由 PublicEndpointRegistry 审核后放行，方法权限经 @EnableMethodSecurity 生效。
- * Token 过滤器与待改密守卫在链内构造（非 Servlet Bean），保证只在安全链执行一次。
- * 仅在 Servlet Web 应用生效；System 不反向依赖本配置。
+ * 全局安全过滤链与方法级权限配置：默认所有请求需要认证，
+ * 匿名接口由 PublicEndpointRegistry 校验后放行，方法权限通过 @EnableMethodSecurity 启用。
+ * Token 过滤器与强制改密守卫直接构造在安全链内部（不注册为 Servlet Bean），避免在链路外重复执行。
  */
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity(jsr250Enabled = true)

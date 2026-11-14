@@ -135,6 +135,7 @@
                                 <configuration>
                                     <includes>
                                         <include>**/CoreApplicationIT.java</include>
+                                        <include>**/RolePermissionHttpIT.java</include>
                                     </includes>
                                     <summaryFile>${project.build.directory}/failsafe-reports/mysql-it-summary.xml</summaryFile>
                                     <systemPropertyVariables>

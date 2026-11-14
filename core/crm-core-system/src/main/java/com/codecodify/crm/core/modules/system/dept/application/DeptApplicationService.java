@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-/** 部门用例与事务编排；组织规则由领域对象维护，数据访问只经仓储和查询端口。 */
+/** 部门应用服务，负责用例事务控制；具体组织规则由 Dept 领域对象维护。 */
 @Service
 public class DeptApplicationService {
 
@@ -38,9 +38,9 @@ public class DeptApplicationService {
     private final DeptQueryPort queries;
     /** 统一审计时刻，便于验证时区与删除毫秒一致性。 */
     private final Clock clock;
-    /** 可信操作人来源；真实身份接入仍按认证模块阶段实施。 */
+    /** 审计操作人解析器。 */
     private final AuditOperatorResolver operatorResolver;
-    /** 启动时解析可选单实现；缺失允许，候选歧义由 Spring 阻止启动。 */
+    /** 可选的部门负责人校验扩展点；未注册实现时跳过校验，存在多个冲突实现时启动报错。 */
     private final Optional<DeptLeaderValidator> leaderValidator;
     private final ObjectProvider<DeptDeleteGuard> deleteGuards;
     private final SystemWriteTransactions writeTransactions;
@@ -59,7 +59,7 @@ public class DeptApplicationService {
         this.writeTransactions = writeTransactions;
     }
 
-    /** 创建先锁父行，再由领域对象派生祖链，保持已有错误优先级与审计顺序。 */
+    /** 创建部门：先锁父部门行，再生成祖先路径并入库，保持原有的校验优先级。 */
     public long createDept(DeptCreateCommand command) {
         return writeTransactions.required(() -> createDeptInTransaction(command));
     }
@@ -75,7 +75,7 @@ public class DeptApplicationService {
         return repository.create(child, operatorResolver.resolve(), now);
     }
 
-    /** 字段存在性只在应用层解释，再执行领域行为；不将 FieldChange 传入领域仓储。 */
+    /** 更新部门：在应用层解析各字段变更意图，再交由领域对象执行更新。 */
     public boolean updateDept(DeptUpdateCommand command) {
         return writeTransactions.required(() -> updateDeptInTransaction(command));
     }
@@ -104,7 +104,7 @@ public class DeptApplicationService {
         return true;
     }
 
-    /** 删除在同一目标行锁内执行子部门当前读、内部守卫与原子审计删除。 */
+    /** 删除部门：在目标行锁内实时检查是否有子部门、执行删除前置检查并逻辑删除。 */
     public void deleteDept(long id) {
         writeTransactions.required(() -> {
             deleteDeptInTransaction(id);
@@ -156,7 +156,7 @@ public class DeptApplicationService {
         return getDept(deptId).map(DeptView::leaderUserId);
     }
 
-    /** 存在性包含禁用但未删除部门，不代表可用于新人员分配。 */
+    /** 校验部门存在且未删除（禁用部门仍算存在，但不代表可分配新人员）。 */
     @Transactional(readOnly = true)
     public void validateDeptsExist(Collection<Long> ids) {
         if (ids == null || ids.isEmpty()) {

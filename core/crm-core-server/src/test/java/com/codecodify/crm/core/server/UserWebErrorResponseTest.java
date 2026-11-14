@@ -1,5 +1,6 @@
 package com.codecodify.crm.core.server;
 
+import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptPersistenceAdapter;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserPageView;
 import com.codecodify.crm.core.modules.system.user.domain.model.User;
 import com.codecodify.crm.core.modules.system.user.infrastructure.persistence.UserPersistenceAdapter;
@@ -39,7 +40,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** 真实用户用例、MVC、Validation 和统一错误映射；存储及事务管理器为替身，事务行为由 UserIT 验证。 */
+/** 真实用户用例、MVC、参数校验与统一错误映射；存储与事务管理器使用 Mock，真实事务由 UserIT 验证。 */
 @SpringBootTest(classes = CoreApplication.class, properties = {
         "spring.datasource.url=jdbc:mysql://127.0.0.1:1/user_web_contract?connectTimeout=250",
         "spring.datasource.username=contract-check", "spring.datasource.password=contract-check",
@@ -47,6 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class UserWebErrorResponseTest {
     @Autowired WebApplicationContext context;
     @MockitoBean UserPersistenceAdapter persistence;
+    @MockitoBean DeptPersistenceAdapter deptPersistence;
     @MockitoBean PlatformTransactionManager transactions;
     private final JsonMapper mapper = new JsonMapper();
     private MockMvc mvc;
@@ -54,7 +56,7 @@ class UserWebErrorResponseTest {
     @BeforeEach
     void setup() {
         when(transactions.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
-        // 仅建立全功能登录身份以越过方法安全到达 Controller 验证错误体；不代表安全链验收。
+        // 注入全权限测试身份以通过方法级鉴权、直接验证控制器错误响应格式。
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(new AuthenticatedRequestsFilter()).build();
     }

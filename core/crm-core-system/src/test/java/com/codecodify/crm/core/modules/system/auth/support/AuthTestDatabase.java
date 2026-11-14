@@ -6,6 +6,8 @@ import java.net.URI;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.Map;
 import javax.sql.DataSource;
 
 /**
@@ -14,6 +16,10 @@ import javax.sql.DataSource;
  * 登录日志与授权关联，确保同一上下文内后续场景可复用种子。
  */
 final class AuthTestDatabase {
+
+    private static final Object CREATE_LOCK = new Object();
+    /** 仅记住本进程新建成功的库，供第二个 Spring 上下文复用；进程外已有库仍然拒绝。 */
+    private static final Map<String, AuthTestDatabase> createdByThisJvm = new HashMap<>();
 
     private final Settings settings;
     private final String serverId;
@@ -25,23 +31,35 @@ final class AuthTestDatabase {
 
     static AuthTestDatabase create(Environment environment) {
         Settings settings = Settings.from(environment);
-        String serverId;
-        try (var connection = DriverManager.getConnection(settings.adminUrl(), settings.username(), settings.password());
-             var statement = connection.createStatement()) {
-            serverId = serverId(connection);
-            // 故意不用 IF NOT EXISTS：已有库不属于本次测试，必须在 Flyway 前拒绝。
-            statement.executeUpdate("CREATE DATABASE `" + settings.database()
-                    + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-        } catch (SQLException exception) {
-            throw new IllegalStateException("无法新建专用测试库；请使用此前不存在的 crm_auth_it_ 库名", exception);
-        }
-        var owned = new AuthTestDatabase(settings, serverId);
-        try (var connection = DriverManager.getConnection(settings.url(), settings.username(), settings.password())) {
-            owned.verify(connection);
-            return owned;
-        } catch (SQLException | RuntimeException exception) {
-            owned.dropAfterInitializationFailure(exception);
-            throw new IllegalStateException("专用测试库的实际连接校验失败", exception);
+        synchronized (CREATE_LOCK) {
+            AuthTestDatabase existing = createdByThisJvm.get(settings.database());
+            if (existing != null) {
+                try (var connection = DriverManager.getConnection(settings.url(), settings.username(), settings.password())) {
+                    existing.verify(connection);
+                    return existing;
+                } catch (SQLException exception) {
+                    throw new IllegalStateException("无法复用本次进程已新建的认证测试库", exception);
+                }
+            }
+            String serverId;
+            try (var connection = DriverManager.getConnection(settings.adminUrl(), settings.username(), settings.password());
+                 var statement = connection.createStatement()) {
+                serverId = serverId(connection);
+                // 故意不用 IF NOT EXISTS：已有库不属于本次测试，必须在 Flyway 前拒绝。
+                statement.executeUpdate("CREATE DATABASE `" + settings.database()
+                        + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+            } catch (SQLException exception) {
+                throw new IllegalStateException("无法新建专用测试库；请使用此前不存在的 crm_auth_it_ 库名", exception);
+            }
+            var owned = new AuthTestDatabase(settings, serverId);
+            try (var connection = DriverManager.getConnection(settings.url(), settings.username(), settings.password())) {
+                owned.verify(connection);
+                createdByThisJvm.put(settings.database(), owned);
+                return owned;
+            } catch (SQLException | RuntimeException exception) {
+                owned.dropAfterInitializationFailure(exception);
+                throw new IllegalStateException("专用测试库的实际连接校验失败", exception);
+            }
         }
     }
 
@@ -76,12 +94,29 @@ final class AuthTestDatabase {
                 statement.executeUpdate("DELETE FROM sys_user_token");
                 statement.executeUpdate("DELETE FROM sys_login_log");
                 statement.executeUpdate("DELETE FROM sys_user_role WHERE user_id NOT IN (SELECT id FROM sys_user WHERE username = 'admin')");
+                statement.executeUpdate("""
+                        DELETE FROM sys_user_role
+                        WHERE user_id IN (SELECT id FROM sys_user WHERE username = 'admin')
+                          AND role_id NOT IN (SELECT id FROM sys_role WHERE code = 'BOSS' AND deleted_millis = 0)
+                        """);
                 statement.executeUpdate("DELETE FROM sys_user WHERE username <> 'admin'");
+                statement.executeUpdate("UPDATE sys_user SET status = 0, password_change_required = 1 WHERE username = 'admin'");
                 statement.executeUpdate("DELETE FROM sys_dept WHERE id <> 100");
-                // 复位预置角色/菜单/授权到迁移初始态，供后续场景复用种子。
-                statement.executeUpdate("UPDATE sys_role SET status = 0, deleted_millis = 0");
-                statement.executeUpdate("UPDATE sys_menu SET status = 0, deleted_millis = 0");
-                statement.executeUpdate("UPDATE sys_role_menu SET deleted_millis = 0");
+                // 先删非种子行，再恢复种子，避免逻辑删除历史与活跃行抢同一个唯一键。
+                statement.executeUpdate("DELETE FROM sys_role_menu WHERE id NOT BETWEEN 1 AND 17");
+                statement.executeUpdate("DELETE FROM sys_menu WHERE id NOT BETWEEN 1 AND 17");
+                statement.executeUpdate("DELETE FROM sys_role WHERE id NOT BETWEEN 1 AND 5");
+                statement.executeUpdate("""
+                        UPDATE sys_role
+                        SET name = CASE id
+                                WHEN 1 THEN '老板' WHEN 2 THEN '业务主管' WHEN 3 THEN '业务员'
+                                WHEN 4 THEN '跟单' WHEN 5 THEN '财务' END,
+                            data_scope = CASE id WHEN 1 THEN 1 WHEN 2 THEN 4 WHEN 5 THEN 1 ELSE 5 END,
+                            sort = id, status = 0, deleted_millis = 0
+                        WHERE id BETWEEN 1 AND 5
+                        """);
+                statement.executeUpdate("UPDATE sys_menu SET status = 0, deleted_millis = 0 WHERE id BETWEEN 1 AND 17");
+                statement.executeUpdate("UPDATE sys_role_menu SET deleted_millis = 0 WHERE id BETWEEN 1 AND 17");
             }
         }
     }

@@ -1,8 +1,8 @@
 package com.codecodify.crm.core.modules.system.user.application.dto;
 
 /**
- * 认证登录用的用户凭据投影：仅在 System 内部传递给认证子域，不对外暴露，也不用于普通查询。
- * 携带密码哈希仅供 BCrypt 校验，绝不写入日志或响应。
+ * 登录认证使用的用户凭据信息（含密码哈希），仅在 system 模块内部传递给认证逻辑使用，
+ * 绝不写入日志或对外返回。
  *
  * @param id                       用户 ID
  * @param passwordHash             BCrypt 密码哈希

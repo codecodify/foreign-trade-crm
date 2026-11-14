@@ -10,7 +10,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Set;
 
-/** 在线状态公开 API 适配；班次事实（含时区）由应用服务组装。 */
+/** 在线状态公开 API 实现；工作时间范围与配置时区由应用服务组装。 */
 @Service
 public class OnlineStatusApiImpl implements OnlineStatusApi {
 
@@ -27,13 +27,13 @@ public class OnlineStatusApiImpl implements OnlineStatusApi {
         return onlineStatusService.isOnline(userId);
     }
 
-    /** 返回给定 ID 中在线的子集；对外契约自行保证快照。 */
+    /** 返回给定 ID 中当前在线的用户 ID 集合（不可变）。 */
     @Override
     public Set<Long> getOnlineUserIds(Collection<Long> userIds) {
         return Set.copyOf(onlineStatusService.getOnlineUserIds(userIds));
     }
 
-    /** 查询班次时段；date 参数由具体班次语义保留。 */
+    /** 查询用户工作时间段；date 参数保留给按日期排班扩展使用。 */
     @Override
     public WorkTimeRangeDto getWorkTimeRange(long userId, LocalDate date) {
         var range = onlineStatusService.getWorkTimeRange(userId);

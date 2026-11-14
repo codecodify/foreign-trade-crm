@@ -1,7 +1,7 @@
 package com.codecodify.crm.core.modules.system.user.adapter.web.request;
 
-import com.codecodify.crm.core.modules.system.user.adapter.web.binding.UserIdDeserializer;
-import com.codecodify.crm.core.modules.system.user.adapter.web.binding.UserIntegerDeserializer;
+import com.codecodify.crm.core.modules.system.support.web.binding.StrictIdDeserializer;
+import com.codecodify.crm.core.modules.system.support.web.binding.StrictIntegerDeserializer;
 import com.codecodify.crm.core.modules.system.user.adapter.web.binding.UserHttpTimes;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserCreateCommand;
 import jakarta.validation.constraints.Email;
@@ -14,12 +14,12 @@ public record UserCreateRequest(
         @NotBlank @Size(max = 64) String username,
         @Size(min = 6, max = 72) String password,
         @NotBlank @Size(max = 64) String nickname,
-        @JsonDeserialize(using = UserIdDeserializer.class) Long deptId,
+        @JsonDeserialize(using = StrictIdDeserializer.class) Long deptId,
         @Email @Size(max = 128) String email,
         @Size(max = 32) String mobile,
         String workStartTime,
         String workEndTime,
-        @JsonDeserialize(using = UserIntegerDeserializer.class) Integer status,
+        @JsonDeserialize(using = StrictIntegerDeserializer.class) Integer status,
         @Size(max = 500) String remark) {
 
     /** 转换为应用命令；工作时间按 HH:mm[:ss] 解析，成对规则由领域值对象校验。 */

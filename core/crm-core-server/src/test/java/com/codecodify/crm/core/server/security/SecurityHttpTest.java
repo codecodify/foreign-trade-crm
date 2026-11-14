@@ -42,8 +42,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 统一安全链的真实 HTTP 行为：仅认证服务为替身，Token 过滤器、请求授权、方法安全、
- * 待改密守卫、匿名端点与统一错误体均走真实安全链。
+ * 统一安全链的真实 HTTP 行为测试：仅认证服务使用 Mock，Token 过滤器、请求鉴权、方法安全、
+ * 强制改密拦截、匿名放行与统一错误响应均使用真实安全配置。
  */
 @SpringBootTest(classes = com.codecodify.crm.core.server.CoreApplication.class, properties = {
         "spring.datasource.url=jdbc:mysql://127.0.0.1:1/security_http?connectTimeout=250",

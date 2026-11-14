@@ -4,9 +4,8 @@ import com.codecodify.crm.core.modules.system.api.auth.CurrentUserAccessor;
 import org.springframework.stereotype.Component;
 
 /**
- * 写操作的审计操作者来源：有真实登录身份时取其用户 ID，无登录（种子、系统任务、
- * 后台清理）时返回 0（系统），不伪造管理员身份。01 认证登录落地后由本实现接通
- * {@link CurrentUserAccessor}，使部门/用户 HTTP 写操作记录真实操作者。
+ * 默认的审计操作人解析器：通过 {@link CurrentUserAccessor} 获取当前登录用户 ID；
+ * 无登录上下文（数据初始化、后台任务等）时返回 0（系统）。
  */
 @Component
 public class DefaultAuditOperatorResolver implements AuditOperatorResolver {

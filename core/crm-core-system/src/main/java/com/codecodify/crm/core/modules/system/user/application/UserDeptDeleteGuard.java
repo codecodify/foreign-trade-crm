@@ -7,9 +7,8 @@ import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPor
 import org.springframework.stereotype.Service;
 
 /**
- * 部门删除守卫的用户引用实现：部门下仍存在启用用户时以用户域错误码拒绝删除，
- * 已禁用或已删除用户不阻塞。遵循 dept 的锁顺序——调用时部门行已锁定，
- * 本实现以有界当前读检查用户引用，不使用 RR 旧快照。
+ * 部门删除前置检查（用户引用）：若部门下仍有启用用户则拦截删除（已禁用或已删除用户不拦截）。
+ * 调用前部门行已被锁定，这里通过加行锁实时查询，避免读取外层 REPEATABLE READ 事务的旧数据。
  */
 @Service
 public class UserDeptDeleteGuard implements DeptDeleteGuard {

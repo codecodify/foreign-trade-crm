@@ -9,9 +9,9 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * 不透明 Token 认证后建立的 Spring Security 身份。principal 为本次请求的
- * {@link LoginUser} 快照（公开契约，不暴露框架类型）；权限串同时映射为 GrantedAuthority，
- * 供潜在的 hasAuthority 场景使用，但功能授权统一走 permission 表达式读取快照。
+ * Token 认证通过后写入 Spring Security 的身份对象。principal 为当前请求的
+ * {@link LoginUser}；权限编码同时映射为 GrantedAuthority 供 hasAuthority 等场景兼容使用，
+ * 业务接口授权统一通过 permission 表达式读取 {@link LoginUser}。
  */
 public final class TokenAuthentication implements Authentication {
 

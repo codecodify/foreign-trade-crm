@@ -2,6 +2,7 @@ package com.codecodify.crm.core.modules.system.auth.application;
 
 import com.codecodify.crm.core.modules.system.role.application.RolePermissionService;
 import com.codecodify.crm.core.modules.system.user.application.UserApplicationService;
+import com.codecodify.crm.core.modules.system.user.application.dto.UserCredential;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
 import com.codecodify.crm.testing.system.DirectSystemTransactions;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,7 @@ class AdminProvisioningServiceTest {
     @Test
     void rejectsAnExistingOrdinaryAdminWithoutGrantingBoss() {
         when(queries.findActiveIdByUsername("admin")).thenReturn(Optional.of(73L));
+        when(queries.lockCredentialById(73L)).thenReturn(Optional.of(credential()));
         when(roles.getEnabledRoleCodes(73L)).thenReturn(Set.of("SALES"));
 
         assertThatThrownBy(() -> provisioner().afterSingletonsInstantiated())
@@ -39,6 +41,7 @@ class AdminProvisioningServiceTest {
     @Test
     void restartWithAnExistingBossDoesNotRewriteTheAccountOrGrant() {
         when(queries.findActiveIdByUsername("admin")).thenReturn(Optional.of(73L));
+        when(queries.lockCredentialById(73L)).thenReturn(Optional.of(credential()));
         when(roles.getEnabledRoleCodes(73L)).thenReturn(Set.of("BOSS"));
 
         provisioner().afterSingletonsInstantiated();
@@ -47,9 +50,15 @@ class AdminProvisioningServiceTest {
         verify(roles, never()).bindRoleByCode(anyLong(), anyString(), anyLong(), any());
     }
 
+    private static UserCredential credential() {
+        return new UserCredential(73L, "hash", 0, null, true);
+    }
+
     private AdminProvisioningService provisioner() {
         var properties = new SecurityProperties();
         properties.setAdminInitialPassword("fixture-password");
+        when(queries.lockCredentialById(anyLong()))
+                .thenReturn(Optional.of(new UserCredential(73L, "hash", 0, null, true)));
         return new AdminProvisioningService(properties, users, queries, roles, Clock.systemUTC(),
                 DirectSystemTransactions.stub());
     }

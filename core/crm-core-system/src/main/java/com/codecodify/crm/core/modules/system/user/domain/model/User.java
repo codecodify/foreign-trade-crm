@@ -1,5 +1,7 @@
 package com.codecodify.crm.core.modules.system.user.domain.model;
 
+import com.codecodify.crm.core.common.error.InvalidParameterException;
+
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -75,7 +77,7 @@ public final class User {
         this.remark = remark;
     }
 
-    /** 从已持久化事实恢复聚合，不把加载数据计为本次变更。 */
+    /** 从数据库记录还原用户实体（不计入本次字段变更）。 */
     public static User restore(long id, String username, String password, String nickname, Long deptId,
                                String email, String mobile, LocalTimePair workTime, boolean passwordChangeRequired,
                                int status, String remark) {
@@ -93,17 +95,17 @@ public final class User {
                 UserStatus.fromCode(status), remark);
     }
 
-    /** M1 保持登录账号不可修改。 */
+    /** 登录账号创建后不允许修改。 */
     public void assertUsernameUnchanged(String requestedUsername) {
         if (!username.value().equals(requestedUsername)) {
-            throw new IllegalArgumentException("username 创建后不允许修改");
+            throw new InvalidParameterException("username 创建后不允许修改");
         }
     }
 
     /** 修改显示名并记录变更。 */
     public void rename(Nickname nickname) {
         if (nickname == null) {
-            throw new IllegalArgumentException("nickname 不能为空");
+            throw new InvalidParameterException("nickname 不能为空");
         }
         this.nickname = nickname;
         changes.add(Change.NICKNAME);
@@ -130,7 +132,7 @@ public final class User {
     /** 修改个人工作时间；成对与先后规则由值对象保证。 */
     public void changeWorkTime(WorkTime workTime) {
         if (workTime == null) {
-            throw new IllegalArgumentException("workTime 不能为空");
+            throw new InvalidParameterException("workTime 不能为空");
         }
         this.workTime = workTime;
         changes.add(Change.WORK_TIME);
@@ -139,7 +141,7 @@ public final class User {
     /** 修改密码并同步清除待改密标志；旧密码校验由应用层完成。 */
     public void changePassword(String passwordHash) {
         if (passwordHash == null || passwordHash.isBlank()) {
-            throw new IllegalArgumentException("password 不能为空");
+            throw new InvalidParameterException("password 不能为空");
         }
         this.password = passwordHash;
         this.passwordChangeRequired = false;
@@ -150,7 +152,7 @@ public final class User {
     /** 修改状态；禁用引发的会话吊销由应用层同事务完成。 */
     public void changeStatus(UserStatus status) {
         if (status == null) {
-            throw new IllegalArgumentException("status 只允许 0 或 1");
+            throw new InvalidParameterException("status 只允许 0 或 1");
         }
         this.status = status;
         changes.add(Change.STATUS);
@@ -180,12 +182,12 @@ public final class User {
     public boolean passwordChangeRequired() { return passwordChangeRequired; }
     public UserStatus status() { return status; }
     public String remark() { return remark; }
-    /** 返回本次变更字段的只读快照。 */
+    /** 返回本次被修改的字段集合（只读）。 */
     public Set<Change> changes() { return Set.copyOf(changes); }
 
     /**
-     * 个人工作时间的原始起止载体：两个 null 表示跟随全局，两个非 null 表示覆盖。
-     * 成对与先后校验统一在 {@link WorkTime} 收口。
+     * 个人工作时间的原始起止对：两个 null 表示跟随全局，两个非 null 表示个人覆盖。
+     * 成对与先后顺序校验统一由 {@link WorkTime} 处理。
      */
     public record LocalTimePair(java.time.LocalTime start, java.time.LocalTime end) {
 

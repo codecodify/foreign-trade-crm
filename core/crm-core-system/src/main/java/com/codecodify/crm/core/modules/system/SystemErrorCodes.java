@@ -26,11 +26,20 @@ public enum SystemErrorCodes implements ErrorCode {
     USER_DISABLED(1002002008, "用户已禁用"),
     USER_DELETE_TOKEN_ACTIVE(1002002009, "用户存在有效登录会话，无法删除"),
     USER_REFERENCED_AS_DEPT_LEADER(1002002010, "用户是部门负责人，无法删除"),
+    INITIAL_ADMIN_PROTECTED(1002002011, "初始管理员账号受保护，不允许该操作"),
 
     AUTH_LOGIN_FAILED(1002003001, "用户名或密码错误"),
 
     ROLE_NOT_FOUND(1002004001, "角色不存在"),
-    ROLE_DISABLED(1002004002, "角色已禁用");
+    ROLE_DISABLED(1002004002, "角色已禁用"),
+    ROLE_CODE_EXISTS(1002004003, "角色编码已存在"),
+    ROLE_CODE_INVALID(1002004004, "角色编码须以大写字母开头，仅含大写字母、数字和下划线，最长 64"),
+    ROLE_PRESET_PROTECTED(1002004005, "预置角色不允许删除、修改编码或禁用 BOSS"),
+    ROLE_REFERENCED_BY_USER(1002004006, "角色已被用户绑定，无法删除"),
+    ROLE_ASSIGN_INVALID(1002004007, "授权目标无效、已禁用、已删除或超出可授予范围"),
+    BOSS_REQUIRED(1002004008, "该操作需要 BOSS 角色"),
+    BOSS_MIN_PERMISSION_REQUIRED(1002004009, "BOSS 必须保留最低管理权限"),
+    ROLE_BOSS_ASSIGN_FORBIDDEN(1002004010, "不能通过该接口新增 BOSS 角色");
 
     private final int code;
     private final String message;
@@ -48,5 +57,10 @@ public enum SystemErrorCodes implements ErrorCode {
     @Override
     public String message() {
         return message;
+    }
+
+    @Override
+    public int httpStatus() {
+        return this == AUTH_LOGIN_FAILED ? 401 : 400;
     }
 }

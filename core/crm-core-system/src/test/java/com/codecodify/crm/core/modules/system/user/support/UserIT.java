@@ -1,5 +1,6 @@
 package com.codecodify.crm.core.modules.system.user.support;
 
+import com.codecodify.crm.core.common.change.FieldChange;
 import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.modules.system.SystemErrorCodes;
 import com.codecodify.crm.core.modules.system.api.user.OnlineStatusApi;
@@ -7,9 +8,9 @@ import com.codecodify.crm.core.modules.system.api.user.UserApi;
 import com.codecodify.crm.core.modules.system.api.user.WorkTimeRangeDto;
 import com.codecodify.crm.core.modules.system.dept.application.DeptApplicationService;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptCreateCommand;
+import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptMapper;
 import com.codecodify.crm.core.modules.system.user.application.UserApplicationService;
 import com.codecodify.crm.core.modules.system.user.application.dto.CreatedUser;
-import com.codecodify.crm.core.modules.system.user.application.dto.FieldChange;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserPageQuery;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserUpdateCommand;
 import com.codecodify.crm.core.modules.system.user.infrastructure.persistence.UserMapper;
@@ -55,10 +56,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 真实 MySQL 8.0 集成验证：V2 迁移、BCrypt 哈希与审计、账号唯一与删除重建、
- * 部门挂靠校验、资料三态与工作时间成对、禁用事务、改密旧哈希校验、
- * 部门/用户相互引用保护及工作时间时区。会话吊销与 401/403 依赖 01，未在本类验证。
- * 复用 DeptItApplication 作为 System 测试宿主（显式 classes 选择）。
+ * 真实 MySQL 8.0 集成测试：V2 迁移、BCrypt 哈希与审计、账号唯一性与删后重建、
+ * 部门挂靠校验、资料局部更新与工作时间成对规则、禁用用户事务、改密旧哈希校验、
+ * 部门与用户相互引用拦截以及工作时间时区计算。会话吊销与接口鉴权由 AuthIT 等测试覆盖。
  */
 @SpringBootTest(classes = {DeptItApplication.class, UserIT.PaginationConfiguration.class},
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
@@ -67,7 +67,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @ContextConfiguration(initializers = UserItDatabaseInitializer.class)
 class UserIT {
 
-    /** 改密自助操作在认证落地前使用固定测试身份。 */
+    /** 自助改密用例使用的固定测试用户 ID。 */
     private static final long SELF_ID = 1L;
 
     @Autowired UserApplicationService userService;
@@ -79,11 +79,12 @@ class UserIT {
     @Autowired UserTestDatabase ownedDatabase;
     @Autowired DataSource dataSource;
     @Autowired UserMapper userMapper;
+    @Autowired DeptMapper deptMapper;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired Environment environment;
     @MockitoSpyBean UserPersistenceAdapter userStore;
     @MockitoSpyBean DeptPersistenceAdapter deptStore;
-    /** 认证落地前审计身份默认系统 0；改密自助场景按需指向固定测试用户。 */
+    /** 替换审计操作人解析器：默认返回系统 0，自助改密用例指向固定测试用户。 */
     @MockitoBean com.codecodify.crm.core.modules.system.support.audit.AuditOperatorResolver operatorResolver;
 
     /** system 测试不依赖 Composition；分页插件在本测试上下文内按同一规则注册。 */
@@ -133,7 +134,7 @@ class UserIT {
         assertThat(hash).startsWith("$2").hasSizeGreaterThanOrEqualTo(59);
         assertThat(passwordEncoder.matches(created.initialPassword(), hash)).isTrue();
         assertThat(passwordEncoder.matches("secret1", hash)).isFalse();
-        // 操作者尚未接入认证，按约定为 0（系统），不伪造管理员。
+        // 无登录上下文时按约定记录系统操作人 0，不伪造管理员身份。
         assertThat(row.get("creator")).isEqualTo(0L);
         assertThat(row.get("status")).isEqualTo(0);
         assertThat(row.get("deleted_millis")).isEqualTo(0L);
@@ -198,7 +199,7 @@ class UserIT {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT work_start_time FROM sys_user WHERE id = ?", Object.class, id)).isNull();
 
-        // 只提供一半被命令契约拒绝，未触达存储。
+        // 只传单边工作时间被命令校验直接拒绝，不会落库。
         assertThatThrownBy(() -> userService.updateUser(new UserUpdateCommand(id, FieldChange.absent(),
                 FieldChange.absent(), FieldChange.absent(), FieldChange.absent(),
                 FieldChange.of(LocalTime.of(9, 0)), FieldChange.absent(), FieldChange.absent())))
@@ -249,11 +250,11 @@ class UserIT {
         long leader = create("leader").id();
         long dept = createDept("负责人部门", 0);
         deptService.updateDept(new com.codecodify.crm.core.modules.system.dept.application.dto.DeptUpdateCommand(
-                dept, com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent(),
-                com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent(),
-                com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.of(leader),
-                com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent(),
-                com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent()));
+                dept, FieldChange.absent(),
+                FieldChange.absent(),
+                FieldChange.of(leader),
+                FieldChange.absent(),
+                FieldChange.absent()));
 
         assertThatThrownBy(() -> userService.deleteUser(leader))
                 .isInstanceOfSatisfying(BusinessException.class,
@@ -261,11 +262,11 @@ class UserIT {
 
         // 清空负责人后删除成功。
         deptService.updateDept(new com.codecodify.crm.core.modules.system.dept.application.dto.DeptUpdateCommand(
-                dept, com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent(),
-                com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent(),
-                com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.of(null),
-                com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent(),
-                com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent()));
+                dept, FieldChange.absent(),
+                FieldChange.absent(),
+                FieldChange.of(null),
+                FieldChange.absent(),
+                FieldChange.absent()));
         userService.deleteUser(leader);
         assertThat(userApi.getUser(leader)).isEmpty();
     }
@@ -352,7 +353,7 @@ class UserIT {
         // 2026-10-31 为周六：任何时刻都不在工作时间内。
         assertThat(onlineStatusApi.isInWorkTime(follower, Instant.parse("2026-10-31T02:00:00Z"))).isFalse();
 
-        // 认证子域未落地（无 UserTokenPort 实现）：无人持有会话，全部离线。
+        // 本测试上下文未接入会话存储，在线状态均返回 false。
         assertThat(onlineStatusApi.isOnline(follower)).isFalse();
         assertThat(onlineStatusApi.getOnlineUserIds(List.of(follower, overridden))).isEmpty();
     }
@@ -421,7 +422,7 @@ class UserIT {
                 """, user).get("key")).isEqualTo("idx_sys_dept_leader_active");
         try (var executor = Executors.newSingleThreadExecutor()) {
             new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-                assertThat(userMapper.selectLeaderDeptIdForUpdate(user)).isNull();
+                assertThat(deptMapper.selectLeaderDeptIdForUpdate(user)).isNull();
                 Future<Integer> update = executor.submit(() -> {
                     try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
                         connection.setAutoCommit(false);
@@ -519,11 +520,11 @@ class UserIT {
                                 deptService.deleteDept(dept);
                             } else {
                                 deptService.updateDept(new com.codecodify.crm.core.modules.system.dept.application.dto.DeptUpdateCommand(
-                                        dept, com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent(),
-                                        com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent(),
-                                        com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent(),
-                                        com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent(),
-                                        com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.of(1)));
+                                        dept, FieldChange.absent(),
+                                        FieldChange.absent(),
+                                        FieldChange.absent(),
+                                        FieldChange.absent(),
+                                        FieldChange.of(1)));
                             }
                             return true;
                         }));
@@ -699,7 +700,7 @@ class UserIT {
                 assertThat(fixture.queryForList("SELECT * FROM sys_user ORDER BY id")).isEqualTo(repairedRows);
                 assertThat(fixture.queryForList(archiveQuery)).isEqualTo(archives);
 
-                // 将升级后的完整行作为主隔离库夹具，使用生产装配的用例验证恢复与维护。
+                // 将迁移升级得到的完整用户行复制到当前测试库，验证后续读取与更新均正常。
                 jdbcTemplate.update("INSERT INTO sys_user SELECT * FROM `" + schema + "`.sys_user WHERE id=?", base);
                 assertThat(onlineStatusApi.getWorkTimeRange(base, LocalDate.of(2026, 11, 2)).overridden()).isFalse();
                 assertThat(userService.updateUser(timeUpdate(base, null, null))).isTrue();
@@ -716,11 +717,11 @@ class UserIT {
 
     private boolean assignLeader(long dept, long leader) {
         return deptService.updateDept(new com.codecodify.crm.core.modules.system.dept.application.dto.DeptUpdateCommand(
-                dept, com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent(),
-                com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent(),
-                com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.of(leader),
-                com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent(),
-                com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange.absent()));
+                dept, FieldChange.absent(),
+                FieldChange.absent(),
+                FieldChange.of(leader),
+                FieldChange.absent(),
+                FieldChange.absent()));
     }
 
     private static <T> T await(Future<T> future) {

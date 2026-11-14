@@ -36,7 +36,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** 登录/登出/认证编排：失败不暴露账号、锁定、禁用竞争、续期边界；端口均为替身。 */
+/** 登录/登出与认证逻辑单元测试（使用 Mock 端口），覆盖账号枚举防护、失败锁定、并发禁用及续期边界。 */
 class AuthApplicationServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-11-07T00:00:00Z");
@@ -56,7 +56,7 @@ class AuthApplicationServiceTest {
 
     @BeforeEach
     void setUp() {
-        // 让 REQUIRED 事务边界直接执行回调，聚焦用例编排。
+        // 让事务模板包装直接执行回调，聚焦认证业务逻辑。
         when(writeTransactions.required(any())).thenAnswer(invocation -> invocation.getArgument(0, java.util.function.Supplier.class).get());
         service = new AuthApplicationService(tokens, loginLog, userQueries, rolePermission, failureLock,
                 passwordEncoder, properties, clock, writeTransactions);
@@ -134,11 +134,10 @@ class AuthApplicationServiceTest {
 
     @Test
     void authenticateReturnsSnapshotForValidTokenAndRenewsNearExpiry() {
-        when(tokens.findUserIdByToken("tok")).thenReturn(Optional.of(7L));
-        when(userQueries.lockCredentialById(7L)).thenReturn(Optional.of(credential(7L, 0)));
         Instant nearExpiry = NOW.plus(properties.getTokenRefreshThresholdDays(), java.time.temporal.ChronoUnit.DAYS).minusSeconds(60);
-        when(tokens.findValidByTokenForUpdate("tok", NOW))
+        when(tokens.findValidByToken("tok", NOW))
                 .thenReturn(Optional.of(new StoredToken(555L, 7L, nearExpiry, NOW)));
+        when(userQueries.findCredentialById(7L)).thenReturn(Optional.of(credential(7L, 0)));
         when(rolePermission.loadEffective(7L))
                 .thenReturn(new EffectivePermissions(Set.of("BOSS"), Set.of("system:dept:query")));
 
@@ -151,21 +150,23 @@ class AuthApplicationServiceTest {
 
     @Test
     void authenticateRejectsDisabledUserAndUnknownToken() {
-        when(tokens.findUserIdByToken("tok")).thenReturn(Optional.of(7L));
-        when(userQueries.lockCredentialById(7L)).thenReturn(Optional.of(credential(7L, 1)));
+        when(tokens.findValidByToken("tok", NOW))
+                .thenReturn(Optional.of(new StoredToken(555L, 7L, NOW.plusSeconds(3600), NOW)));
+        when(userQueries.findCredentialById(7L)).thenReturn(Optional.of(credential(7L, 1)));
         assertThat(service.authenticate("tok")).isEmpty();
 
-        when(tokens.findUserIdByToken("bad")).thenReturn(Optional.empty());
+        when(tokens.findValidByToken("bad", NOW)).thenReturn(Optional.empty());
         assertThat(service.authenticate("bad")).isEmpty();
     }
 
     @Test
     void logoutRevokesThePresentedTokenIdempotently() {
-        when(tokens.findUserIdByToken("tok")).thenReturn(Optional.of(7L));
+        when(tokens.findValidByToken("tok", NOW))
+                .thenReturn(Optional.of(new StoredToken(555L, 7L, NOW.plusSeconds(3600), NOW)));
         service.logout("tok");
         verify(tokens).revokeByToken("tok", 7L, NOW);
 
-        when(tokens.findUserIdByToken("gone")).thenReturn(Optional.empty());
+        when(tokens.findValidByToken("gone", NOW)).thenReturn(Optional.empty());
         service.logout("gone");
         verify(tokens, never()).revokeByToken(eq("gone"), anyLong(), any());
     }

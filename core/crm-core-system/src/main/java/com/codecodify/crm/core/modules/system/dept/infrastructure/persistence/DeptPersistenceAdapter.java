@@ -6,8 +6,10 @@ import com.codecodify.crm.core.modules.system.dept.application.dto.DeptView;
 import com.codecodify.crm.core.modules.system.dept.application.port.DeptQueryPort;
 import com.codecodify.crm.core.modules.system.dept.domain.model.Dept;
 import com.codecodify.crm.core.modules.system.dept.domain.repository.DeptRepository;
+import com.codecodify.crm.core.modules.system.support.persistence.SqlLikes;
+import com.codecodify.crm.core.modules.system.user.application.dto.DeptFact;
+import com.codecodify.crm.core.modules.system.user.application.port.UserDeptPort;
 import org.springframework.stereotype.Repository;
-import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -16,9 +18,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-/** 领域仓储和应用查询端口的 MyBatis 适配；ORM 对象只在基础设施内使用。 */
+/** 部门仓储与查询端口的 MyBatis 实现，同时承担用户子域需要的部门行锁校验。 */
 @Repository
-public class DeptPersistenceAdapter implements DeptRepository, DeptQueryPort {
+public class DeptPersistenceAdapter implements DeptRepository, DeptQueryPort, UserDeptPort {
 
     /** 部门表 Mapper。 */
     private final DeptMapper mapper;
@@ -106,9 +108,9 @@ public class DeptPersistenceAdapter implements DeptRepository, DeptQueryPort {
     /** 按名称模糊、状态精确查询部门视图列表。 */
     @Override
     public List<DeptView> getDeptList(DeptListQuery request) {
+        String namePattern = request == null ? null : SqlLikes.containsPattern(request.name());
         var query = Wrappers.<DeptPO>lambdaQuery()
-                .like(request != null && StringUtils.hasText(request.name()), DeptPO::getName,
-                        request == null ? null : request.name())
+                .apply(namePattern != null, "name LIKE {0} ESCAPE '\\\\'", namePattern)
                 .eq(request != null && request.status() != null, DeptPO::getStatus,
                         request == null ? null : request.status())
                 .orderByAsc(DeptPO::getSort).orderByAsc(DeptPO::getId);
@@ -140,6 +142,18 @@ public class DeptPersistenceAdapter implements DeptRepository, DeptQueryPort {
             return Set.of();
         }
         return Set.copyOf(mapper.selectActiveIds(Set.copyOf(ids)));
+    }
+
+    /** 加行锁查询未删除部门状态，供用户挂靠部门时校验。 */
+    @Override
+    public Optional<DeptFact> lockDeptForUpdate(long deptId) {
+        return Optional.ofNullable(mapper.selectDeptForUpdate(deptId));
+    }
+
+    /** 删除用户前的部门负责人引用检查，按“先锁部门、再锁用户”顺序加锁。 */
+    @Override
+    public boolean hasLeaderReferenceForUpdate(long userId) {
+        return mapper.selectLeaderDeptIdForUpdate(userId) != null;
     }
 
     /** 持久化对象转领域聚合。 */

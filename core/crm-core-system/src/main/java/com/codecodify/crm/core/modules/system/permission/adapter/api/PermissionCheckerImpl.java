@@ -9,9 +9,8 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * 功能权限判断实现：对本次请求的登录身份快照做纯内存判断，不查库、不跨请求缓存。
- * 先确认真实登录且账号非待改密状态，再判断权限/角色集合；匿名、空参数集合返回 false，
- * 不把框架匿名身份当作有效员工。
+ * 功能权限校验实现：基于当前请求的登录用户信息做纯内存判断，不查库也不跨请求缓存。
+ * 会先确认已真实登录且账号无需强制改密，再校验权限或角色集合；匿名访问或传入空参数均返回 false。
  */
 @Service
 public class PermissionCheckerImpl implements PermissionChecker {
@@ -56,7 +55,7 @@ public class PermissionCheckerImpl implements PermissionChecker {
                 .orElse(false);
     }
 
-    /** 当前真实登录快照；匿名或待改密身份不参与功能权限判断。 */
+    /** 读取当前真实登录用户（匿名或待强制改密账号视为无权限）。 */
     private Optional<LoginUser> currentSnapshot() {
         return currentUserAccessor.getCurrentUser()
                 .filter(user -> !user.passwordChangeRequired());

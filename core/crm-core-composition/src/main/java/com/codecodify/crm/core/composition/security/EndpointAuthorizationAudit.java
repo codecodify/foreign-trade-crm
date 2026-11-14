@@ -15,10 +15,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 匿名端点审核：从真实 MVC 映射读取方法级 {@code @PermitAll}，校验其合法性并检测与受保护
- * 映射的重叠。审核异常必须使启动失败；清单是从真实映射生成的派生结果，不另维护 URL 白名单。
- * Core M1 业务匿名端点只有 POST login。由 SecurityConfiguration 显式导入。
- * <p>注解一律按类型名字符串判定，避免跨类加载器的注解 Class 身份差异导致漏判。
+ * 启动期匿名接口审计：扫描 Spring MVC 注册的路由，检查方法级 {@code @PermitAll} 是否合规，
+ * 避免与受保护接口路径重叠或把整个控制器直接设为匿名放行。校验不通过时直接阻断启动，不另行维护手写白名单。
+ * <p>注解一律按类型名字符串匹配，避免跨类加载器时 Class 对象不一致导致漏判。
  */
 public class EndpointAuthorizationAudit {
 
@@ -33,7 +32,7 @@ public class EndpointAuthorizationAudit {
      * 审核并返回匿名端点清单。
      *
      * @param handlerMethods 最终 RequestMappingHandlerMapping 的真实映射
-     * @throws IllegalStateException 任何配置冲突、宽范围声明、非法映射或重叠
+     * @throws IllegalStateException 任何配置冲突、类级别 @PermitAll、非法映射或路径重叠
      */
     public List<AnonymousEndpoint> audit(Map<RequestMappingInfo, ?> handlerMethods) {
         if (handlerMethods == null || handlerMethods.isEmpty()) {
@@ -182,7 +181,7 @@ public class EndpointAuthorizationAudit {
         return false;
     }
 
-    /** 类型层级（类、父类、接口）是否声明 @PermitAll；用于拒绝宽范围匿名。 */
+    /** 类或父接口上是否声明了 @PermitAll；禁止通过类级注解整片放行。 */
     private static boolean typeDeclaresPermitAll(Class<?> type) {
         for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
             if (typeHasAnnotationNamed(current, PERMIT_ALL)) {

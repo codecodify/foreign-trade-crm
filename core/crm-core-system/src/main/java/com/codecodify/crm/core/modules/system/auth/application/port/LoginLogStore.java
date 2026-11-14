@@ -3,8 +3,8 @@ package com.codecodify.crm.core.modules.system.auth.application.port;
 import java.time.Instant;
 
 /**
- * 登录日志存储契约；只增，不更新、不逻辑删除。message 仅受控原因码，
- * 实现与调用方都不得写入密码或明文 Token。
+ * 登录日志存储接口（只新增，不更新也不删除）。message 仅允许写入固定的失败原因码，
+ * 严禁写入密码或明文 Token。
  */
 public interface LoginLogStore {
 

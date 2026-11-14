@@ -199,6 +199,7 @@
                                         <include>**/DeptIT.java</include>
                                         <include>**/UserIT.java</include>
                                         <include>**/AuthIT.java</include>
+                                        <include>**/RolePermissionIT.java</include>
                                     </includes>
                                     <summaryFile>${project.build.directory}/failsafe-reports/mysql-it-summary.xml</summaryFile>
                                     <systemPropertyVariables>

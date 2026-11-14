@@ -9,7 +9,7 @@ import com.codecodify.crm.architecture.fixtures.ddd.domain.repository.store.Enti
 import java.util.List;
 import java.util.Optional;
 
-/** 同一持久化适配器实现两侧端口的合法结构夹具，不访问数据库。 */
+/** 示例适配器：演示同一持久化类同时实现仓储与查询端口的合法结构（不访问数据库）。 */
 public final class StoreAdapter implements EntityRepository, ReadPort {
     @Override
     public Optional<Entity> load(long id) {

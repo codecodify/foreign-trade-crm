@@ -8,7 +8,7 @@ import static com.codecodify.crm.core.server.architecture.ArchitectureTestSuppor
 import static com.codecodify.crm.core.server.architecture.ArchitectureTestSupport.allowedDependencies;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 
-/** 子域内部的职责目录和契约方向；规则只用于测试，不提供生产框架。 */
+/** 子域内部的 DDD 分层目录与依赖方向规则（仅用于架构检查）。 */
 public final class DddPackageRules {
     private DddPackageRules() {
     }
@@ -17,7 +17,7 @@ public final class DddPackageRules {
                                         Set<String> infrastructurePackages) {
         String application = featureRoot + ".application";
         String domain = featureRoot + ".domain";
-        // 三个层根必须匹配实际类型，防止根包拼写错误使约束静默跳过。
+        // 要求三个层目录下均有类可扫描，避免包名拼写错误导致规则失效却未报错。
         classes().that().resideInAPackage(application + "..")
                 .should().resideInAnyPackage(application, application + ".dto..",
                         application + ".port..", application + ".usecase..")

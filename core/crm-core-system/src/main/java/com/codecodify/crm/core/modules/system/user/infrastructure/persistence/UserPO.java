@@ -10,7 +10,7 @@ import lombok.Setter;
 import java.time.Instant;
 import java.time.LocalTime;
 
-/** 用户持久化对象，对应 sys_user 表；领域行为由独立的用户聚合维护。 */
+/** 用户表持久化对象，对应 sys_user 表。 */
 @Getter
 @Setter
 @TableName("sys_user")

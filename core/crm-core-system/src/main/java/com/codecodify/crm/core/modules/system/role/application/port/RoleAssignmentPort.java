@@ -1,13 +1,36 @@
 package com.codecodify.crm.core.modules.system.role.application.port;
 
 import java.time.Instant;
+import java.util.Set;
 
 /**
- * 用户角色授权的写入契约；由持久化适配器实现。用于种子/内部绑定（如管理员绑定 BOSS），
- * 非本阶段 HTTP 授权管理端点。写入带审计，遵循逻辑删除与唯一索引约定。
+ * 角色与授权关系的写入接口，由持久化适配器实现。所有写入均记录审计信息并遵守逻辑删除与唯一索引约定；
+ * 分配操作只按差异写入（撤销的记录逻辑删除，新增的记录插入），未变动的关联保留原 ID 与审计。需在写事务内调用。
  */
 public interface RoleAssignmentPort {
 
-    /** 幂等绑定：已存在未删除授权则不变，否则写入并带审计；在同一事务内执行。 */
+    /** 幂等绑定：已存在未删除授权则不处理，否则写入并记录审计（用于初始化等内部流程）。 */
     void assignUserRoleIfAbsent(long userId, long roleId, long operator, Instant now);
+
+    /** 新建角色并返回雪花 ID；dataScope 由调用方给定（自定义角色固定 5）。 */
+    long createRole(String code, String name, int dataScope, int sort, int status, String remark,
+                    long operator, Instant now);
+
+    /** 更新角色显示名、排序、状态与备注（不含编码与 dataScope）。 */
+    void updateRole(long id, String name, int sort, int status, String remark, long operator, Instant now);
+
+    /** 逻辑删除角色并写审计。 */
+    void logicalDeleteRole(long id, long operator, Instant now);
+
+    /** 逻辑删除角色的全部菜单关系；随角色删除同一事务执行。 */
+    void logicalDeleteRoleMenus(long roleId, long operator, Instant now);
+
+    /** 角色菜单分配差异写：移除集合逻辑删除，新增集合插入；空集合对应操作为空。 */
+    void setRoleMenus(long roleId, Set<Long> removeMenuIds, Set<Long> addMenuIds, long operator, Instant now);
+
+    /** 用户角色分配差异写：移除集合逻辑删除，新增集合插入；空集合对应操作为空。 */
+    void setUserRoles(long userId, Set<Long> removeRoleIds, Set<Long> addRoleIds, long operator, Instant now);
+
+    /** 逻辑删除用户的全部角色关系；随用户删除同一事务执行。 */
+    void revokeAllUserRoles(long userId, long operator, Instant now);
 }

@@ -45,7 +45,7 @@ public final class DeptApiConsumerProbe {
                 Class.forName(unavailable);
                 throw new AssertionError("消费者类路径泄漏实现或框架：" + unavailable);
             } catch (ClassNotFoundException expected) {
-                // 独立消费者只需要契约普通 JAR，框架与业务实现由最终应用负责装配。
+                // 外部调用方只需引入 API 与 common 普通 JAR，具体实现和框架由主应用组装。
             }
         }
         System.out.println("DEPT_API_CONSUMER_OK fields=5 methods=5");
@@ -57,7 +57,7 @@ public final class DeptApiConsumerProbe {
         }
     }
 
-    /** 仅用于编译期接口兼容和 Java 调用验证，不注册组件或实现业务模块。 */
+    /** 仅用于编译期接口兼容和 Java 调用校验，不注册组件也不实现业务模块。 */
     private static final class ContractFixture implements DeptApi {
         private final DeptDto dept = new DeptDto(ID, PARENT, "禁用部门", LEADER, 1);
 

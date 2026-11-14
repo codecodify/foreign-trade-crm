@@ -6,8 +6,8 @@ import org.springframework.web.util.pattern.PathPattern;
 import java.util.Set;
 
 /**
- * 匿名端点清单条目：由真实 MVC 映射派生，含 HTTP 方法与固定路径模式。
- * 供安全链放行与 Token 过滤器跳过认证复用同一份规则。
+ * 允许匿名访问的接口规则（包含 HTTP 方法与路径模式），
+ * 由 MVC 路由解析得出，供安全过滤链放行和 Token 过滤器跳过认证共用。
  */
 public record AnonymousEndpoint(Set<RequestMethod> methods, Set<PathPattern> patterns) {
     public AnonymousEndpoint {

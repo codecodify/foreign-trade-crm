@@ -1,0 +1,640 @@
+package com.codecodify.crm.core.modules.system.auth.support;
+
+import com.codecodify.crm.core.common.error.BusinessException;
+import com.codecodify.crm.core.modules.system.SystemErrorCodes;
+import com.codecodify.crm.core.modules.system.api.auth.LoginUser;
+import com.codecodify.crm.core.modules.system.api.user.UserApi;
+import com.codecodify.crm.core.modules.system.auth.application.AdminProvisioningService;
+import com.codecodify.crm.core.modules.system.role.application.RoleManagementService;
+import com.codecodify.crm.core.modules.system.role.application.RolePermissionService;
+import com.codecodify.crm.core.modules.system.role.application.UserRoleService;
+import com.codecodify.crm.core.modules.system.role.application.dto.AssignMenuCommand;
+import com.codecodify.crm.core.modules.system.role.application.dto.AssignUserRoleCommand;
+import com.codecodify.crm.core.modules.system.role.application.dto.CreateRoleCommand;
+import com.codecodify.crm.core.modules.system.role.application.dto.UpdateRoleCommand;
+import com.codecodify.crm.core.modules.system.security.TokenAuthentication;
+import com.codecodify.crm.core.modules.system.user.application.UserApplicationService;
+import com.codecodify.crm.core.modules.system.user.application.dto.UserCreateCommand;
+import com.codecodify.crm.testing.system.DeptItApplication;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import javax.sql.DataSource;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * 角色管理、授权与迁移在新建 MySQL 8.0 库上的验证。与 AuthIT 共用上下文，避免重复建库。
+ */
+@SpringBootTest(classes = {DeptItApplication.class, AuthIT.PaginationConfiguration.class},
+        webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        properties = {
+                "spring.datasource.url=${crm.auth-it.url}",
+                "crm.system.security.admin-initial-password=Admin@Init1"})
+@ActiveProfiles("mysql-it")
+@ContextConfiguration(initializers = AuthItDatabaseInitializer.class)
+class RolePermissionIT {
+
+    private static final AtomicInteger SEQUENCE = new AtomicInteger();
+
+    @Autowired RoleManagementService roleManagement;
+    @Autowired UserRoleService userRoles;
+    @Autowired RolePermissionService rolePermission;
+    @Autowired UserApplicationService userService;
+    @Autowired UserApi userApi;
+    @Autowired AdminProvisioningService adminProvisioning;
+    @Autowired JdbcTemplate jdbcTemplate;
+    @Autowired DataSource dataSource;
+    @Autowired PlatformTransactionManager transactionManager;
+    @Autowired Environment environment;
+    @Autowired AuthTestDatabase ownedDatabase;
+
+    @BeforeEach
+    void databaseIsTheDedicatedAuthSchema() {
+        String database = jdbcTemplate.queryForObject("SELECT DATABASE()", String.class);
+        assertThat(database).isEqualTo(environment.getProperty("crm.auth-it.database")).isNotEqualTo("crm");
+    }
+
+    @AfterEach
+    void cleanup() throws Exception {
+        SecurityContextHolder.clearContext();
+        ownedDatabase.cleanup(dataSource);
+    }
+
+    @Test
+    void freshDatabaseGrantsBossThePhaseMenus() {
+        assertThat(jdbcTemplate.queryForList("SELECT perms FROM sys_menu WHERE id BETWEEN 11 AND 17 ORDER BY id", String.class))
+                .containsExactly("system:role:query", "system:role:create", "system:role:update", "system:role:delete",
+                        "system:role:assign-menu", "system:menu:query", "system:permission:assign-user-role");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_role_menu WHERE role_id=1 AND menu_id BETWEEN 11 AND 17 AND deleted_millis=0",
+                Integer.class)).isEqualTo(7);
+    }
+
+    @Test
+    void unchangedMenuSetDoesNotWriteAndStaleExpectedSetRollsBack() {
+        actAsAdmin();
+        long roleId = roleManagement.createRole(new CreateRoleCommand(code(), "只读部门", 0, null));
+        roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(), Set.of(7L)));
+        Long relationId = jdbcTemplate.queryForObject(
+                "SELECT id FROM sys_role_menu WHERE role_id=? AND menu_id=7 AND deleted_millis=0", Long.class, roleId);
+        var updated = jdbcTemplate.queryForObject(
+                "SELECT update_time FROM sys_role_menu WHERE id=?", java.sql.Timestamp.class, relationId);
+        roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(), Set.of(7L)));
+        assertThat(jdbcTemplate.queryForObject("SELECT id FROM sys_role_menu WHERE role_id=? AND deleted_millis=0",
+                Long.class, roleId)).isEqualTo(relationId);
+        assertThat(jdbcTemplate.queryForObject("SELECT update_time FROM sys_role_menu WHERE id=?",
+                java.sql.Timestamp.class, relationId)).isEqualTo(updated);
+        assertThatThrownBy(() -> roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(), Set.of(7L, 8L))))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.SYSTEM_CONCURRENT_MODIFICATION));
+        assertThat(activeMenus(roleId)).containsExactly(7L);
+    }
+
+    @Test
+    void presetBossAndInUseRolesRejectForbiddenChanges() {
+        actAsAdmin();
+        long adminId = adminId();
+        assertThatThrownBy(() -> roleManagement.deleteRole(2L)).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.ROLE_PRESET_PROTECTED));
+        assertThatThrownBy(() -> roleManagement.updateRole(new UpdateRoleCommand(1L, "老板", 1, 1, null)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.ROLE_PRESET_PROTECTED));
+        assertThat(jdbcTemplate.queryForObject("SELECT status FROM sys_role WHERE id=1", Integer.class)).isZero();
+        long roleId = roleManagement.createRole(new CreateRoleCommand(code(), "在用角色", 0, null));
+        long employee = employee("busy");
+        userRoles.assignUserRole(new AssignUserRoleCommand(employee, Set.of(), Set.of(roleId)));
+        assertThatThrownBy(() -> roleManagement.deleteRole(roleId)).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.ROLE_REFERENCED_BY_USER));
+        assertThat(jdbcTemplate.queryForObject("SELECT deleted_millis FROM sys_role WHERE id=?", Long.class, roleId)).isZero();
+        assertThatThrownBy(() -> userService.updateUserStatus(adminId, 1)).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.INITIAL_ADMIN_PROTECTED));
+        assertThatThrownBy(() -> userApi.disableUser(adminId)).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.INITIAL_ADMIN_PROTECTED));
+        assertThatThrownBy(() -> userService.deleteUser(adminId)).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.INITIAL_ADMIN_PROTECTED));
+        assertThatThrownBy(() -> userRoles.assignUserRole(new AssignUserRoleCommand(adminId, Set.of(1L), Set.of())))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.INITIAL_ADMIN_PROTECTED));
+        assertThat(jdbcTemplate.queryForObject("SELECT status FROM sys_user WHERE id=?", Integer.class, adminId)).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_user_role WHERE user_id=? AND role_id=1 AND deleted_millis=0",
+                Integer.class, adminId)).isEqualTo(1);
+    }
+
+    @Test
+    void assignmentRejectsBossBindingDisabledUsersAndPermissionsOutsideTheOperator() {
+        actAsAdmin();
+        long employee = employee("limited");
+        long roleId = roleManagement.createRole(new CreateRoleCommand(code(), "普通角色", 0, null));
+        assertThatThrownBy(() -> userRoles.assignUserRole(new AssignUserRoleCommand(employee, Set.of(), Set.of(1L))))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.ROLE_BOSS_ASSIGN_FORBIDDEN));
+        assertThat(activeRoles(employee)).isEmpty();
+        userService.updateUserStatus(employee, 1);
+        assertThatThrownBy(() -> userRoles.assignUserRole(new AssignUserRoleCommand(employee, Set.of(), Set.of(roleId))))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.USER_DISABLED));
+        userService.updateUserStatus(employee, 0);
+        userRoles.assignUserRole(new AssignUserRoleCommand(employee, Set.of(), Set.of(roleId)));
+        userService.updateUserStatus(employee, 1);
+        userRoles.assignUserRole(new AssignUserRoleCommand(employee, Set.of(roleId), Set.of()));
+        assertThat(activeRoles(employee)).isEmpty();
+        assertThatThrownBy(() -> roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(), Set.of(12L))))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.ROLE_ASSIGN_INVALID));
+        assertThat(activeMenus(roleId)).isEmpty();
+        jdbcTemplate.update("UPDATE sys_menu SET status=1 WHERE id=7");
+        try {
+            assertThatThrownBy(() -> roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(), Set.of(9L))))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.ROLE_ASSIGN_INVALID));
+            assertThat(activeMenus(roleId)).isEmpty();
+        } finally {
+            jdbcTemplate.update("UPDATE sys_menu SET status=0 WHERE id=7");
+        }
+        roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(), Set.of(9L)));
+        roleManagement.updateRole(new UpdateRoleCommand(roleId, "普通角色", 0, 1, null));
+        jdbcTemplate.update("UPDATE sys_role_menu SET deleted_millis=? WHERE role_id=1 AND menu_id=9 AND deleted_millis=0",
+                System.currentTimeMillis());
+        try {
+            assertThatThrownBy(() -> roleManagement.updateRole(new UpdateRoleCommand(roleId, "普通角色", 0, 0, null)))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.ROLE_ASSIGN_INVALID));
+            assertThat(jdbcTemplate.queryForObject("SELECT status FROM sys_role WHERE id=?", Integer.class, roleId)).isEqualTo(1);
+        } finally {
+            jdbcTemplate.update("UPDATE sys_role_menu SET deleted_millis=0 WHERE role_id=1 AND menu_id=9");
+        }
+    }
+
+    @Test
+    void disabledRoleGrantsNothingUntilEnabledAgain() {
+        actAsAdmin();
+        long roleId = roleManagement.createRole(new CreateRoleCommand(code(), "暂停角色", 0, null));
+        roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(), Set.of(7L)));
+        long employee = employee("paused");
+        userRoles.assignUserRole(new AssignUserRoleCommand(employee, Set.of(), Set.of(roleId)));
+        roleManagement.updateRole(new UpdateRoleCommand(roleId, "暂停角色", 0, 1, null));
+        assertThat(rolePermission.loadEffective(employee).permissions()).doesNotContain("system:dept:query");
+        assertThat(activeRoles(employee)).containsExactly(roleId);
+        roleManagement.updateRole(new UpdateRoleCommand(roleId, "暂停角色", 0, 0, null));
+        assertThat(rolePermission.loadEffective(employee).permissions()).contains("system:dept:query");
+    }
+
+    @Test
+    void repeatedUnbindUsesDistinctDeletedMillis() {
+        actAsAdmin();
+        long roleId = roleManagement.createRole(new CreateRoleCommand(code(), "反复授权", 0, null));
+        roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(), Set.of(7L)));
+        roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(7L), Set.of()));
+        long first = jdbcTemplate.queryForObject(
+                "SELECT deleted_millis FROM sys_role_menu WHERE role_id=? AND menu_id=7", Long.class, roleId);
+        jdbcTemplate.update("""
+                INSERT INTO sys_role_menu (id, role_id, menu_id, creator, updater, deleted_millis)
+                VALUES (?, ?, 7, 0, 0, ?)
+                """, first + 10, roleId, first + 10_000);
+        roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(), Set.of(7L)));
+        roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(7L), Set.of()));
+        assertThat(jdbcTemplate.queryForList(
+                "SELECT deleted_millis FROM sys_role_menu WHERE role_id=? AND menu_id=7 AND deleted_millis<>0",
+                Long.class, roleId)).hasSize(3).doesNotHaveDuplicates();
+        assertThat(activeMenus(roleId)).isEmpty();
+    }
+
+    @Test
+    void concurrentMenuSavesLetOneCommitAndTheOtherConflict() throws Exception {
+        actAsAdmin();
+        long roleId = roleManagement.createRole(new CreateRoleCommand(code(), "并发菜单", 0, null));
+        roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(), Set.of(7L)));
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newFixedThreadPool(3)) {
+            Future<?> holder = executor.submit(() -> holdRow("sys_role", 1L, locked, release));
+            assertThat(locked.await(8, TimeUnit.SECONDS)).isTrue();
+            Future<?> first = executor.submit(() -> {
+                actAsAdmin();
+                roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(7L), Set.of(7L, 8L)));
+            });
+            Future<?> second = executor.submit(() -> {
+                actAsAdmin();
+                roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(7L), Set.of(7L, 9L)));
+            });
+            assertLockWait();
+            release.countDown();
+            holder.get(15, TimeUnit.SECONDS);
+            int conflicts = 0;
+            for (Future<?> task : java.util.List.of(first, second)) {
+                try {
+                    task.get(15, TimeUnit.SECONDS);
+                } catch (ExecutionException error) {
+                    assertCode(error, SystemErrorCodes.SYSTEM_CONCURRENT_MODIFICATION);
+                    conflicts++;
+                }
+            }
+            assertThat(conflicts).isEqualTo(1);
+        } finally {
+            release.countDown();
+        }
+        java.util.List<Long> saved = activeMenus(roleId);
+        assertThat(saved).isIn(java.util.List.of(7L, 8L), java.util.List.of(7L, 9L));
+        actAsAdmin();
+        roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.copyOf(saved), Set.copyOf(saved)));
+        assertThat(activeMenus(roleId)).isEqualTo(saved);
+    }
+
+    @Test
+    void losingBossDuringSaveDeniesTheWrite() throws Exception {
+        actAsAdmin();
+        long roleId = roleManagement.createRole(new CreateRoleCommand(code(), "撤权竞争", 0, null));
+        roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(), Set.of(7L)));
+        long deputy = employee("deputy");
+        jdbcTemplate.update("INSERT INTO sys_user_role (id, user_id, role_id, creator, updater) VALUES (?, ?, 1, 0, 0)",
+                9_000_000_000_000L + deputy, deputy);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> revoke = executor.submit(() -> tx.executeWithoutResult(status -> {
+                jdbcTemplate.queryForObject("SELECT id FROM sys_role WHERE id=1 FOR UPDATE", Long.class);
+                locked.countDown();
+                await(release, "BOSS 锁没有被释放");
+                jdbcTemplate.update("""
+                        UPDATE sys_user_role SET deleted_millis=? WHERE user_id=? AND role_id=1 AND deleted_millis=0
+                        """, System.currentTimeMillis(), deputy);
+            }));
+            assertThat(locked.await(8, TimeUnit.SECONDS)).isTrue();
+            Future<?> save = executor.submit(() -> {
+                actAs(deputy);
+                roleManagement.assignMenu(new AssignMenuCommand(roleId, Set.of(7L), Set.of(7L, 8L)));
+            });
+            assertLockWait();
+            release.countDown();
+            revoke.get(15, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> save.get(15, TimeUnit.SECONDS)).satisfies(error ->
+                    assertThat(cause(error)).isInstanceOf(AccessDeniedException.class));
+        } finally {
+            release.countDown();
+        }
+        assertThat(activeMenus(roleId)).containsExactly(7L);
+    }
+
+    @Test
+    void deletingUserBlocksAssignmentUntilTheUserIsGone() throws Exception {
+        actAsAdmin();
+        long employee = employee("vanishing");
+        long roleId = roleManagement.createRole(new CreateRoleCommand(code(), "待分配", 0, null));
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> delete = executor.submit(() -> tx.executeWithoutResult(status -> {
+                actAsAdmin();
+                jdbcTemplate.queryForObject("SELECT id FROM sys_user WHERE id=? FOR UPDATE", Long.class, employee);
+                locked.countDown();
+                await(release, "用户行锁没有被释放");
+                userService.deleteUser(employee);
+            }));
+            assertThat(locked.await(8, TimeUnit.SECONDS)).isTrue();
+            Future<?> assign = executor.submit(() -> {
+                actAsAdmin();
+                userRoles.assignUserRole(new AssignUserRoleCommand(employee, Set.of(), Set.of(roleId)));
+            });
+            assertLockWait();
+            release.countDown();
+            delete.get(15, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> assign.get(15, TimeUnit.SECONDS)).satisfies(error ->
+                    assertCode(error, SystemErrorCodes.USER_NOT_FOUND));
+        } finally {
+            release.countDown();
+        }
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_user_role WHERE user_id=? AND deleted_millis=0", Integer.class, employee)).isZero();
+    }
+
+    @Test
+    void deletingRoleBlocksAssignmentUntilTheRoleIsGone() throws Exception {
+        actAsAdmin();
+        long roleId = roleManagement.createRole(new CreateRoleCommand(code(), "待删除", 0, null));
+        long employee = employee("waiting");
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> delete = executor.submit(() -> tx.executeWithoutResult(status -> {
+                actAsAdmin();
+                jdbcTemplate.queryForObject("SELECT id FROM sys_role WHERE id=1 FOR UPDATE", Long.class);
+                locked.countDown();
+                await(release, "BOSS 锁没有被释放");
+                roleManagement.deleteRole(roleId);
+            }));
+            assertThat(locked.await(8, TimeUnit.SECONDS)).isTrue();
+            Future<?> assign = executor.submit(() -> {
+                actAsAdmin();
+                userRoles.assignUserRole(new AssignUserRoleCommand(employee, Set.of(), Set.of(roleId)));
+            });
+            assertLockWait();
+            release.countDown();
+            delete.get(15, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> assign.get(15, TimeUnit.SECONDS)).satisfies(error ->
+                    assertCode(error, SystemErrorCodes.ROLE_ASSIGN_INVALID));
+        } finally {
+            release.countDown();
+        }
+        assertThat(activeRoles(employee)).isEmpty();
+        assertThat(jdbcTemplate.queryForObject("SELECT deleted_millis FROM sys_role WHERE id=?", Long.class, roleId))
+                .isPositive();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void assignmentRejectsRoleDisabledOrDeletedAfterSnapshot(boolean delete) {
+        actAsAdmin();
+        long role = roleManagement.createRole(new CreateRoleCommand(code(), "初始启用", 0, null));
+        long user = employee("snapshot");
+
+        assertThatThrownBy(() -> afterConcurrentCommit(() -> {
+            actAsAdmin();
+            if (delete) {
+                roleManagement.deleteRole(role);
+            } else {
+                roleManagement.updateRole(new UpdateRoleCommand(role, "已禁用", 0, 1, null));
+            }
+        }, () -> userRoles.assignUserRole(new AssignUserRoleCommand(user, Set.of(), Set.of(role)))))
+                .satisfies(error -> assertCode(error, SystemErrorCodes.ROLE_ASSIGN_INVALID));
+
+        assertThat(activeRoles(user)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void initialAdminCreatedAfterSnapshotCannotBeDisabledOrDeleted(boolean delete) {
+        long previousAdmin = adminId();
+        jdbcTemplate.update("UPDATE sys_user SET username='role-it-previous-admin' WHERE id=?", previousAdmin);
+        AtomicLong newAdmin = new AtomicLong();
+        try {
+            assertThatThrownBy(() -> afterConcurrentCommit(() -> {
+                adminProvisioning.afterSingletonsInstantiated();
+                newAdmin.set(adminId());
+            }, () -> {
+                if (delete) {
+                    userService.deleteUser(newAdmin.get());
+                } else {
+                    userApi.disableUser(newAdmin.get());
+                }
+            })).satisfies(error -> assertCode(error, SystemErrorCodes.INITIAL_ADMIN_PROTECTED));
+
+            assertThat(jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*) FROM sys_user WHERE id=? AND status=0 AND deleted_millis=0
+                    """, Integer.class, newAdmin.get())).isEqualTo(1);
+            assertThat(activeRoles(newAdmin.get())).containsExactly(1L);
+        } finally {
+            jdbcTemplate.update("""
+                    DELETE FROM sys_user_role WHERE user_id IN
+                    (SELECT id FROM sys_user WHERE username='admin' AND id<>?)
+                    """, previousAdmin);
+            jdbcTemplate.update("DELETE FROM sys_user WHERE username='admin' AND id<>?", previousAdmin);
+            jdbcTemplate.update("UPDATE sys_user SET username='admin' WHERE id=?", previousAdmin);
+        }
+    }
+
+    @Test
+    void roleDeleteChecksNewReferenceFromUserCreatedAfterSnapshot() {
+        actAsAdmin();
+        long role = roleManagement.createRole(new CreateRoleCommand(code(), "检查新引用", 0, null));
+        AtomicLong user = new AtomicLong();
+
+        assertThatThrownBy(() -> afterConcurrentCommit(() -> {
+            actAsAdmin();
+            user.set(employee("newreference"));
+            userRoles.assignUserRole(new AssignUserRoleCommand(user.get(), Set.of(), Set.of(role)));
+        }, () -> roleManagement.deleteRole(role)))
+                .satisfies(error -> assertCode(error, SystemErrorCodes.ROLE_REFERENCED_BY_USER));
+
+        assertThat(activeRoles(user.get())).containsExactly(role);
+    }
+
+    @Test
+    void roleDeleteRejectsReferenceWithoutWaitingForUserRow() {
+        actAsAdmin();
+        long role = roleManagement.createRole(new CreateRoleCommand(code(), "已有引用", 0, null));
+        long user = employee("lockedreference");
+        userRoles.assignUserRole(new AssignUserRoleCommand(user, Set.of(), Set.of(role)));
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
+                jdbcTemplate.queryForObject("SELECT id FROM sys_user WHERE id=? FOR UPDATE", Long.class, user);
+                Future<?> deleteRole = executor.submit(() -> {
+                    actAsAdmin();
+                    roleManagement.deleteRole(role);
+                });
+                assertThatThrownBy(() -> deleteRole.get(5, TimeUnit.SECONDS))
+                        .satisfies(error -> assertCode(error, SystemErrorCodes.ROLE_REFERENCED_BY_USER));
+                userService.deleteUser(user);
+            });
+        }
+
+        assertThat(activeRoles(user)).isEmpty();
+        roleManagement.deleteRole(role);
+        assertThat(jdbcTemplate.queryForObject("SELECT deleted_millis FROM sys_role WHERE id=?", Long.class, role))
+                .isPositive();
+    }
+
+    @Test
+    void roleDeleteIgnoresLegacyReferenceFromDeletedUser() {
+        actAsAdmin();
+        long role = roleManagement.createRole(new CreateRoleCommand(code(), "遗留关联", 0, null));
+        long user = employee("deletedreference");
+        userService.deleteUser(user);
+        jdbcTemplate.update("INSERT INTO sys_user_role (id,user_id,role_id) VALUES (88001,?,?)", user, role);
+
+        roleManagement.deleteRole(role);
+
+        assertThat(jdbcTemplate.queryForObject("SELECT deleted_millis FROM sys_role WHERE id=?", Long.class, role))
+                .isPositive();
+    }
+
+    @Test
+    void v6UpgradeAddsMenusWithoutChangingEarlierChecksumsAndConflictRollsBack() throws Exception {
+        var settings = AuthTestDatabase.Settings.from(environment);
+        String serverId = jdbcTemplate.queryForObject("SELECT @@server_uuid", String.class);
+        String upgraded = sideSchema(settings, serverId, "upgrade", (source, flyway) -> {
+            flyway.target("6").load().migrate();
+            var fixture = new JdbcTemplate(source);
+            fixture.update("INSERT INTO sys_user (id, username, password, nickname) VALUES (88001, 'upgrade-sentinel', 'hash', '升级哨兵')");
+            var history = fixture.queryForList(
+                    "SELECT version, checksum FROM flyway_schema_history WHERE version <= '6' ORDER BY installed_rank");
+            Flyway.configure().dataSource(source).locations("classpath:db/migration/system").load().migrate();
+            assertThat(fixture.queryForList(
+                    "SELECT version, checksum FROM flyway_schema_history WHERE version <= '6' ORDER BY installed_rank"))
+                    .isEqualTo(history);
+            assertThat(fixture.queryForObject("SELECT nickname FROM sys_user WHERE id=88001", String.class)).isEqualTo("升级哨兵");
+            assertThat(fixture.queryForObject("SELECT perms FROM sys_menu WHERE id=2", String.class)).isEqualTo("system:user:query");
+            assertThat(fixture.queryForObject("SELECT data_scope FROM sys_role WHERE id=1", Integer.class)).isEqualTo(1);
+            assertThat(fixture.queryForObject("SELECT COUNT(*) FROM sys_menu WHERE id BETWEEN 11 AND 17", Integer.class)).isEqualTo(7);
+        });
+        assertThat(upgraded).startsWith("crm_auth_it_");
+        String conflicted = sideSchema(settings, serverId, "conflict", (source, flyway) -> {
+            flyway.target("6").load().migrate();
+            var fixture = new JdbcTemplate(source);
+            fixture.update("""
+                    INSERT INTO sys_menu (id, parent_id, name, type, perms, sort, status, creator, updater)
+                    VALUES (11, 1, '占用', 2, 'custom:occupied', 1, 0, 0, 0)
+                    """);
+            assertThatThrownBy(() -> Flyway.configure().dataSource(source)
+                    .locations("classpath:db/migration/system").load().migrate()).isInstanceOf(RuntimeException.class);
+            assertThat(fixture.queryForObject("SELECT perms FROM sys_menu WHERE id=11", String.class)).isEqualTo("custom:occupied");
+            assertThat(fixture.queryForObject("SELECT COUNT(*) FROM sys_menu WHERE id BETWEEN 12 AND 17", Integer.class)).isZero();
+            assertThat(fixture.queryForObject("SELECT COUNT(*) FROM sys_role_menu WHERE id BETWEEN 11 AND 17", Integer.class)).isZero();
+        });
+        assertThat(conflicted).isNotEqualTo(upgraded);
+    }
+
+    private String sideSchema(AuthTestDatabase.Settings settings, String serverId, String kind,
+                              SchemaStep step) throws Exception {
+        java.net.URI uri = java.net.URI.create(settings.url().substring("jdbc:".length()));
+        String schema = "crm_auth_it_" + kind + "_" + UUID.randomUUID().toString().replace("-", "");
+        String url = "jdbc:mysql://" + uri.getRawAuthority() + "/" + schema
+                + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery());
+        jdbcTemplate.execute("CREATE DATABASE `" + schema + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+        var source = new DriverManagerDataSource(url, settings.username(), settings.password());
+        try {
+            step.run(source, Flyway.configure().dataSource(source).locations("classpath:db/migration/system"));
+            return schema;
+        } finally {
+            assertThat(jdbcTemplate.queryForObject("SELECT @@server_uuid", String.class)).isEqualTo(serverId);
+            jdbcTemplate.execute("DROP DATABASE `" + schema + "`");
+        }
+    }
+
+    private void holdRow(String table, long id, CountDownLatch locked, CountDownLatch release) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbcTemplate.queryForObject("SELECT id FROM " + table + " WHERE id=? FOR UPDATE", Long.class, id);
+            locked.countDown();
+            await(release, table + " 行锁没有被释放");
+        });
+    }
+
+    private void afterConcurrentCommit(Runnable concurrentChange, Runnable action) {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            tx.executeWithoutResult(transaction -> {
+                jdbcTemplate.queryForObject("SELECT COUNT(*) FROM sys_user_role", Long.class);
+                try {
+                    executor.submit(concurrentChange).get(10, TimeUnit.SECONDS);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError("等待并发事务时被中断", exception);
+                } catch (ExecutionException | TimeoutException exception) {
+                    throw new AssertionError("并发事务未成功提交", exception);
+                }
+                action.run();
+            });
+        }
+    }
+
+    private static void await(CountDownLatch release, String timeoutMessage) {
+        try {
+            if (!release.await(8, TimeUnit.SECONDS)) {
+                throw new IllegalStateException(timeoutMessage);
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    private void assertLockWait() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+        while (System.nanoTime() < deadline) {
+            Thread.sleep(100);
+            Integer waiting = jdbcTemplate.queryForObject("""
+                    SELECT (SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state='LOCK WAIT')
+                         + (SELECT COUNT(*) FROM performance_schema.data_lock_waits)
+                    """, Integer.class);
+            if (waiting != null && waiting > 0) {
+                return;
+            }
+        }
+        throw new AssertionError("没有观察到 InnoDB LOCK WAIT");
+    }
+
+    private void actAsAdmin() {
+        actAs(adminId());
+    }
+
+    private void actAs(long userId) {
+        jdbcTemplate.update("UPDATE sys_user SET status=0, password_change_required=0 WHERE id=?", userId);
+        SecurityContextHolder.getContext().setAuthentication(new TokenAuthentication(
+                new LoginUser(userId, null, Set.of("system:role:assign-menu"), Set.of("BOSS"), false)));
+    }
+
+    private long adminId() {
+        return jdbcTemplate.queryForObject("SELECT id FROM sys_user WHERE username='admin' AND deleted_millis=0", Long.class);
+    }
+
+    private long employee(String name) {
+        return userService.createUser(new UserCreateCommand(name + SEQUENCE.incrementAndGet(), "secret1", name,
+                null, null, null, null, null, false, 0, null)).id();
+    }
+
+    private static String code() {
+        return "QA_" + SEQUENCE.incrementAndGet();
+    }
+
+    private java.util.List<Long> activeMenus(long roleId) {
+        return jdbcTemplate.queryForList(
+                "SELECT menu_id FROM sys_role_menu WHERE role_id=? AND deleted_millis=0 ORDER BY menu_id", Long.class, roleId);
+    }
+
+    private java.util.List<Long> activeRoles(long userId) {
+        return jdbcTemplate.queryForList(
+                "SELECT role_id FROM sys_user_role WHERE user_id=? AND deleted_millis=0 ORDER BY role_id", Long.class, userId);
+    }
+
+    private static Throwable cause(Throwable error) {
+        Throwable current = error;
+        while (current instanceof ExecutionException && current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current;
+    }
+
+    private static void assertCode(Throwable error, SystemErrorCodes code) {
+        assertThat(cause(error)).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo(code));
+    }
+
+    @FunctionalInterface
+    private interface SchemaStep {
+        void run(DataSource source, org.flywaydb.core.api.configuration.FluentConfiguration flyway) throws Exception;
+    }
+}

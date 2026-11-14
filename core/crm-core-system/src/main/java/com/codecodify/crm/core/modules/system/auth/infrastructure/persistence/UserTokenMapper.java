@@ -12,26 +12,19 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * 登录会话数据访问。认证查询限定未删除且未过期；吊销为逻辑删除并写审计；
- * 续期只以条件更新命中仍有效的原会话。token 列大小写敏感，使用二进制精确比较。
+ * 登录会话数据访问。token 列保存 SHA-256 摘要并区分大小写；
+ * 认证查询保持无锁读取，吊销使用逻辑删除，续期通过条件更新保证不恢复已删除记录。
  */
 @Mapper
 public interface UserTokenMapper extends BaseMapper<UserTokenPO> {
 
-    /** 按明文 Token 查询所属用户 ID（未删除）。 */
-    @Select("""
-            SELECT user_id FROM sys_user_token WHERE token = #{token} AND deleted_millis = 0 LIMIT 1
-            """)
-    Long selectUserIdByToken(@Param("token") String token);
-
-    /** 加行锁当前读有效会话（未删除且未过期）。 */
+    /** 按令牌摘要无锁查询有效会话（未删除且未过期）。 */
     @Select("""
             SELECT id, user_id, expire_time, last_access_time
             FROM sys_user_token
-            WHERE token = #{token} AND deleted_millis = 0 AND expire_time > #{now}
-            FOR UPDATE
+            WHERE token = #{tokenHash} AND deleted_millis = 0 AND expire_time > #{now}
             """)
-    StoredToken selectValidForUpdate(@Param("token") String token, @Param("now") Instant now);
+    StoredToken selectValidByToken(@Param("tokenHash") String tokenHash, @Param("now") Instant now);
 
     /** 滑动续期：仅当仍未删除且未过期时更新过期与访问时刻，返回影响行数。 */
     @Update("""
@@ -44,13 +37,13 @@ public interface UserTokenMapper extends BaseMapper<UserTokenPO> {
                      @Param("accessTime") Instant accessTime, @Param("operator") long operator,
                      @Param("updateTime") Instant updateTime, @Param("validBefore") Instant validBefore);
 
-    /** 逻辑吊销单个会话（按明文 Token）并写审计，返回影响行数。 */
+    /** 逻辑吊销单个会话（按令牌摘要）并写审计，返回影响行数。 */
     @Update("""
             UPDATE sys_user_token
             SET deleted_millis = #{deletedMillis}, updater = #{operator}, update_time = #{updateTime}
-            WHERE token = #{token} AND deleted_millis = 0
+            WHERE token = #{tokenHash} AND deleted_millis = 0
             """)
-    int logicalDeleteByToken(@Param("token") String token, @Param("operator") long operator,
+    int logicalDeleteByToken(@Param("tokenHash") String tokenHash, @Param("operator") long operator,
                              @Param("updateTime") Instant updateTime, @Param("deletedMillis") long deletedMillis);
 
     /** 逻辑吊销用户全部会话并写审计，返回影响行数。 */
@@ -69,7 +62,7 @@ public interface UserTokenMapper extends BaseMapper<UserTokenPO> {
             """)
     Long selectActiveId(@Param("userId") long userId, @Param("now") Instant now);
 
-    /** 用户删除前的当前读，确保已有 RR 快照能看到刚提交的会话。 */
+    /** 删除用户前加行锁实时检查是否存在有效会话，避免受外层 REPEATABLE READ 事务旧视图影响。 */
     @Select("""
             SELECT id FROM sys_user_token
             WHERE user_id = #{userId} AND deleted_millis = 0 AND expire_time > #{now}

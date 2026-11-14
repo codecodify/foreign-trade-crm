@@ -1,5 +1,6 @@
 package com.codecodify.crm.core.modules.system.user.application;
 
+import com.codecodify.crm.core.common.error.InvalidParameterException;
 import jakarta.validation.Validator;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
@@ -7,7 +8,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
 
-/** 创建与三态更新共享的资料校验；HTTP 和直接 Java 用例调用遵守同一约束。 */
+/** 创建与局部更新共用的资料校验，HTTP 入口和内部直接调用遵守同一约束。 */
 @Component
 public final class UserProfileValidator {
 
@@ -22,7 +23,7 @@ public final class UserProfileValidator {
         validator.validate(new Profile(email, mobile, remark)).stream()
                 .min(Comparator.comparing(violation -> violation.getPropertyPath().toString()))
                 .ifPresent(violation -> {
-                    throw new IllegalArgumentException(violation.getPropertyPath() + " " + violation.getMessage());
+                    throw new InvalidParameterException(violation.getPropertyPath() + " " + violation.getMessage());
                 });
     }
 

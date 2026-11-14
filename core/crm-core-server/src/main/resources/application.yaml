@@ -1,6 +1,9 @@
 spring:
   application:
     name: core
+
+server:
+  forward-headers-strategy: native
   datasource:
     url: ${CRM_DB_URL}
     username: ${CRM_DB_USERNAME}

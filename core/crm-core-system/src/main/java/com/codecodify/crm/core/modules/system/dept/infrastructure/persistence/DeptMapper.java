@@ -1,6 +1,7 @@
 package com.codecodify.crm.core.modules.system.dept.infrastructure.persistence;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.codecodify.crm.core.modules.system.user.application.dto.DeptFact;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -41,7 +42,7 @@ public interface DeptMapper extends BaseMapper<DeptPO> {
             """)
     DeptPO selectByIdForUpdate(@Param("id") long id);
 
-    /** 调用方先锁父行；这里使用有界当前读，不能复用外层 RR 事务的旧快照。 */
+    /** 实时检查是否存在未删除子部门；调用前需先锁父行，通过加锁读避免受外层 REPEATABLE READ 事务旧视图影响。 */
     @Select("""
             SELECT id FROM sys_dept
             WHERE parent_id = #{parentId} AND deleted_millis = 0
@@ -50,6 +51,28 @@ public interface DeptMapper extends BaseMapper<DeptPO> {
             FOR UPDATE
             """)
     Long selectActiveChildIdForUpdate(@Param("parentId") long parentId);
+
+    /** 加行锁查询未删除部门状态，供用户挂靠部门时校验，与部门变更保持一致的加锁顺序。 */
+    @Select("""
+            SELECT id, status
+            FROM sys_dept
+            WHERE id = #{deptId} AND deleted_millis = 0
+            FOR UPDATE
+            """)
+    DeptFact selectDeptForUpdate(@Param("deptId") long deptId);
+
+    /**
+     * 检查用户是否仍担任某个未删除部门的负责人（加锁查询首条命中记录）。
+     * 用于删除用户前的部门引用检查，锁顺序为先锁部门行、后锁用户行。
+     */
+    @Select("""
+            SELECT id FROM sys_dept
+            WHERE leader_user_id = #{userId} AND deleted_millis = 0
+            ORDER BY id
+            LIMIT 1
+            FOR UPDATE
+            """)
+    Long selectLeaderDeptIdForUpdate(@Param("userId") long userId);
 
     /** 逻辑删除并写入审计字段，返回影响行数。 */
     @Update("""

@@ -26,7 +26,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** 使用 Server 的真实 MVC、Jackson、Validation 与统一 Advice；不连接数据库，不代替安全链验收。 */
+/** 使用 Server 的真实 MVC、Jackson、Validation 与统一异常处理；不连数据库，完整安全链由 SecurityHttpTest 覆盖。 */
 @SpringBootTest(classes = CoreApplication.class, properties = {
         "spring.datasource.url=jdbc:mysql://127.0.0.1:1/dept_web_contract?connectTimeout=250",
         "spring.datasource.username=contract-check", "spring.datasource.password=contract-check",
@@ -41,7 +41,7 @@ class DeptWebErrorResponseTest {
 
     @BeforeEach
     void setup() {
-        // 仅建立全功能登录身份以越过方法安全到达 Controller 验证错误体；不代表安全链验收。
+        // 注入全权限测试身份以通过方法级鉴权、直接验证控制器错误响应格式。
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(new AuthenticatedRequestsFilter()).build();
     }

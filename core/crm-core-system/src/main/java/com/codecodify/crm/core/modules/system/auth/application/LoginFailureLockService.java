@@ -3,66 +3,123 @@ package com.codecodify.crm.core.modules.system.auth.application;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * 单实例的登录失败计数。已解析用户按 ID 共用状态，所有状态变更在短临界区完成。
- * 容量满时保留已有记录，新键等待过期清理释放容量。
+ * 单实例登录失败计数服务，按用户 ID 维护失败次数和锁定窗口。
+ * 读写使用分段并发 Map，正常请求互不阻塞；达到上限时仅按策略淘汰过期或最久条目，不会误封未尝试的新账号。
  */
 @Component
 public class LoginFailureLockService {
 
-    private static final int MAX_CAPACITY = 20_000;
+    static final int MAX_CAPACITY = 20_000;
 
     private final int failureLimit;
     private final long windowSeconds;
-    private final Map<Long, FailureState> failures = new HashMap<>();
-    private Instant nextCleanup = Instant.MIN;
+    private final ConcurrentHashMap<Long, FailureState> failures = new ConcurrentHashMap<>();
+    private final ReentrantLock evictionLock = new ReentrantLock();
 
     public LoginFailureLockService(SecurityProperties properties) {
         this.failureLimit = properties.getLoginFailureLimit();
         this.windowSeconds = properties.getLoginLockMinutes() * 60L;
     }
 
-    /** 账号已锁定，或当前没有容量跟踪此账号的新失败记录时，拒绝尝试。 */
-    public synchronized boolean isBlocked(long userId, Instant now) {
-        cleanUp(now);
-        FailureState state = activeState(userId, now);
-        return state == null ? failures.size() >= MAX_CAPACITY : state.count() >= failureLimit;
-    }
-
-    /** 记录本次失败。已进入锁定窗口的账号保留原截止时刻。 */
-    public synchronized void recordFailure(long userId, Instant now) {
-        cleanUp(now);
-        FailureState state = activeState(userId, now);
-        if (state == null && failures.size() >= MAX_CAPACITY
-                || state != null && state.count() >= failureLimit) {
-            return;
+    /** 判断账号当前是否处于失败锁定窗口；无记录或已过期直接无锁放行。 */
+    public boolean isBlocked(long userId, Instant now) {
+        FailureState state = failures.get(userId);
+        if (state == null) {
+            return false;
         }
-        int count = state == null ? 1 : state.count() + 1;
-        failures.put(userId, new FailureState(count, now.plusSeconds(windowSeconds)));
+        if (!state.expiresAt().isAfter(now)) {
+            failures.remove(userId, state);
+            return false;
+        }
+        return state.count() >= failureLimit;
     }
 
-    /** 登录成功清除该账号的失败记录。 */
-    public synchronized void recordSuccess(long userId) {
+    /** 记录一次认证失败；若已达锁定上限则保留原有截止时刻。 */
+    public void recordFailure(long userId, Instant now) {
+        if (failures.containsKey(userId)) {
+            failures.compute(userId, (key, existing) -> nextState(existing, now));
+        } else {
+            evictionLock.lock();
+            try {
+                if (!failures.containsKey(userId) && failures.size() >= MAX_CAPACITY) {
+                    evictToMakeRoom(now);
+                }
+                failures.compute(userId, (key, existing) -> nextState(existing, now));
+            } finally {
+                evictionLock.unlock();
+            }
+        }
+        if (failures.size() > MAX_CAPACITY) {
+            evictionLock.lock();
+            try {
+                while (failures.size() > MAX_CAPACITY) {
+                    if (!evictToMakeRoom(now)) {
+                        break;
+                    }
+                }
+            } finally {
+                evictionLock.unlock();
+            }
+        }
+    }
+
+    /** 登录成功后清除失败记录。 */
+    public void recordSuccess(long userId) {
         failures.remove(userId);
     }
 
-    private FailureState activeState(long userId, Instant now) {
-        FailureState state = failures.get(userId);
-        if (state != null && !state.expiresAt().isAfter(now)) {
-            failures.remove(userId);
-            return null;
-        }
-        return state;
+    int trackedCount() {
+        return failures.size();
     }
 
-    private void cleanUp(Instant now) {
-        if (!now.isBefore(nextCleanup)) {
-            failures.values().removeIf(state -> !state.expiresAt().isAfter(now));
-            nextCleanup = now.plusSeconds(1);
+    private FailureState nextState(FailureState existing, Instant now) {
+        if (existing == null || !existing.expiresAt().isAfter(now)) {
+            return new FailureState(1, now.plusSeconds(windowSeconds));
         }
+        if (existing.count() >= failureLimit) {
+            return existing;
+        }
+        return new FailureState(existing.count() + 1, now.plusSeconds(windowSeconds));
+    }
+
+    private boolean evictToMakeRoom(Instant now) {
+        boolean removed = false;
+        for (Map.Entry<Long, FailureState> entry : failures.entrySet()) {
+            if (!entry.getValue().expiresAt().isAfter(now)) {
+                removed |= failures.remove(entry.getKey(), entry.getValue());
+            }
+        }
+        if (failures.size() < MAX_CAPACITY) {
+            return removed || !failures.isEmpty();
+        }
+        Long unlockedKey = null;
+        FailureState unlockedState = null;
+        Long lockedKey = null;
+        FailureState lockedState = null;
+        for (Map.Entry<Long, FailureState> entry : failures.entrySet()) {
+            FailureState candidate = entry.getValue();
+            if (candidate.count() < failureLimit) {
+                if (unlockedState == null || candidate.expiresAt().isBefore(unlockedState.expiresAt())) {
+                    unlockedKey = entry.getKey();
+                    unlockedState = candidate;
+                }
+            } else if (lockedState == null || candidate.expiresAt().isBefore(lockedState.expiresAt())) {
+                lockedKey = entry.getKey();
+                lockedState = candidate;
+            }
+        }
+        if (unlockedKey != null && failures.remove(unlockedKey, unlockedState)) {
+            return true;
+        }
+        if (lockedKey != null && failures.remove(lockedKey, lockedState)) {
+            return true;
+        }
+        return removed;
     }
 
     private record FailureState(int count, Instant expiresAt) {

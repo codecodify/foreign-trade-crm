@@ -13,9 +13,9 @@ import java.io.IOException;
 import java.util.Set;
 
 /**
- * 测试专用过滤器：为请求建立指定的登录身份（默认拥有全部 System 功能权限、非待改密），
- * 使受保护端点可越过方法安全到达 Controller 或验证 403；请求结束清理上下文，避免线程间串身份。
- * 仅存在于 Server 测试源码，不进入生产制品。
+ * 测试专用过滤器：为请求设置指定的登录身份（默认拥有全部 System 权限且非待改密状态），
+ * 使受保护接口可通过方法安全鉴权直接到达 Controller，或用于验证 403；请求结束后清理上下文，避免线程复用串号。
+ * 仅存在于 Server 测试代码中，不会打包进生产制品。
  */
 public final class AuthenticatedRequestsFilter implements Filter {
 

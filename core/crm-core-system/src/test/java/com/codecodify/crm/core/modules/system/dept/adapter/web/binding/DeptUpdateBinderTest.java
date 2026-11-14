@@ -1,7 +1,7 @@
 package com.codecodify.crm.core.modules.system.dept.adapter.web.binding;
 
+import com.codecodify.crm.core.common.change.FieldChange;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptUpdateCommand;
-import com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;

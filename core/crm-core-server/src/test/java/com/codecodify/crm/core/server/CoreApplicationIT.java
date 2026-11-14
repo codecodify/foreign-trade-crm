@@ -29,8 +29,8 @@ class CoreApplicationIT {
     private String expectedDatabase;
 
     /**
-     * System 的限定 @MapperScan 注册 DeptMapper 后，MyBatis-Plus 的包自动扫描退避；
-     * 测试探针 Mapper 改为显式导入注册。
+     * System 通过 @MapperScan 指定包后，MyBatis-Plus 的自动扫描会退避，
+     * 因此在此显式导入测试校验用的 Mapper。
      */
     @TestConfiguration(proxyBeanMethods = false)
     @MapperScan(basePackageClasses = PersistenceProbeMapper.class, annotationClass = Mapper.class)

@@ -1,5 +1,6 @@
 package com.codecodify.crm.core.modules.system.dept.application.dto;
 
+import com.codecodify.crm.core.common.change.FieldChange;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;

@@ -12,7 +12,7 @@ import static com.codecodify.crm.core.server.architecture.ArchitectureTestSuppor
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** 全局模块方向与公开契约；业务子域规则由各自架构测试维护。 */
+/** 全局模块依赖方向与公开 API 包规则；各业务子域的内部规则由对应子域架构测试负责。 */
 class ModuleArchitectureTest {
     private static final JavaClasses PRODUCTION = productionClasses();
 
@@ -45,7 +45,7 @@ class ModuleArchitectureTest {
 
     @Test
     void commonAndSystemApiRemainPureJava() {
-        // 公开契约及错误码保持纯 Java，不让框架类型进入消费者类路径。
+        // 公共与对外 API 包保持纯 Java，防止框架类型泄漏到调用方类路径。
         classes().that().resideInAPackage(ROOT + ".common..")
                 .should().onlyDependOnClassesThat()
                 .resideInAnyPackage("java..", ROOT + ".common..")

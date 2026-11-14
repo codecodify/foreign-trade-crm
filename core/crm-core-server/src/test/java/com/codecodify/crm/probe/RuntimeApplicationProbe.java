@@ -23,6 +23,7 @@ import com.codecodify.crm.core.modules.system.role.application.port.RoleQueryPor
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.MenuMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RolePersistenceAdapter;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleMenuMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.UserRoleMapper;
 import com.codecodify.crm.core.modules.system.support.audit.AuditOperatorResolver;
 import com.codecodify.crm.core.modules.system.user.application.port.UserDeptPort;
@@ -48,7 +49,7 @@ import javax.sql.DataSource;
 import java.util.Arrays;
 import java.util.Set;
 
-/** 仅将这个探针类加入正式 JAR 的类路径，不携带测试库或其他测试夹具。 */
+/** 运行时校验入口：只将该校验类加入可执行 JAR 的运行类路径，不携带测试依赖或其他测试类。 */
 public final class RuntimeApplicationProbe {
 
     private RuntimeApplicationProbe() {
@@ -81,12 +82,16 @@ public final class RuntimeApplicationProbe {
                     "正式包必须只注册一个部门仓储实现");
             require(context.getBeansOfType(DeptQueryPort.class).keySet().equals(Set.of("deptPersistenceAdapter")),
                     "正式包必须只注册一个部门查询实现");
-            require(context.getBean(DeptRepository.class) == adapter && context.getBean(DeptQueryPort.class) == adapter,
-                    "两个部门端口必须由同一持久化适配器提供");
+            require(context.getBeansOfType(UserDeptPort.class).keySet().equals(Set.of("deptPersistenceAdapter")),
+                    "正式包必须只注册一个用户部门引用端口实现");
+            require(context.getBean(DeptRepository.class) == adapter && context.getBean(DeptQueryPort.class) == adapter
+                    && context.getBean(UserDeptPort.class) == adapter,
+                    "三个部门相关端口必须由同一持久化适配器提供");
             require(context.getBeansOfType(DeptMapper.class).keySet().equals(Set.of("deptMapper"))
                     && Set.copyOf(configuration.getMapperRegistry().getMappers())
                             .equals(Set.of(DeptMapper.class, UserMapper.class, UserTokenMapper.class,
-                                    LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class)),
+                                    LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class,
+                                    RoleMenuMapper.class)),
                     "正式包只注册各子域持久化 Mapper，不将领域仓储或应用端口当作 Mapper");
             require(!context.containsBean("deptRepository") && !context.containsBean("deptQueryPort"),
                     "正式包不得额外注册纯接口 Bean");
@@ -95,12 +100,9 @@ public final class RuntimeApplicationProbe {
                     "正式包必须只注册一个用户仓储实现");
             require(context.getBeansOfType(UserQueryPort.class).keySet().equals(Set.of("userPersistenceAdapter")),
                     "正式包必须只注册一个用户查询实现");
-            require(context.getBeansOfType(UserDeptPort.class).keySet().equals(Set.of("userPersistenceAdapter")),
-                    "正式包必须只注册一个用户部门引用端口实现");
             require(context.getBean(UserRepository.class) == userAdapter
-                    && context.getBean(UserQueryPort.class) == userAdapter
-                    && context.getBean(UserDeptPort.class) == userAdapter,
-                    "三个用户端口必须由同一持久化适配器提供");
+                    && context.getBean(UserQueryPort.class) == userAdapter,
+                    "两个用户端口必须由同一持久化适配器提供");
             require(context.getBeansOfType(UserMapper.class).keySet().equals(Set.of("userMapper")),
                     "正式包必须只注册一个用户 Mapper");
             require(!context.containsBean("userRepository") && !context.containsBean("userQueryPort")
@@ -151,7 +153,8 @@ public final class RuntimeApplicationProbe {
         require(mappers != null && mappers.value().length == 0 && mappers.basePackages().length == 0
                         && Arrays.equals(mappers.basePackageClasses(),
                                 new Class<?>[]{DeptMapper.class, UserMapper.class, UserTokenMapper.class,
-                                        LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class})
+                                        LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class,
+                                        RoleMenuMapper.class})
                         && mappers.annotationClass() == Mapper.class && mappers.markerInterface() == Class.class,
                 "System Mapper 扫描必须仅锚定各子域持久化包并按 Mapper 注解过滤");
         for (Class<?> type : Set.of(CrmCoreConfiguration.class, SystemModuleConfiguration.class)) {

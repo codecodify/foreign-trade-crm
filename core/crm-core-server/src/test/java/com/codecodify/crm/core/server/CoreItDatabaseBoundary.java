@@ -19,7 +19,11 @@ final class CoreItDatabaseBoundary implements ApplicationContextInitializer<Conf
         if (database == null || !database.matches("crm_dept_it_[a-z0-9_]{1,52}")) {
             throw new IllegalArgumentException("必须显式指定本次的 crm_dept_it_ 专用测试库");
         }
-        String url = environment.getRequiredProperty("spring.datasource.url");
+        requireDatabaseUrl(environment.getRequiredProperty("spring.datasource.url"), database);
+        verifyBeforeMigration(context, database, null);
+    }
+
+    static URI requireDatabaseUrl(String url, String database) {
         if (!url.startsWith("jdbc:mysql://")) {
             throw new IllegalArgumentException("Server IT 只接受单地址 MySQL URL");
         }
@@ -28,28 +32,33 @@ final class CoreItDatabaseBoundary implements ApplicationContextInitializer<Conf
                 || !("/" + database).equals(uri.getRawPath())) {
             throw new IllegalArgumentException("Server IT 实际 URL 必须指向指定测试库");
         }
+        return uri;
+    }
+
+    static void verifyBeforeMigration(ConfigurableApplicationContext context, String database, String serverId) {
         context.getBeanFactory().addBeanPostProcessor(new BeanPostProcessor() {
             @Override
             public Object postProcessAfterInitialization(Object bean, String beanName) {
                 if (bean instanceof DataSource dataSource) {
-                    verify(dataSource, database);
+                    verify(dataSource, database, serverId);
                 }
                 if (bean instanceof Flyway flyway) {
                     verifySchema(flyway.getConfiguration().getDefaultSchema(), database);
                     for (String schema : flyway.getConfiguration().getSchemas()) {
                         verifySchema(schema, database);
                     }
-                    verify(flyway.getConfiguration().getDataSource(), database);
+                    verify(flyway.getConfiguration().getDataSource(), database, serverId);
                 }
                 return bean;
             }
         });
     }
 
-    static void verify(DataSource dataSource, String database) {
+    private static void verify(DataSource dataSource, String database, String serverId) {
         try (var connection = dataSource.getConnection(); var statement = connection.createStatement();
-             var rows = statement.executeQuery("SELECT DATABASE()")) {
-            if (!rows.next() || !database.equals(rows.getString(1))) {
+             var rows = statement.executeQuery("SELECT DATABASE(), @@server_uuid")) {
+            if (!rows.next() || !database.equals(rows.getString(1))
+                    || (serverId != null && !serverId.equals(rows.getString(2)))) {
                 throw new IllegalStateException("Server IT 拒绝访问非预期测试库");
             }
         } catch (SQLException exception) {

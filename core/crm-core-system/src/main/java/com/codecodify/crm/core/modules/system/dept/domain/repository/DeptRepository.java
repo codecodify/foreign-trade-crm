@@ -5,13 +5,13 @@ import com.codecodify.crm.core.modules.system.dept.domain.model.Dept;
 import java.time.Instant;
 import java.util.Optional;
 
-/** 部门写入与一致性契约；调用方在应用事务内使用，不暴露 ORM 类型。 */
+/** 部门仓储接口，供应用服务在事务内调用，不暴露 ORM 类型。 */
 public interface DeptRepository {
 
-    /** 加行锁当前读未删除目标；用于创建锁父行、更新/删除锁目标行。 */
+    /** 按主键加行锁查询未删除部门（创建时锁父行，更新/删除时锁目标行）。 */
     Optional<Dept> lockById(long id);
 
-    /** 调用方已锁父行；以有界当前读检查未删除子部门，不能读旧 RR 快照。 */
+    /** 在锁定父行后实时检查是否存在未删除子部门（避免读取外层 REPEATABLE READ 事务的旧数据）。 */
     boolean hasChildrenForUpdate(long parentId);
 
     /** 插入新建聚合，按既有雪花配置分配 ID，写入创建及更新审计。 */

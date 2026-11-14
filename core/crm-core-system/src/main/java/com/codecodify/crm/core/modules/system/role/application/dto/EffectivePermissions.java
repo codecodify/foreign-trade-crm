@@ -3,8 +3,8 @@ package com.codecodify.crm.core.modules.system.role.application.dto;
 import java.util.Set;
 
 /**
- * 用户本次认证的有效角色编码与权限串集合，均为不可变快照。
- * 由最新持久化数据加载：仅启用角色、有效授权、启用菜单且祖先链有效时权限才生效。
+ * 用户本次认证的有效角色编码与权限集合（不可变）。
+ * 每次从最新数据库记录加载：仅当角色启用、授权有效、菜单启用且全部上级均启用时，权限才生效。
  */
 public record EffectivePermissions(Set<String> roleCodes, Set<String> permissions) {
 

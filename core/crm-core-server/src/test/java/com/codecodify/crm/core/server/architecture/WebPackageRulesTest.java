@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class WebPackageRulesTest {
     private static final String WEB = "com.codecodify.crm.architecture.fixtures.web";
-    // 此处有意导入测试夹具；生产架构检查仍使用排除测试的共享快照。
+    // 此处特意导入测试示例类；生产架构检查仍使用排除测试代码的类集合。
     private static final JavaClasses FIXTURES = new ClassFileImporter().importPackages(WEB);
 
     @Test

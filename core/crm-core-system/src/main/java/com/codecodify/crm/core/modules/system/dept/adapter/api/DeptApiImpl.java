@@ -37,7 +37,7 @@ public class DeptApiImpl implements DeptApi {
     /** 查询部门自身及全部后代 ID。 */
     @Override
     public Set<Long> getChildDeptIds(long id) {
-        // 对外契约自行保证快照，避免公开集合的可变性依赖内部服务实现。
+        // 复制为不可变集合返回，防止外部修改影响内部逻辑。
         return Set.copyOf(deptService.getChildDeptIds(id));
     }
 

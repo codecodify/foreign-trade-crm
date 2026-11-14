@@ -35,7 +35,7 @@ public final class SystemWriteTransactions {
                         return action.get();
                     } catch (RuntimeException exception) {
                         if (isRolledBackDeadlock(exception)) {
-                            // 即使宿主关闭参与事务失败的默认传播，也不能继续提交已被 MySQL 回滚的外层事务。
+                            // 即使外层关闭了异常传播，也不能继续提交已被 MySQL 回滚的外层事务。
                             status.setRollbackOnly();
                         }
                         throw exception;

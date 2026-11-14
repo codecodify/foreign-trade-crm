@@ -7,7 +7,7 @@ import org.springframework.stereotype.Service;
 import java.util.Collection;
 import java.util.Set;
 
-/** 角色公开 API 适配；返回启用且有效授权的角色事实，对外集合保证不可变快照。 */
+/** 角色公开 API 实现；返回启用且未取消授权的角色编码（不可变集合）。 */
 @Service
 public class RoleApiImpl implements RoleApi {
 

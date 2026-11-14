@@ -1,5 +1,7 @@
 package com.codecodify.crm.core.modules.system.user.adapter.web.binding;
 
+import com.codecodify.crm.core.common.error.InvalidParameterException;
+
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 
@@ -15,9 +17,9 @@ public final class UserHttpTimes {
             try {
                 return LocalTime.parse(value);
             } catch (DateTimeParseException ignored) {
-                // 与格式校验共用受控错误，不回显原始输入。
+                // 统一返回格式错误提示，不把原始输入拼进报错信息。
             }
         }
-        throw new IllegalArgumentException(field + " 必须是 HH:mm 或 HH:mm:ss 时刻");
+        throw new InvalidParameterException(field + " 必须是 HH:mm 或 HH:mm:ss 时刻");
     }
 }

@@ -17,7 +17,7 @@ import static com.codecodify.crm.core.server.architecture.ArchitectureTestSuppor
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
-/** 部门的 DDD、协议职责与依赖边界，随本子域独立演进。 */
+/** 部门子域的 DDD 分层、Web 包结构与依赖边界约束。 */
 class DeptArchitectureTest {
     private static final String DEPT = ROOT + ".modules.system.dept";
     private static final String DEPT_WEB = DEPT + ".adapter.web";
@@ -47,7 +47,10 @@ class DeptArchitectureTest {
         classes().that().resideInAPackage(DEPT + ".adapter..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".common", ROOT + ".modules.system.api", DEPT + ".adapter",
-                                DEPT + ".application.dto", "org.springframework.stereotype", "org.springframework.web",
+                                DEPT + ".application.dto",
+                                ROOT + ".modules.system.support.web.binding",
+                                ROOT + ".modules.system.support.web.response",
+                                "org.springframework.stereotype", "org.springframework.web",
                                 "org.springframework.security.access.prepost", "jakarta.validation", "tools.jackson"),
                         Set.of(SYSTEM_ERRORS, DEPT + ".application.DeptApplicationService"))).check(PRODUCTION);
     }
@@ -85,9 +88,12 @@ class DeptArchitectureTest {
         classes().that().resideInAPackage(DEPT + ".infrastructure..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".common", DEPT + ".infrastructure", DEPT + ".domain",
-                                DEPT + ".application.dto", "org.springframework.stereotype", "org.springframework.util",
+                                DEPT + ".application.dto", ROOT + ".modules.system.support.persistence",
+                                "org.springframework.stereotype", "org.springframework.util",
                                 "com.baomidou", "org.apache.ibatis", "lombok"),
-                        Set.of(DEPT + ".application.port.DeptQueryPort"))).check(PRODUCTION);
+                        Set.of(DEPT + ".application.port.DeptQueryPort",
+                                ROOT + ".modules.system.user.application.dto.DeptFact",
+                                ROOT + ".modules.system.user.application.port.UserDeptPort"))).check(PRODUCTION);
     }
 
     @Test
@@ -145,8 +151,7 @@ class DeptArchitectureTest {
 
     @Test
     void departmentHttpModelsOnlyUseDtosAndProtocolSupport() {
-        WebPackageRules.checkModels(PRODUCTION, DEPT_WEB, DEPT + ".application.dto",
-                Set.of(DEPT_WEB + ".binding.DeptHttpIds"));
+        WebPackageRules.checkModels(PRODUCTION, DEPT_WEB, DEPT + ".application.dto", Set.of());
     }
 
     @Test

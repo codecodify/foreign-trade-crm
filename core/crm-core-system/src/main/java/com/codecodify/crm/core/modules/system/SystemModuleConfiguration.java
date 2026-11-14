@@ -6,6 +6,7 @@ import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.Us
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.MenuMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleMapper;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleMenuMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.UserRoleMapper;
 import com.codecodify.crm.core.modules.system.user.application.WorkTimeProperties;
 import com.codecodify.crm.core.modules.system.user.infrastructure.persistence.UserMapper;
@@ -25,10 +26,10 @@ import java.time.Clock;
 @Configuration(proxyBeanMethods = false)
 @ComponentScan(basePackageClasses = SystemModuleConfiguration.class,
         excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))
-// Mapper 扫描单独限定到各子域持久化包，领域仓储及应用端口不属于 Mapper 候选。
+// 仅扫描各子域 persistence 包下的 MyBatis Mapper，排除领域仓储和应用端口接口。
 @MapperScan(basePackageClasses = {DeptMapper.class, UserMapper.class,
         UserTokenMapper.class, LoginLogMapper.class,
-        RoleMapper.class, MenuMapper.class, UserRoleMapper.class},
+        RoleMapper.class, MenuMapper.class, UserRoleMapper.class, RoleMenuMapper.class},
         annotationClass = Mapper.class)
 @EnableConfigurationProperties({WorkTimeProperties.class, SecurityProperties.class})
 public class SystemModuleConfiguration {
@@ -38,7 +39,7 @@ public class SystemModuleConfiguration {
         return Clock.systemUTC();
     }
 
-    /** BCrypt 哈希器：保存与校验密码的唯一算法入口，不保存明文。 */
+    /** 全局统一的 BCrypt 密码加密器。 */
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();

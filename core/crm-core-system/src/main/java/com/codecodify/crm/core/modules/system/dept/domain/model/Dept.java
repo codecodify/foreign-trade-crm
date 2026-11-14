@@ -1,12 +1,13 @@
 package com.codecodify.crm.core.modules.system.dept.domain.model;
 
 import com.codecodify.crm.core.common.error.BusinessException;
+import com.codecodify.crm.core.common.error.InvalidParameterException;
 import com.codecodify.crm.core.modules.system.SystemErrorCodes;
 
 import java.util.EnumSet;
 import java.util.Set;
 
-/** 部门聚合根：维护组织事实与规则，持久化和外部引用检查由端口协作。 */
+/** 部门领域实体，维护部门层级与状态校验规则，持久化和外部引用检查通过端口完成。 */
 public final class Dept {
 
     /** 根部门固定 ID。 */
@@ -57,14 +58,14 @@ public final class Dept {
         this.status = status;
     }
 
-    /** 从已持久化事实恢复聚合，不把加载数据计为本次变更。 */
+    /** 从数据库记录还原部门实体（不计入本次字段变更）。 */
     public static Dept restore(long id, long parentId, String ancestors, String name,
                                Long leaderUserId, int sort, int status) {
         return new Dept(id, parentId, ancestors, new DeptName(name), leaderUserId,
                 sort, DeptStatus.fromCode(status));
     }
 
-    /** 创建子部门并派生祖链；父部门须由应用层按当前事务的行锁协议读取。 */
+    /** 创建子部门并拼接祖先路径；调用前应在事务中对父部门加行锁。 */
     public static Dept newChild(Dept parent, DeptName name, Long leaderUserId, int sort, DeptStatus status) {
         if (parent == null || parent.id == null || parent.id == 0L) {
             throw new BusinessException(SystemErrorCodes.DEPT_PARENT_NOT_FOUND);
@@ -76,7 +77,7 @@ public final class Dept {
         return new Dept(null, parent.id, ancestors, name, leaderUserId, sort, status);
     }
 
-    /** M1 保持父部门不可移动；同值字段可以提供。 */
+    /** 当前版本不支持调整父部门（传入相同 parentId 视为未修改）。 */
     public void assertParentUnchanged(long requestedParentId) {
         if (requestedParentId != parentId) {
             throw new BusinessException(SystemErrorCodes.DEPT_MOVE_NOT_SUPPORTED);
@@ -86,7 +87,7 @@ public final class Dept {
     /** 修改名称并记录变更。 */
     public void rename(DeptName name) {
         if (name == null) {
-            throw new IllegalArgumentException("name 不能为空");
+            throw new InvalidParameterException("name 不能为空");
         }
         this.name = name;
         changes.add(Change.NAME);
@@ -101,7 +102,7 @@ public final class Dept {
     /** 修改状态并记录变更。 */
     public void changeStatus(DeptStatus status) {
         if (status == null) {
-            throw new IllegalArgumentException("status 只允许 0 或 1");
+            throw new InvalidParameterException("status 只允许 0 或 1");
         }
         this.status = status;
         changes.add(Change.STATUS);
@@ -113,14 +114,14 @@ public final class Dept {
         changes.add(Change.LEADER_USER_ID);
     }
 
-    /** 根部门限制可在访问仓储之前执行，保留既有错误优先级。 */
+    /** 校验删除目标是否合法（禁止删除根部门）。 */
     public static void assertDeletionTarget(long id) {
         if (id == ROOT_DEPT_ID) {
             throw new BusinessException(SystemErrorCodes.DEPT_ROOT_DELETE_FORBIDDEN);
         }
     }
 
-    /** 应用层须在目标行锁内提供有界当前读的子部门事实。 */
+    /** 校验部门是否允许删除；hasChildren 需在目标部门加锁后实时查询。 */
     public void assertDeletable(boolean hasChildren) {
         assertDeletionTarget(persistedId());
         if (hasChildren) {
@@ -142,6 +143,6 @@ public final class Dept {
     public Long leaderUserId() { return leaderUserId; }
     public int sort() { return sort; }
     public DeptStatus status() { return status; }
-    /** 返回本次变更字段的只读快照。 */
+    /** 返回本次修改涉及的字段集合（只读）。 */
     public Set<Change> changes() { return Set.copyOf(changes); }
 }

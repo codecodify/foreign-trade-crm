@@ -1,5 +1,6 @@
 package com.codecodify.crm.core.modules.system.security;
 
+import com.codecodify.crm.core.common.error.ErrorBody;
 import jakarta.servlet.http.HttpServletResponse;
 import tools.jackson.databind.ObjectMapper;
 
@@ -15,6 +16,6 @@ final class SecurityErrorResponses {
             throws IOException {
         response.setStatus(status);
         response.setContentType("application/json;charset=UTF-8");
-        mapper.writeValue(response.getWriter(), new SecurityErrorBody(status, message));
+        mapper.writeValue(response.getWriter(), new ErrorBody(status, message));
     }
 }

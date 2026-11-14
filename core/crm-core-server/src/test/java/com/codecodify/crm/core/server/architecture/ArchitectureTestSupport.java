@@ -8,7 +8,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 
 import java.util.Set;
 
-/** 共享生产类快照与依赖匹配，测试夹具不进入业务依赖检查。 */
+/** 统一加载生产代码类集与依赖匹配规则，测试示例类不进入业务依赖检查。 */
 public final class ArchitectureTestSupport {
     public static final String ROOT = "com.codecodify.crm.core";
     private static final JavaClasses PRODUCTION = new ClassFileImporter()

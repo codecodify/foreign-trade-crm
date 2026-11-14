@@ -5,10 +5,10 @@ import com.codecodify.crm.core.modules.system.user.domain.model.User;
 import java.time.Instant;
 import java.util.Optional;
 
-/** 用户写入与一致性契约；调用方在应用事务内使用，不暴露 ORM 类型。 */
+/** 用户仓储接口，供应用服务在事务内调用，不暴露 ORM 类型。 */
 public interface UserRepository {
 
-    /** 加行锁当前读未删除目标；用于更新、改密、状态与删除前的目标锁定。 */
+    /** 按主键加行锁查询未删除用户（用于更新、改密、状态变更及删除前锁定目标行）。 */
     Optional<User> lockById(long id);
 
     /** 插入新用户并返回数据库分配的雪花 ID，写入创建及更新审计。 */

@@ -9,7 +9,7 @@ import lombok.Setter;
 
 import java.time.Instant;
 
-/** 部门持久化对象，对应 sys_dept 表；领域行为由独立的部门聚合维护。 */
+/** 部门表持久化对象，对应 sys_dept 表。 */
 @Getter
 @Setter
 @TableName("sys_dept")

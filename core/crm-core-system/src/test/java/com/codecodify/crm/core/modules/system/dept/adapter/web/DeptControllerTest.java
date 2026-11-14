@@ -8,8 +8,8 @@ import com.codecodify.crm.core.modules.system.dept.application.DeptApplicationSe
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptCreateCommand;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptListQuery;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptTreeNode;
+import com.codecodify.crm.core.common.change.FieldChange;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptUpdateCommand;
-import com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -37,8 +37,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 仅验证路由、绑定、校验与业务异常传播；错误体形态由 Composition 的统一映射负责，
- * 401/403 授权验收依赖 01/04 的统一安全链。安全未落地前不得以本测试宣称 HTTP 已受保护。
+ * 部门 HTTP 接口单元测试（仅验证路由、参数绑定、校验与异常传递；
+ * 全局错误响应格式与安全过滤链由 Composition 相关测试验证）。
  */
 class DeptControllerTest {
 

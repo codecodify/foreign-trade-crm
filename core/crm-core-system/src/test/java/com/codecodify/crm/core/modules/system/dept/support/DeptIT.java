@@ -13,8 +13,8 @@ import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.De
 import com.codecodify.crm.core.modules.system.dept.application.DeptApplicationService;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptCreateCommand;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptListQuery;
+import com.codecodify.crm.core.common.change.FieldChange;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptUpdateCommand;
-import com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,8 +56,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doAnswer;
 
 /**
- * 真实 MySQL 8.0 集成验证：迁移与种子、ancestors 段匹配、CRUD、更新三态、
- * 逻辑删除、UTC datetime(3) 往返与删除/新增子部门并发矩阵。
+ * 真实 MySQL 8.0 集成测试：验证迁移与种子数据、ancestors 路径匹配、CRUD、局部更新、
+ * 逻辑删除、UTC datetime(3) 读写与删改并发竞争场景。
  * 可通过 JVM 的 user.timezone 分别验证 UTC 与 Asia/Shanghai，数据库连接始终采用 UTC。
  */
 @SpringBootTest(classes = DeptItApplication.class, webEnvironment = SpringBootTest.WebEnvironment.NONE)
@@ -71,9 +71,7 @@ class DeptIT {
     DeptMapper deptMapper;
     @Autowired
     DeptApi deptApi;
-    /**
-     * 仅为事务回归提供引用保护反例；显式替换用户域守卫，不代表 05 角色引用保护已实现。
-     */
+    /** 替换为可控 Mock，用于在删除部门事务测试中模拟存在用户引用的拦截场景。 */
     @MockitoBean(name = "userDeptDeleteGuard")
     DeptDeleteGuard referenceGuard;
     @Autowired

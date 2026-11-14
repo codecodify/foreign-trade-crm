@@ -2,18 +2,17 @@ package com.codecodify.crm.core.modules.system.user.infrastructure.persistence;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.codecodify.crm.core.modules.system.user.application.dto.DeptFact;
+import com.codecodify.crm.core.modules.system.support.persistence.SqlLikes;
+import com.codecodify.crm.core.modules.system.support.status.EnableStatus;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserCredential;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserPageQuery;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserPageView;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserSimpleView;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserView;
-import com.codecodify.crm.core.modules.system.user.application.port.UserDeptPort;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
 import com.codecodify.crm.core.modules.system.user.domain.model.User;
 import com.codecodify.crm.core.modules.system.user.domain.repository.UserRepository;
 import org.springframework.stereotype.Repository;
-import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -21,9 +20,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-/** 领域仓储、应用查询端口与部门引用端口的 MyBatis 适配；ORM 对象只在基础设施内使用。 */
+/** 用户仓储与查询端口的 MyBatis 实现。 */
 @Repository
-public class UserPersistenceAdapter implements UserRepository, UserQueryPort, UserDeptPort {
+public class UserPersistenceAdapter implements UserRepository, UserQueryPort {
 
     /** 用户表 Mapper。 */
     private final UserMapper mapper;
@@ -111,7 +110,7 @@ public class UserPersistenceAdapter implements UserRepository, UserQueryPort, Us
         return Optional.ofNullable(mapper.selectById(id)).map(UserPersistenceAdapter::toView);
     }
 
-    /** 加行锁当前读用户视图（含禁用）。 */
+    /** 加行锁查询用户视图（含禁用用户）。 */
     @Override
     public Optional<UserView> getUserForUpdate(long id) {
         return Optional.ofNullable(mapper.selectByIdForUpdate(id)).map(UserPersistenceAdapter::toView);
@@ -153,9 +152,10 @@ public class UserPersistenceAdapter implements UserRepository, UserQueryPort, Us
         var condition = Wrappers.<UserPO>lambdaQuery()
                 .eq(query.deptId() != null, UserPO::getDeptId, query.deptId())
                 .eq(query.status() != null, UserPO::getStatus, query.status());
-        if (StringUtils.hasText(query.keyword())) {
-            String keyword = query.keyword().trim();
-            condition.and(match -> match.like(UserPO::getUsername, keyword).or().like(UserPO::getNickname, keyword));
+        String pattern = SqlLikes.containsPattern(query.keyword());
+        if (pattern != null) {
+            condition.and(match -> match.apply("username LIKE {0} ESCAPE '\\\\'", pattern)
+                    .or().apply("nickname LIKE {0} ESCAPE '\\\\'", pattern));
         }
         condition.orderByAsc(UserPO::getId);
         Page<UserPO> page = mapper.selectPage(Page.of(query.pageNo(), query.pageSize()), condition);
@@ -166,7 +166,7 @@ public class UserPersistenceAdapter implements UserRepository, UserQueryPort, Us
     @Override
     public List<UserSimpleView> getSimpleUsers() {
         return mapper.selectList(Wrappers.<UserPO>lambdaQuery()
-                        .eq(UserPO::getStatus, 0).orderByAsc(UserPO::getId)).stream()
+                        .eq(UserPO::getStatus, EnableStatus.ENABLED).orderByAsc(UserPO::getId)).stream()
                 .map(row -> new UserSimpleView(row.getId(), row.getNickname()))
                 .toList();
     }
@@ -183,34 +183,33 @@ public class UserPersistenceAdapter implements UserRepository, UserQueryPort, Us
         return Optional.ofNullable(mapper.selectActiveIdByUsername(username));
     }
 
-    /** 按账号查询登录凭据投影（含密码哈希）；仅供认证子域，不用于普通查询。 */
+    @Override
+    public boolean matchesActiveUsernameForUpdate(long id, String username) {
+        return mapper.selectIdMatchingUsernameForUpdate(id, username) != null;
+    }
+
+    /** 按账号查询登录凭据（含密码哈希），仅限认证逻辑使用，不用于普通查询。 */
     @Override
     public Optional<UserCredential> findCredentialByUsername(String username) {
         return Optional.ofNullable(mapper.selectCredentialByUsername(username));
     }
 
-    /** 加行锁当前读登录凭据投影；供登录与禁用竞争下复核状态。 */
+    /** 按用户 ID 无锁查询未删除用户的登录凭据，供只读认证流程使用。 */
+    @Override
+    public Optional<UserCredential> findCredentialById(long id) {
+        return Optional.ofNullable(mapper.selectCredentialById(id));
+    }
+
+    /** 加行锁查询登录凭据，供登录与禁用并发发生时复核最新状态。 */
     @Override
     public Optional<UserCredential> lockCredentialById(long id) {
         return Optional.ofNullable(mapper.selectCredentialByIdForUpdate(id));
-    }
-
-    /** 删除保护：用户是否仍被未删除部门登记为负责人（锁定命中的部门行）。 */
-    @Override
-    public boolean hasDeptLeaderReferenceForUpdate(long userId) {
-        return mapper.selectLeaderDeptIdForUpdate(userId) != null;
     }
 
     /** 部门删除守卫：部门下是否存在启用用户（锁定命中的用户行）。 */
     @Override
     public boolean hasEnabledUserInDeptForUpdate(long deptId) {
         return mapper.selectEnabledUserIdByDeptForUpdate(deptId) != null;
-    }
-
-    /** 加行锁当前读部门事实，供用户挂靠校验。 */
-    @Override
-    public Optional<DeptFact> lockDeptForUpdate(long deptId) {
-        return Optional.ofNullable(mapper.selectDeptForUpdate(deptId));
     }
 
     /** 持久化对象转领域聚合。 */

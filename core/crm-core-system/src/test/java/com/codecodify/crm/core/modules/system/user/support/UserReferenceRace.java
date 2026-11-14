@@ -1,11 +1,11 @@
 package com.codecodify.crm.core.modules.system.user.support;
 
+import com.codecodify.crm.core.common.change.FieldChange;
 import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.modules.system.SystemErrorCodes;
 import com.codecodify.crm.core.modules.system.dept.application.DeptApplicationService;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptCreateCommand;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptUpdateCommand;
-import com.codecodify.crm.core.modules.system.dept.application.dto.FieldChange;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptPersistenceAdapter;
 import com.codecodify.crm.core.modules.system.user.application.UserApplicationService;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserCreateCommand;
@@ -70,7 +70,7 @@ final class UserReferenceRace {
             referenceReads.incrementAndGet();
             checked.countDown();
             return result;
-        }).when(userStore).hasDeptLeaderReferenceForUpdate(user);
+        }).when(deptStore).hasLeaderReferenceForUpdate(user);
         doAnswer(invocation -> {
             try { return invocation.callRealMethod(); }
             catch (Throwable failure) { countDeadlock(failure, deadlocks); throw failure; }

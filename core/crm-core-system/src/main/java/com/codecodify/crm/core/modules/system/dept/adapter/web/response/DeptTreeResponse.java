@@ -1,7 +1,7 @@
 package com.codecodify.crm.core.modules.system.dept.adapter.web.response;
 
-import com.codecodify.crm.core.modules.system.dept.adapter.web.binding.DeptHttpIds;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptTreeNode;
+import com.codecodify.crm.core.modules.system.support.web.binding.HttpIds;
 
 import java.util.List;
 
@@ -17,8 +17,8 @@ public record DeptTreeResponse(
 
     /** 应用树节点转响应。 */
     public static DeptTreeResponse from(DeptTreeNode node) {
-        return new DeptTreeResponse(DeptHttpIds.format(node.id()), DeptHttpIds.format(node.parentId()), node.name(),
-                DeptHttpIds.format(node.leaderUserId()), node.sort(), node.status(),
+        return new DeptTreeResponse(HttpIds.format(node.id()), HttpIds.format(node.parentId()), node.name(),
+                HttpIds.format(node.leaderUserId()), node.sort(), node.status(),
                 node.children().stream().map(DeptTreeResponse::from).toList());
     }
 }

@@ -6,13 +6,11 @@ import java.util.Collection;
 import java.util.Set;
 
 /**
- * 跨模块的角色事实契约，ID 使用 Java long/Long，不携带 HTTP 或持久化类型。
- * 只返回启用且有效授权的角色编码；角色禁用、删除或授权关系失效后不再出现。
- * 纯 Java 契约，不暴露 Spring Security、Servlet 或 ORM 类型。
+ * 跨模块角色查询接口，仅返回当前启用且未取消授权的角色编码；角色禁用、删除或解除授权后不再返回。
  */
 public interface RoleApi {
 
-    /** 返回用户当前启用且有效授权的角色编码不可变快照；无有效角色返回空集合。 */
+    /** 查询用户当前生效的角色编码集合（不可变）；无有效角色时返回空集合。 */
     Set<String> getRoleCodesByUserId(long userId);
 
     /**

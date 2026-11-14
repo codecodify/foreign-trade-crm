@@ -2,6 +2,7 @@ package com.codecodify.crm.core.modules.system.user.application;
 
 import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.modules.system.SystemErrorCodes;
+import com.codecodify.crm.core.modules.system.support.status.EnableStatus;
 import com.codecodify.crm.core.modules.system.user.application.dto.WorkTimeView;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
 import com.codecodify.crm.core.modules.system.user.application.port.UserTokenPort;
@@ -26,7 +27,7 @@ public class OnlineStatusService {
 
     /** 用户只读端口。 */
     private final UserQueryPort queries;
-    /** 可选会话端口；认证子域落地前无人持有会话。 */
+    /** 可选会话端口；未接入认证模块时视为无人在线。 */
     private final Optional<UserTokenPort> tokens;
     /** 全局工作时间配置。 */
     private final WorkTimeProperties workTimeProperties;
@@ -42,7 +43,8 @@ public class OnlineStatusService {
     @Transactional(readOnly = true)
     public boolean isOnline(long userId) {
         return queries.getUser(userId)
-                .map(user -> user.status() == 0 && tokens.map(port -> port.hasActiveToken(userId)).orElse(false))
+                .map(user -> EnableStatus.isEnabled(user.status())
+                        && tokens.map(port -> port.hasActiveToken(userId)).orElse(false))
                 .orElse(false);
     }
 
@@ -80,7 +82,7 @@ public class OnlineStatusService {
     @Transactional(readOnly = true)
     public boolean isInWorkTime(long userId, Instant instant) {
         var user = queries.getUser(userId).orElse(null);
-        if (user == null || user.status() != 0) {
+        if (user == null || !EnableStatus.isEnabled(user.status())) {
             return false;
         }
         ZoneId zoneId = workTimeProperties.getZoneId();

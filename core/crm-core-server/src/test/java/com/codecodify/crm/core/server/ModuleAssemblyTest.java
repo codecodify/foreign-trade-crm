@@ -20,6 +20,7 @@ import com.codecodify.crm.core.modules.system.role.application.port.RoleAssignme
 import com.codecodify.crm.core.modules.system.role.application.port.RoleQueryPort;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.MenuMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleMapper;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleMenuMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RolePersistenceAdapter;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.UserRoleMapper;
 import com.codecodify.crm.core.modules.system.scanning.OutsidePersistenceMapperProbe;
@@ -92,7 +93,8 @@ class ModuleAssemblyTest {
         var scan = SystemModuleConfiguration.class.getAnnotation(MapperScan.class);
         assertThat(scan).isNotNull();
         assertThat(scan.basePackageClasses()).containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class,
-                UserTokenMapper.class, LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class);
+                UserTokenMapper.class, LoginLogMapper.class, RoleMapper.class, MenuMapper.class,
+                UserRoleMapper.class, RoleMenuMapper.class);
         assertThat(scan.basePackages()).isEmpty();
         assertThat(scan.value()).isEmpty();
         assertThat(scan.annotationClass()).isEqualTo(Mapper.class);
@@ -104,15 +106,12 @@ class ModuleAssemblyTest {
         var adapter = context.getBean(UserPersistenceAdapter.class);
         assertThat(context.getBeansOfType(UserRepository.class)).containsOnlyKeys("userPersistenceAdapter");
         assertThat(context.getBeansOfType(UserQueryPort.class)).containsOnlyKeys("userPersistenceAdapter");
-        assertThat(context.getBeansOfType(UserDeptPort.class)).containsOnlyKeys("userPersistenceAdapter");
         assertThat(context.getBean(UserRepository.class)).isSameAs(adapter);
         assertThat(context.getBean(UserQueryPort.class)).isSameAs(adapter);
-        assertThat(context.getBean(UserDeptPort.class)).isSameAs(adapter);
         assertThat(context.getBeansOfType(UserMapper.class)).containsOnlyKeys("userMapper");
         assertThat(context.getBean("&userMapper")).isInstanceOf(MapperFactoryBean.class);
         assertThat(context.containsBean("userRepository")).isFalse();
         assertThat(context.containsBean("userQueryPort")).isFalse();
-        assertThat(context.containsBean("userDeptPort")).isFalse();
     }
 
     @Test
@@ -120,12 +119,15 @@ class ModuleAssemblyTest {
         var adapter = context.getBean(DeptPersistenceAdapter.class);
         assertThat(context.getBeansOfType(DeptRepository.class)).containsOnlyKeys("deptPersistenceAdapter");
         assertThat(context.getBeansOfType(DeptQueryPort.class)).containsOnlyKeys("deptPersistenceAdapter");
+        assertThat(context.getBeansOfType(UserDeptPort.class)).containsOnlyKeys("deptPersistenceAdapter");
         assertThat(context.getBean(DeptRepository.class)).isSameAs(adapter);
         assertThat(context.getBean(DeptQueryPort.class)).isSameAs(adapter);
+        assertThat(context.getBean(UserDeptPort.class)).isSameAs(adapter);
         assertThat(context.getBeansOfType(DeptMapper.class)).containsOnlyKeys("deptMapper");
         assertThat(context.getBean("&deptMapper")).isInstanceOf(MapperFactoryBean.class);
         assertThat(context.containsBean("deptRepository")).isFalse();
         assertThat(context.containsBean("deptQueryPort")).isFalse();
+        assertThat(context.containsBean("userDeptPort")).isFalse();
 
         // 两个接口确实在测试类路径上：包外有 @Mapper，包内没有 @Mapper，均不应被注册。
         assertThat(OutsidePersistenceMapperProbe.class.isAnnotationPresent(Mapper.class)).isTrue();
@@ -134,7 +136,8 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(UnannotatedMapperProbe.class)).isEmpty();
         assertThat(context.getBean(SqlSessionFactory.class).getConfiguration().getMapperRegistry().getMappers())
                 .containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class, UserTokenMapper.class,
-                        LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class);
+                        LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class,
+                        RoleMenuMapper.class);
         assertThat(context.getBean(HikariDataSource.class).isRunning()).isFalse();
     }
 

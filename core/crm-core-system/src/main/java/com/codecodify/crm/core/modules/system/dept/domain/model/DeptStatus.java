@@ -1,5 +1,7 @@
 package com.codecodify.crm.core.modules.system.dept.domain.model;
 
+import com.codecodify.crm.core.common.error.InvalidParameterException;
+
 /** 部门状态；禁用仍表示部门存在，不等于逻辑删除。 */
 public enum DeptStatus {
     /** 启用。 */
@@ -28,6 +30,6 @@ public enum DeptStatus {
                 }
             }
         }
-        throw new IllegalArgumentException("status 只允许 0 或 1");
+        throw new InvalidParameterException("status 只允许 0 或 1");
     }
 }

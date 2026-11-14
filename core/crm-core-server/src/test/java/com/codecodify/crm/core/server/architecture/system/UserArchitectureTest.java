@@ -13,12 +13,12 @@ import static com.codecodify.crm.core.server.architecture.ArchitectureTestSuppor
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
-/** 用户的 DDD、协议职责与依赖边界，随本子域独立演进。 */
+/** 用户子域的 DDD 分层、Web 包结构与依赖边界约束。 */
 class UserArchitectureTest {
     private static final String USER = ROOT + ".modules.system.user";
     private static final String USER_WEB = USER + ".adapter.web";
     private static final String SYSTEM_ERRORS = ROOT + ".modules.system.SystemErrorCodes";
-    /** 用户子域对 dept 的协作仅限两个 System 内部契约，不反向依赖部门应用服务或存储。 */
+    /** 用户子域对 dept 的协作仅限于这两个 System 内部扩展接口，禁止反向依赖部门应用服务或持久化层。 */
     private static final String DEPT_LEADER_VALIDATOR = ROOT + ".modules.system.dept.application.port.DeptLeaderValidator";
     private static final String DEPT_DELETE_GUARD = ROOT + ".modules.system.dept.application.port.DeptDeleteGuard";
     private static final JavaClasses PRODUCTION = productionClasses();
@@ -37,12 +37,15 @@ class UserArchitectureTest {
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".common", USER + ".application", USER + ".domain",
                                 ROOT + ".modules.system.support.audit",
+                                ROOT + ".modules.system.support.status",
                                 "org.springframework.stereotype", "org.springframework.beans.factory",
                                 "org.springframework.transaction.annotation", "org.springframework.boot.context",
                                 "org.springframework.security.crypto", "org.springframework.dao", "jakarta.validation"),
                         Set.of(SYSTEM_ERRORS, DEPT_LEADER_VALIDATOR, DEPT_DELETE_GUARD,
                                 ROOT + ".modules.system.support.password.BcryptPasswordInput",
-                                ROOT + ".modules.system.support.transaction.SystemWriteTransactions"))).check(PRODUCTION);
+                                ROOT + ".modules.system.support.transaction.SystemWriteTransactions",
+                                ROOT + ".modules.system.auth.application.port.InitialAdminGuard",
+                                ROOT + ".modules.system.role.application.port.RoleAssignmentPort"))).check(PRODUCTION);
     }
 
     @Test
@@ -50,10 +53,14 @@ class UserArchitectureTest {
         classes().that().resideInAPackage(USER + ".adapter..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".common", ROOT + ".modules.system.api", USER + ".adapter",
-                                USER + ".application.dto", "org.springframework.stereotype", "org.springframework.web",
+                                USER + ".application.dto",
+                                ROOT + ".modules.system.support.web.binding",
+                                ROOT + ".modules.system.support.web.response",
+                                "org.springframework.stereotype", "org.springframework.web",
                                 "org.springframework.security.access.prepost", "jakarta.validation", "tools.jackson"),
                         Set.of(SYSTEM_ERRORS, USER + ".application.UserApplicationService",
-                                USER + ".application.OnlineStatusService"))).check(PRODUCTION);
+                                USER + ".application.OnlineStatusService",
+                                WebPackageRules.STRICT_INTEGER_DESERIALIZER))).check(PRODUCTION);
     }
 
     @Test
@@ -81,10 +88,12 @@ class UserArchitectureTest {
         classes().that().resideInAPackage(USER + ".infrastructure..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".common", USER + ".infrastructure", USER + ".domain",
-                                USER + ".application.dto", "org.springframework.stereotype", "org.springframework.util",
+                                USER + ".application.dto",
+                                ROOT + ".modules.system.support.persistence",
+                                ROOT + ".modules.system.support.status",
+                                "org.springframework.stereotype", "org.springframework.util",
                                 "com.baomidou", "org.apache.ibatis", "lombok"),
-                        Set.of(USER + ".application.port.UserQueryPort",
-                                USER + ".application.port.UserDeptPort"))).check(PRODUCTION);
+                        Set.of(USER + ".application.port.UserQueryPort"))).check(PRODUCTION);
     }
 
     @Test
@@ -127,8 +136,7 @@ class UserArchitectureTest {
 
     @Test
     void userHttpModelsOnlyUseDtosAndProtocolSupport() {
-        WebPackageRules.checkModels(PRODUCTION, USER_WEB, USER + ".application.dto",
-                Set.of(USER_WEB + ".binding.UserHttpIds"));
+        WebPackageRules.checkModels(PRODUCTION, USER_WEB, USER + ".application.dto", Set.of());
     }
 
     @Test

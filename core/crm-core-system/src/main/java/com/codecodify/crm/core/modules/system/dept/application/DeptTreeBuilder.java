@@ -10,7 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 纯组树逻辑：每个节点只构造一次，兄弟按 sort、id 排序，结果为不可变快照。 */
+/** 部门树组装工具：每个节点只构建一次，同级按 sort 和 id 排序，返回不可变列表。 */
 final class DeptTreeBuilder {
 
     /** 同级节点排序：先 sort 后 id。 */

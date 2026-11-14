@@ -1,6 +1,6 @@
 package com.codecodify.crm.core.modules.system.user.adapter.web.binding;
 
-import com.codecodify.crm.core.modules.system.user.application.dto.FieldChange;
+import com.codecodify.crm.core.common.change.FieldChange;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserUpdateCommand;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -10,7 +10,7 @@ import java.time.LocalTime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** 更新绑定器的三态与时刻解析。 */
+/** 用户局部更新参数绑定测试（未传 / 显式 null / 新值与时刻格式解析）。 */
 class UserUpdateBinderTest {
 
     private final UserUpdateBinder binder = new UserUpdateBinder();

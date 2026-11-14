@@ -1,7 +1,7 @@
 package com.codecodify.crm.core.modules.system.dept.adapter.web.response;
 
-import com.codecodify.crm.core.modules.system.dept.adapter.web.binding.DeptHttpIds;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptView;
+import com.codecodify.crm.core.modules.system.support.web.binding.HttpIds;
 
 import java.time.Instant;
 
@@ -13,8 +13,8 @@ public record DeptResponse(
     /** 应用视图转响应。 */
     public static DeptResponse from(DeptView dept) {
         return new DeptResponse(
-                DeptHttpIds.format(dept.id()), DeptHttpIds.format(dept.parentId()), dept.name(),
-                DeptHttpIds.format(dept.leaderUserId()),
+                HttpIds.format(dept.id()), HttpIds.format(dept.parentId()), dept.name(),
+                HttpIds.format(dept.leaderUserId()),
                 dept.sort(), dept.status(), dept.createTime());
     }
 }

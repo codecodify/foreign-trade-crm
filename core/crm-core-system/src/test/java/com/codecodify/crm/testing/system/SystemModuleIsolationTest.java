@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Import;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** 独立宿主仅选择 System 模块，不能被测试类路径中的部门启动配置影响。 */
+/** 验证独立启动 System 模块配置时，不受测试类路径中部门测试启动配置的影响。 */
 @SpringBootTest(classes = SystemModuleIsolationTest.IndependentHost.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
         "spring.datasource.url=jdbc:mysql://127.0.0.1:1/system_isolation?connectTimeout=250&socketTimeout=250",

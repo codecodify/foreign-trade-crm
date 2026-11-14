@@ -1,5 +1,6 @@
 package com.codecodify.crm.core.modules.system.dept.application;
 
+import com.codecodify.crm.core.common.change.FieldChange;
 import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.modules.system.SystemErrorCodes;
 import com.codecodify.crm.core.modules.system.dept.application.dto.*;

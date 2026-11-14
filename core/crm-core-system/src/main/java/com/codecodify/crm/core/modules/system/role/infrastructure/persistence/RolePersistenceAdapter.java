@@ -1,28 +1,42 @@
 package com.codecodify.crm.core.modules.system.role.infrastructure.persistence;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.codecodify.crm.core.modules.system.role.application.dto.MenuRow;
+import com.codecodify.crm.core.modules.system.role.application.dto.MenuView;
 import com.codecodify.crm.core.modules.system.role.application.dto.RoleGrant;
+import com.codecodify.crm.core.modules.system.role.application.dto.RolePageQuery;
+import com.codecodify.crm.core.modules.system.role.application.dto.RolePageView;
+import com.codecodify.crm.core.modules.system.role.application.dto.RoleSnapshot;
+import com.codecodify.crm.core.modules.system.role.application.dto.RoleView;
 import com.codecodify.crm.core.modules.system.role.application.port.RoleAssignmentPort;
 import com.codecodify.crm.core.modules.system.role.application.port.RoleQueryPort;
+import com.codecodify.crm.core.modules.system.support.persistence.SqlLikes;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
-/** 角色与权限的 MyBatis 适配：实现只读查询端口与授权写入端口；ORM 对象只在基础设施内使用。 */
+/** 角色与权限的 MyBatis 适配器，实现只读查询端口与授权写入端口。 */
 @Repository
 public class RolePersistenceAdapter implements RoleQueryPort, RoleAssignmentPort {
 
     private final RoleMapper roleMapper;
     private final MenuMapper menuMapper;
     private final UserRoleMapper userRoleMapper;
+    private final RoleMenuMapper roleMenuMapper;
 
-    public RolePersistenceAdapter(RoleMapper roleMapper, MenuMapper menuMapper, UserRoleMapper userRoleMapper) {
+    public RolePersistenceAdapter(RoleMapper roleMapper, MenuMapper menuMapper, UserRoleMapper userRoleMapper,
+                                  RoleMenuMapper roleMenuMapper) {
         this.roleMapper = roleMapper;
         this.menuMapper = menuMapper;
         this.userRoleMapper = userRoleMapper;
+        this.roleMenuMapper = roleMenuMapper;
     }
 
     @Override
@@ -44,11 +58,8 @@ public class RolePersistenceAdapter implements RoleQueryPort, RoleAssignmentPort
     }
 
     @Override
-    public List<MenuRow> findMenuRowsByIds(Collection<Long> ids) {
-        if (ids == null || ids.isEmpty()) {
-            return List.of();
-        }
-        return menuMapper.selectMenuRowsByIds(Set.copyOf(ids));
+    public List<MenuRow> findAllMenuRows() {
+        return menuMapper.selectAllMenuRows();
     }
 
     @Override
@@ -70,17 +81,210 @@ public class RolePersistenceAdapter implements RoleQueryPort, RoleAssignmentPort
     }
 
     @Override
+    public RolePageView findRolePage(RolePageQuery query) {
+        var condition = new LambdaQueryWrapper<RolePO>();
+        if (query.status() != null) {
+            condition.eq(RolePO::getStatus, query.status());
+        }
+        String pattern = SqlLikes.containsPattern(query.keyword());
+        if (pattern != null) {
+            condition.and(match -> match.apply("code LIKE {0} ESCAPE '\\\\'", pattern)
+                    .or().apply("name LIKE {0} ESCAPE '\\\\'", pattern));
+        }
+        condition.orderByAsc(RolePO::getSort).orderByAsc(RolePO::getId);
+        Page<RolePO> page = roleMapper.selectPage(Page.of(query.pageNo(), query.pageSize()), condition);
+        List<RoleView> items = page.getRecords().stream().map(RolePersistenceAdapter::toView).toList();
+        return new RolePageView(page.getTotal(), items);
+    }
+
+    @Override
+    public Optional<RoleView> findRoleView(long id) {
+        return roleMapper.findRoleView(id);
+    }
+
+    @Override
+    public Optional<RoleSnapshot> lockBossRoleForUpdate() {
+        return roleMapper.findBossSnapshotForUpdate();
+    }
+
+    @Override
+    public Optional<RoleSnapshot> lockRoleForUpdate(long id) {
+        return roleMapper.findRoleSnapshotForUpdate(id);
+    }
+
+    @Override
+    public boolean existsActiveCode(String code) {
+        return roleMapper.selectActiveIdByCode(code) != null;
+    }
+
+    @Override
+    public boolean hasActiveUserReferenceForUpdate(long roleId) {
+        return userRoleMapper.selectBlockingReferenceForUpdate(roleId) != null;
+    }
+
+    @Override
+    public List<MenuView> findAllMenus() {
+        return menuMapper.selectAllMenuViews();
+    }
+
+    @Override
+    public Set<Long> findGrantedMenuIds(long roleId) {
+        return Set.copyOf(roleMenuMapper.selectActiveMenuIds(roleId));
+    }
+
+    @Override
+    public Set<Long> findUserRoleIds(long userId) {
+        return Set.copyOf(userRoleMapper.selectActiveRoleIds(userId));
+    }
+
+    @Override
+    public boolean hasActiveBossBindingForUpdate(long userId) {
+        return userRoleMapper.selectActiveBossBindingIdForUpdate(userId) != null;
+    }
+
+    @Override
+    public List<Long> lockActiveMenuIds(long roleId) {
+        return roleMenuMapper.selectActiveMenuIdsForUpdate(roleId);
+    }
+
+    @Override
+    public List<Long> lockActiveUserRoleIds(long userId) {
+        return userRoleMapper.selectActiveRoleIdsForUpdate(userId);
+    }
+
+    @Override
+    public List<RoleSnapshot> lockRolesForUpdate(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return roleMapper.selectSnapshotsForUpdate(ids);
+    }
+
+    @Override
+    public List<MenuRow> lockMenuRowsByIds(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return menuMapper.selectMenuRowsByIdsForUpdate(ids);
+    }
+
+    @Override
+    public List<RoleGrant> lockEnabledRoleGrants(long userId) {
+        return userRoleMapper.selectEnabledRoleGrantsForUpdate(userId);
+    }
+
+    @Override
+    public List<MenuRow> lockGrantedMenuRows(Collection<Long> roleIds) {
+        if (roleIds == null || roleIds.isEmpty()) {
+            return List.of();
+        }
+        return menuMapper.selectGrantedMenuRowsForUpdate(roleIds);
+    }
+
+    @Override
     public void assignUserRoleIfAbsent(long userId, long roleId, long operator, Instant now) {
         if (userRoleMapper.selectActiveId(userId, roleId) != null) {
             return;
         }
+        Instant millis = now.truncatedTo(ChronoUnit.MILLIS);
         UserRolePO row = new UserRolePO();
         row.setUserId(userId);
         row.setRoleId(roleId);
         row.setCreator(operator);
-        row.setCreateTime(now);
+        row.setCreateTime(millis);
         row.setUpdater(operator);
-        row.setUpdateTime(now);
+        row.setUpdateTime(millis);
         userRoleMapper.insert(row);
+    }
+
+    @Override
+    public long createRole(String code, String name, int dataScope, int sort, int status, String remark,
+                           long operator, Instant now) {
+        Instant millis = now.truncatedTo(ChronoUnit.MILLIS);
+        RolePO row = new RolePO();
+        row.setCode(code);
+        row.setName(name);
+        row.setDataScope(dataScope);
+        row.setSort(sort);
+        row.setStatus(status);
+        row.setRemark(remark);
+        row.setCreator(operator);
+        row.setCreateTime(millis);
+        row.setUpdater(operator);
+        row.setUpdateTime(millis);
+        if (roleMapper.insert(row) != 1 || row.getId() == null) {
+            throw new IllegalStateException("角色插入未返回有效 ID");
+        }
+        return row.getId();
+    }
+
+    @Override
+    public void updateRole(long id, String name, int sort, int status, String remark, long operator, Instant now) {
+        roleMapper.updateProfile(id, name, sort, status, remark, operator, now.truncatedTo(ChronoUnit.MILLIS));
+    }
+
+    @Override
+    public void logicalDeleteRole(long id, long operator, Instant now) {
+        Instant millis = now.truncatedTo(ChronoUnit.MILLIS);
+        roleMapper.logicalDelete(id, operator, millis);
+    }
+
+    @Override
+    public void logicalDeleteRoleMenus(long roleId, long operator, Instant now) {
+        roleMenuMapper.logicalDeleteByRole(roleId, operator, now.truncatedTo(ChronoUnit.MILLIS));
+    }
+
+    @Override
+    public void setRoleMenus(long roleId, Set<Long> removeMenuIds, Set<Long> addMenuIds, long operator, Instant now) {
+        Instant millis = now.truncatedTo(ChronoUnit.MILLIS);
+        if (removeMenuIds != null && !removeMenuIds.isEmpty()) {
+            roleMenuMapper.logicalDeleteByMenus(roleId, removeMenuIds, operator, millis);
+        }
+        if (addMenuIds != null && !addMenuIds.isEmpty()) {
+            List<RoleMenuPO> rows = addMenuIds.stream().map(menuId -> {
+                RoleMenuPO row = new RoleMenuPO();
+                row.setId(IdWorker.getId());
+                row.setRoleId(roleId);
+                row.setMenuId(menuId);
+                row.setCreator(operator);
+                row.setCreateTime(millis);
+                row.setUpdater(operator);
+                row.setUpdateTime(millis);
+                return row;
+            }).toList();
+            roleMenuMapper.insertBatch(rows);
+        }
+    }
+
+    @Override
+    public void setUserRoles(long userId, Set<Long> removeRoleIds, Set<Long> addRoleIds, long operator, Instant now) {
+        Instant millis = now.truncatedTo(ChronoUnit.MILLIS);
+        if (removeRoleIds != null && !removeRoleIds.isEmpty()) {
+            userRoleMapper.logicalDeleteByRoles(userId, removeRoleIds, operator, millis);
+        }
+        if (addRoleIds != null && !addRoleIds.isEmpty()) {
+            List<UserRolePO> rows = addRoleIds.stream().map(roleId -> {
+                UserRolePO row = new UserRolePO();
+                row.setId(IdWorker.getId());
+                row.setUserId(userId);
+                row.setRoleId(roleId);
+                row.setCreator(operator);
+                row.setCreateTime(millis);
+                row.setUpdater(operator);
+                row.setUpdateTime(millis);
+                return row;
+            }).toList();
+            userRoleMapper.insertBatch(rows);
+        }
+    }
+
+    @Override
+    public void revokeAllUserRoles(long userId, long operator, Instant now) {
+        userRoleMapper.logicalDeleteByUser(userId, operator, now.truncatedTo(ChronoUnit.MILLIS));
+    }
+
+    private static RoleView toView(RolePO row) {
+        return new RoleView(row.getId(), row.getCode(), row.getName(), row.getDataScope(), row.getSort(),
+                row.getStatus(), row.getRemark());
     }
 }

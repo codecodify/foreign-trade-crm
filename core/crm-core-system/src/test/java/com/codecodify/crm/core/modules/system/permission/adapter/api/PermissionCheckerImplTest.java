@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** 权限判断对本次请求快照做纯内存判断；匿名、待改密、空参数均不得放行。 */
+/** 功能权限校验测试：基于当前请求用户信息做纯内存判断，匿名、待改密、空参数均返回 false。 */
 class PermissionCheckerImplTest {
 
     private final CurrentUserAccessor accessor = mock(CurrentUserAccessor.class);

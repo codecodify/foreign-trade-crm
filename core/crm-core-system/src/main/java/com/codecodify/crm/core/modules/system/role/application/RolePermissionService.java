@@ -20,9 +20,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 有效角色与权限加载：每次从最新持久化数据读取启用角色、有效授权、启用菜单，
- * 并在内存中按“自身与全部祖先均启用”组装权限串。不跨请求缓存，授权/禁用/删除
- * 的变更在下次加载时反映。同次请求的快照由调用方（认证过滤器）构造后复用。
+ * 有效角色与权限加载服务：每次从数据库实时读取启用的角色、有效授权与启用菜单，
+ * 并在内存中按“自身及全部上级均启用”计算有效权限集合。不跨请求缓存，角色或授权变更在下次加载时生效，
+ * 同一次请求内复用认证过滤器构建的 {@link LoginUser}。
  */
 @Service
 public class RolePermissionService {
@@ -85,21 +85,98 @@ public class RolePermissionService {
         return grants.getFirst().id();
     }
 
-    /** 按编码幂等绑定角色到用户；用于种子/内部编排，非 HTTP 授权管理端点。 */
+    /** 按编码幂等绑定角色到用户（用于管理员初始化等内部流程，非 HTTP 授权管理接口）。 */
     @Transactional
     public void bindRoleByCode(long userId, String roleCode, long operator, Instant now) {
         long roleId = requireEnabledRoleIdByCode(roleCode);
         assignment.assignUserRoleIfAbsent(userId, roleId, operator, now);
     }
 
-    /** 组装有效权限：授予菜单 + 迭代补齐的祖先行，交纯 Java 助手判定祖先链有效性。 */
-    private Set<String> resolvePermissions(List<Long> roleIds) {
-        List<MenuRow> granted = queries.findGrantedMenuRows(roleIds);
-        List<MenuRow> ancestors = collectAncestors(granted);
-        return MenuPermissionResolver.resolveEffectivePermissions(granted, ancestors);
+    /** 锁定 BOSS 行。管理员初始化在创建或绑定用户之前调用，与角色管理写入使用同一把锁。 */
+    public void lockBossRole() {
+        if (queries.lockBossRoleForUpdate().isEmpty()) {
+            throw new IllegalStateException("管理员初始化失败：缺少 BOSS 角色");
+        }
     }
 
-    /** 自上而下的有界迭代：补齐授予菜单的全部非授予祖先行（含禁用/删除事实）。 */
+    /**
+     * 在写事务内加锁查询用户启用角色与有效权限（不另开只读事务，避免阻塞当前事务）。
+     */
+    public EffectivePermissions loadEffectiveCurrent(long userId) {
+        List<RoleGrant> grants = queries.lockEnabledRoleGrants(userId);
+        if (grants.isEmpty()) {
+            return new EffectivePermissions(Set.of(), Set.of());
+        }
+        Set<String> roleCodes = new LinkedHashSet<>();
+        List<Long> roleIds = new ArrayList<>(grants.size());
+        for (RoleGrant grant : grants) {
+            roleCodes.add(grant.code());
+            roleIds.add(grant.id());
+        }
+        List<MenuRow> granted = queries.lockGrantedMenuRows(roleIds);
+        return new EffectivePermissions(roleCodes, MenuPermissionResolver.resolveEffectivePermissions(
+                granted, collectAncestors(granted)));
+    }
+
+    /**
+     * 校验新增菜单可作为授权目标：每个菜单存在、未删除且启用，且每一级祖先存在、未删除且启用。
+     * 目录没有权限串，也要检查祖先。调用方应处于写事务。
+     */
+    public List<MenuRow> validateAssignableMenus(Collection<Long> menuIds) {
+        if (menuIds == null || menuIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = List.copyOf(new LinkedHashSet<>(menuIds));
+        List<MenuRow> targets = queries.lockMenuRowsByIds(ids);
+        if (targets.size() != ids.size()) {
+            throw new BusinessException(SystemErrorCodes.ROLE_ASSIGN_INVALID);
+        }
+        List<MenuRow> ancestors = collectAncestors(targets);
+        Map<Long, MenuRow> byId = new HashMap<>();
+        for (MenuRow row : targets) {
+            byId.put(row.id(), row);
+        }
+        for (MenuRow row : ancestors) {
+            byId.putIfAbsent(row.id(), row);
+        }
+        for (MenuRow menu : targets) {
+            if (!menu.enabled() || !MenuPermissionResolver.ancestorsAllEnabled(menu, byId)) {
+                throw new BusinessException(SystemErrorCodes.ROLE_ASSIGN_INVALID);
+            }
+        }
+        return targets;
+    }
+
+    /** 计算一组菜单当前能授予的有效权限。禁用菜单本身不贡献权限串。调用方应处于写事务。 */
+    public Set<String> effectivePermissionsOfMenus(Collection<Long> menuIds) {
+        if (menuIds == null || menuIds.isEmpty()) {
+            return Set.of();
+        }
+        List<MenuRow> rows = queries.lockMenuRowsByIds(menuIds);
+        List<MenuRow> enabled = new ArrayList<>();
+        for (MenuRow row : rows) {
+            if (row.enabled()) {
+                enabled.add(row);
+            }
+        }
+        return MenuPermissionResolver.resolveEffectivePermissions(enabled, collectAncestors(enabled));
+    }
+
+    /** 计算单个角色当前能授予的有效权限串。调用方应处于写事务。 */
+    public Set<String> effectivePermissionsOfRole(long roleId) {
+        return effectivePermissionsOfMenus(queries.lockActiveMenuIds(roleId));
+    }
+
+    /** 组装有效权限：一次读出未删除菜单全集，交纯 Java 助手判定祖先链有效性，避免逐层循环查库。 */
+    private Set<String> resolvePermissions(List<Long> roleIds) {
+        List<MenuRow> granted = queries.findGrantedMenuRows(roleIds);
+        if (granted.isEmpty()) {
+            return Set.of();
+        }
+        return MenuPermissionResolver.resolveEffectivePermissions(granted, queries.findAllMenuRows());
+    }
+
+    /** 写事务内逐层加锁查全授予菜单的上级节点（含已禁用或已删除节点）。 */
     private List<MenuRow> collectAncestors(List<MenuRow> granted) {
         Map<Long, MenuRow> known = new HashMap<>();
         for (MenuRow menu : granted) {
@@ -114,7 +191,7 @@ public class RolePermissionService {
         }
         List<MenuRow> ancestors = new ArrayList<>();
         while (!frontier.isEmpty()) {
-            List<MenuRow> rows = queries.findMenuRowsByIds(frontier);
+            List<MenuRow> rows = queries.lockMenuRowsByIds(frontier);
             List<Long> next = new ArrayList<>();
             for (MenuRow row : rows) {
                 if (known.putIfAbsent(row.id(), row) == null) {

@@ -21,7 +21,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** 匿名端点审核：合法放行、冲突/宽范围/路径变量/重叠/空扫描均按设计拒绝。 */
+/** 启动期匿名接口审核测试：验证合法放行以及冲突、类级 @PermitAll、路径变量、路由重叠、空扫描时的拒绝逻辑。 */
 class EndpointAuthorizationAuditTest {
 
     private final EndpointAuthorizationAudit audit = new EndpointAuthorizationAudit();

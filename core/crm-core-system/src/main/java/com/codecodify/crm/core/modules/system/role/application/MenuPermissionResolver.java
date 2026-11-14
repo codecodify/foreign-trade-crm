@@ -19,10 +19,10 @@ final class MenuPermissionResolver {
     }
 
     /**
-     * 计算有效权限串集合。
+     * 计算有效权限编码集合。
      *
-     * @param grantedMenus 已授予且启用、未删除的菜单行（权限候选来源）
-     * @param ancestorRows 授予菜单的非授予祖先菜单行（含禁用/删除事实）
+     * @param grantedMenus 已授予且启用、未删除的菜单行（权限来源）
+     * @param ancestorRows 补充查询到的上级目录/菜单行（含已禁用或已删除情况）
      */
     static Set<String> resolveEffectivePermissions(List<MenuRow> grantedMenus, List<MenuRow> ancestorRows) {
         if (grantedMenus == null || grantedMenus.isEmpty()) {
@@ -47,7 +47,7 @@ final class MenuPermissionResolver {
     }
 
     /** 沿 parentId 上溯，全部祖先均在已知集中且启用才算有效；缺失（已删除）或禁用即失效。 */
-    private static boolean ancestorsAllEnabled(MenuRow menu, Map<Long, MenuRow> byId) {
+    static boolean ancestorsAllEnabled(MenuRow menu, Map<Long, MenuRow> byId) {
         long parentId = menu.parentId();
         Set<Long> visited = new HashSet<>();
         while (parentId != 0) {

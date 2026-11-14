@@ -9,10 +9,9 @@ import org.springframework.web.util.ServletRequestPathUtils;
 import java.util.List;
 
 /**
- * 匿名端点登记器：从最终 RequestMappingHandlerMapping 发现并审核匿名规则，发布不可变匹配器。
- * 单例初始化阶段（MVC 注册完成后）执行审核；审核异常使启动失败。审核完成前 matches 恒为 false，
- * 不以默认全放行兜底。同时作为 Spring Security 的 RequestMatcher，被安全链放行与 Token 过滤器
- * 跳过认证复用同一份规则。仅在 Servlet Web 应用生效；由 SecurityConfiguration 显式导入。
+ * 匿名接口注册器：在 MVC 路由初始化完成后校验并生成不可变匿名规则。
+ * 校验失败直接阻断启动；审核完成前 matches 恒返回 false，不以默认放行兜底。
+ * 同时作为 Spring Security 的 RequestMatcher，供安全过滤链和 Token 过滤器共用。
  */
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class PublicEndpointRegistry implements SmartInitializingSingleton,

@@ -10,7 +10,7 @@ import org.springframework.context.ApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** 移出扫描树的部门测试启动类，仍可通过显式 classes 作为独立宿主使用。 */
+/** 验证移出扫描包外的部门测试启动类，仍可通过显式 classes 参数独立加载。 */
 @SpringBootTest(classes = DeptItApplication.class, webEnvironment = SpringBootTest.WebEnvironment.NONE,
         properties = {
                 "spring.datasource.url=jdbc:mysql://127.0.0.1:1/dept_bootstrap?connectTimeout=250&socketTimeout=250",

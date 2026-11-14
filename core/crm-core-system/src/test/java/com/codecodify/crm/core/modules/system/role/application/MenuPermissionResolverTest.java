@@ -38,7 +38,7 @@ class MenuPermissionResolverTest {
     @Test
     void logicallyDeletedAncestorMissingFromFactsInvalidatesPerms() {
         List<MenuRow> granted = List.of(menu(2, 1, 2, "system:user:query", 0));
-        // 父 1 已删除，未出现在祖先事实中：链条断裂。
+        // 父节点 1 已删除，未出现在上级菜单列表中：权限链断裂。
         assertThat(MenuPermissionResolver.resolveEffectivePermissions(granted, List.of())).isEmpty();
     }
 

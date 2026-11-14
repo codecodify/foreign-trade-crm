@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
-/** 在线状态公开 API 适配：时区补充与集合快照。 */
+/** 在线状态公开 API 测试：校验时区补充与不可变集合返回。 */
 @ExtendWith(MockitoExtension.class)
 class OnlineStatusApiImplTest {
 

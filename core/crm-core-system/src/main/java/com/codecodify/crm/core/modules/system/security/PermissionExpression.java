@@ -5,8 +5,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * 方法安全统一表达式 Bean（名为 permission），委托 {@link PermissionChecker}
- * 对本次请求快照做判断。单例、不保存用户结果或请求上下文，按调用读取当前身份；
- * 请求登录兜底由安全链保证，表达式不自行放宽登录要求。
+ * 对当前请求用户权限做判断。本 Bean 为无状态单例，每次调用实时读取当前登录上下文；
+ * 未登录拦截仍由安全过滤链负责，表达式不会自行放宽登录要求。
  */
 @Component("permission")
 public class PermissionExpression {

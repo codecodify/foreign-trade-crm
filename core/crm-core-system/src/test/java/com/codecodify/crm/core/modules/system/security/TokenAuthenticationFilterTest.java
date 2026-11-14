@@ -27,7 +27,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Token 过滤器编排：匿名跳过、无 Bearer 放行、有效建身份、无效 401、服务故障 503、结束清理。 */
+/** Token 过滤器测试：匿名跳过、无 Bearer 放行、有效建身份、无效 401、服务故障 503、结束清理上下文。 */
 class TokenAuthenticationFilterTest {
 
     private final AuthApplicationService authService = mock(AuthApplicationService.class);

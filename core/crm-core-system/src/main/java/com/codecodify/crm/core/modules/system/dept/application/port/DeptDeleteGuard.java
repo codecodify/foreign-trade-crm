@@ -3,11 +3,10 @@ package com.codecodify.crm.core.modules.system.dept.application.port;
 import com.codecodify.crm.core.common.error.BusinessException;
 
 /**
- * System 内部的部门删除保护契约。02（启用用户引用）与 05（角色范围引用）实现后各自注册实现 Bean，
- * 并使用本域错误码抛出 {@link BusinessException}；不得借用“部门不存在”隐藏引用冲突。
- * 实现方须遵循与 DeptApplicationService 相同的锁顺序：先锁部门行再用当前读检查引用，
- * 不能用已有 REPEATABLE READ 事务的旧快照判断无引用。
- * 独立 Maven 业务模块不得依赖本接口；需要跨模块保护时另行设计 System API 契约与引用锁协议。
+ * System 模块内部的部门删除前置检查扩展点（如检查启用用户引用、角色数据范围引用）。
+ * 实现方需在锁定部门行之后实时查询关联数据，不要依赖外层 REPEATABLE READ 事务的旧视图；
+ * 若存在引用冲突，应使用各自子域的错误码抛出 {@link BusinessException}。
+ * 其他独立业务模块不应直接依赖此内部接口。
  */
 public interface DeptDeleteGuard {
 

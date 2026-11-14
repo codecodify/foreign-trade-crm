@@ -13,12 +13,11 @@ import java.time.Clock;
 import java.util.Optional;
 
 /**
- * 管理员初始化：初始密码由部署配置 {@code crm.system.security.admin-initial-password} 注入，
- * 不写入源码、迁移或文档。仅在配置了初始密码时运行；未配置（默认构建、正式包探针、
- * 未连库的装配测试）时不触碰数据库。单事务幂等建立 admin（BCrypt 哈希、
- * {@code password_change_required=true}、无部门）并绑定 BOSS。已有同名账号须已拥有有效
- * BOSS 授权，否则拒绝本次引导并提示部署者处理冲突。
- * Flyway 迁移先于本单例初始化完成，表已就绪。
+ * 初始管理员初始化服务：初始密码从配置 {@code crm.system.security.admin-initial-password} 注入，
+ * 不写入源码、迁移脚本或文档。仅在显式配置了初始密码时运行；未配置时（如默认构建、健康检查或未连库的装配测试）
+ * 不操作数据库。初始化在同一事务内幂等创建 admin（设置强制首次改密、不分配部门）并绑定 BOSS 角色；
+ * 若已存在同名 admin 但未持有有效 BOSS 授权，则中断启动并提示运维排查。
+ * 依赖 Flyway 先完成建表与初始角色数据迁移。
  */
 @Component
 public class AdminProvisioningService implements SmartInitializingSingleton {
@@ -52,14 +51,19 @@ public class AdminProvisioningService implements SmartInitializingSingleton {
             return;
         }
         writeTransactions.required(() -> {
+            rolePermission.lockBossRole();
             Optional<Long> existing = userQueries.findActiveIdByUsername(ADMIN_USERNAME);
             if (existing.isPresent()) {
-                if (!rolePermission.getEnabledRoleCodes(existing.get()).contains(BOSS_ROLE)) {
+                if (userQueries.lockCredentialById(existing.get()).isEmpty()
+                        || !rolePermission.getEnabledRoleCodes(existing.get()).contains(BOSS_ROLE)) {
                     throw new IllegalStateException("管理员初始化冲突：已有同名 admin 账号缺少有效 BOSS 授权");
                 }
                 return null;
             }
             long adminId = createAdmin();
+            if (userQueries.lockCredentialById(adminId).isEmpty()) {
+                throw new IllegalStateException("管理员初始化失败：新建 admin 未能锁定");
+            }
             rolePermission.bindRoleByCode(adminId, BOSS_ROLE, 0L, clock.instant());
             return null;
         });

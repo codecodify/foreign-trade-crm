@@ -7,11 +7,11 @@ import java.time.LocalTime;
 
 /**
  * 个人工作时间值对象：start/end 同时为空表示跟随全局，同时非空表示个人覆盖；
- * M1 不支持跨夜，要求 start 严格早于 end 且精确到秒。工作日与时区始终沿用全局配置。
+ * 当前版本不支持跨夜班次，要求 start 严格早于 end 且精确到秒。工作日与时区始终沿用全局配置。
  */
 public record WorkTime(LocalTime start, LocalTime end) {
 
-    /** 跟随全局作息的空值形态。 */
+    /** 跟随全局作息的空配置。 */
     public static final WorkTime FOLLOW_GLOBAL = new WorkTime(null, null);
 
     /** 校验起止成对、整秒精度与先后顺序，禁止 TIME(0) 落库时丢失精度。 */
@@ -29,12 +29,12 @@ public record WorkTime(LocalTime start, LocalTime end) {
         return start != null;
     }
 
-    /** 起止时刻；仅个人覆盖形态可调用。 */
+    /** 获取个人上班时间；仅在个人覆盖模式下可调用。 */
     public LocalTime requireStart() {
         return require("start");
     }
 
-    /** 起止时刻；仅个人覆盖形态可调用。 */
+    /** 获取个人下班时间；仅在个人覆盖模式下可调用。 */
     public LocalTime requireEnd() {
         return require("end");
     }

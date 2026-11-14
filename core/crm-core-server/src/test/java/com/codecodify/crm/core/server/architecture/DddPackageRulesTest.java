@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DddPackageRulesTest {
     private static final String FEATURE = "com.codecodify.crm.architecture.fixtures.ddd";
-    // 仅此规则单测显式导入夹具；实际生产检查仍排除所有 src/test 类型。
+    // 仅当前规则单测显式加载示例类；实际生产架构检查排除所有 src/test 类型。
     private static final JavaClasses FIXTURES = new ClassFileImporter().importPackages(FEATURE);
 
     @Test

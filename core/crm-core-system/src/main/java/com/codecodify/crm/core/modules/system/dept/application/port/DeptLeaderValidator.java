@@ -1,10 +1,8 @@
 package com.codecodify.crm.core.modules.system.dept.application.port;
 
 /**
- * System 内部的部门负责人有效性校验契约。02 用户管理实现后注册实现 Bean；
- * 缺失时 DeptApplicationService 跳过校验（文档声明的临时缺口，不是永久豁免）。
- * 应用服务通过 Optional 构造注入在启动时选择实现；多个候选须有唯一首选，否则启动失败。
- * 只校验组织负责人，不负责客户所有人、销售归属或业绩归属规则。
+ * System 模块内部的部门负责人校验扩展点（仅校验部门负责人本身是否有效，不处理业务归属）。
+ * 当系统中存在多个实现 Bean 时需指定唯一首选 Bean，未注册实现时应用服务会跳过此项校验。
  */
 public interface DeptLeaderValidator {
 

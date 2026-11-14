@@ -1,5 +1,6 @@
 package com.codecodify.crm.core.modules.system.user.application.dto;
 
+import com.codecodify.crm.core.common.change.FieldChange;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalTime;
@@ -7,7 +8,7 @@ import java.time.LocalTime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** 更新命令的三态可空性与工作时间成对规则。 */
+/** 用户更新命令校验测试：字段可空性与工作时间成对规则。 */
 class UserUpdateCommandTest {
 
     @Test

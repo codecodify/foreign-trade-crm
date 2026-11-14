@@ -14,7 +14,7 @@ import static com.codecodify.crm.core.server.architecture.ArchitectureTestSuppor
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
-/** 认证的 DDD、协议职责与依赖边界，以及 security 框架适配包；随本子域独立演进。 */
+/** 认证子域的 DDD 分层、Web 包结构、依赖边界以及 security 适配包约束。 */
 class AuthArchitectureTest {
     private static final String AUTH = ROOT + ".modules.system.auth";
     private static final String AUTH_WEB = AUTH + ".adapter.web";
@@ -37,7 +37,7 @@ class AuthArchitectureTest {
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".common", AUTH + ".application", ROOT + ".modules.system.api.auth",
                                 ROOT + ".modules.system.role.application", ROOT + ".modules.system.user.application",
-                                ROOT + ".modules.system.support.audit",
+                                ROOT + ".modules.system.support.audit", ROOT + ".modules.system.support.status",
                                 "org.springframework.stereotype", "org.springframework.transaction.annotation",
                                 "org.springframework.beans.factory", "org.springframework.security.crypto",
                                 "org.springframework.util", "org.springframework.boot.context.properties"),
@@ -92,8 +92,8 @@ class AuthArchitectureTest {
     void securityPackageAdaptsFrameworkWithoutReachingInfrastructure() {
         classes().that().resideInAPackage(SECURITY + "..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
-                        Set.of("java", SECURITY, ROOT + ".modules.system.api.auth", ROOT + ".modules.system.api.role",
-                                AUTH + ".application", AUTH + ".application.dto",
+                        Set.of("java", ROOT + ".common", SECURITY, ROOT + ".modules.system.api.auth",
+                                ROOT + ".modules.system.api.role", AUTH + ".application", AUTH + ".application.dto",
                                 "org.springframework.security", "org.springframework.web", "org.springframework.http",
                                 "org.springframework.core", "org.springframework.dao", "org.springframework.stereotype",
                                 "jakarta.servlet", "tools.jackson"),

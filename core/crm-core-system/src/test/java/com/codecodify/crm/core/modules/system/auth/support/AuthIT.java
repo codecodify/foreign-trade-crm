@@ -8,6 +8,7 @@ import com.codecodify.crm.core.modules.system.api.user.UserApi;
 import com.codecodify.crm.core.modules.system.auth.application.AuthApplicationService;
 import com.codecodify.crm.core.modules.system.auth.application.dto.LoginCommand;
 import com.codecodify.crm.core.modules.system.auth.application.dto.LoginResult;
+import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.TokenHashes;
 import com.codecodify.crm.core.modules.system.dept.application.DeptApplicationService;
 import com.codecodify.crm.core.modules.system.dept.application.dto.DeptCreateCommand;
 import com.codecodify.crm.core.modules.system.security.SecurityCurrentUserAccessor;
@@ -125,9 +126,9 @@ class AuthIT {
         assertThat(result.token()).isNotBlank();
         assertThat(result.userInfo().id()).isEqualTo(id);
         assertThat(result.userInfo().roleCodes()).doesNotContain("BOSS");
-        Integer tokens = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM sys_user_token WHERE user_id = ? AND deleted_millis = 0", Integer.class, id);
-        assertThat(tokens).isEqualTo(1);
+        String storedToken = jdbcTemplate.queryForObject(
+                "SELECT token FROM sys_user_token WHERE user_id = ? AND deleted_millis = 0", String.class, id);
+        assertThat(storedToken).isEqualTo(TokenHashes.sha256(result.token())).isNotEqualTo(result.token());
         // 成功日志不记录明文 Token。
         String message = jdbcTemplate.queryForObject(
                 "SELECT message FROM sys_login_log WHERE username = 'alice' AND success = 1 ORDER BY id DESC LIMIT 1", String.class);
@@ -184,7 +185,7 @@ class AuthIT {
 
         // 篡改为临近过期以触发续期，再认证后续期。
         jdbcTemplate.update("UPDATE sys_user_token SET expire_time = ? WHERE token = ?",
-                java.sql.Timestamp.from(Instant.now().plusSeconds(3600)), result.token());
+                java.sql.Timestamp.from(Instant.now().plusSeconds(3600)), TokenHashes.sha256(result.token()));
         authService.authenticate(result.token());
         Instant after = readExpire(result.token());
         assertThat(after).isAfter(before);
@@ -192,7 +193,8 @@ class AuthIT {
 
     private Instant readExpire(String token) {
         java.time.LocalDateTime value = jdbcTemplate.queryForObject(
-                "SELECT expire_time FROM sys_user_token WHERE token = ?", java.time.LocalDateTime.class, token);
+                "SELECT expire_time FROM sys_user_token WHERE token = ?",
+                java.time.LocalDateTime.class, TokenHashes.sha256(token));
         return value.atZone(java.time.ZoneOffset.UTC).toInstant();
     }
 
@@ -203,20 +205,21 @@ class AuthIT {
         authService.logout(result.token());
         assertThat(authService.authenticate(result.token())).isEmpty();
         Long deleted = jdbcTemplate.queryForObject(
-                "SELECT deleted_millis FROM sys_user_token WHERE token = ?", Long.class, result.token());
+                "SELECT deleted_millis FROM sys_user_token WHERE token = ?",
+                Long.class, TokenHashes.sha256(result.token()));
         assertThat(deleted).isPositive();
     }
 
     @Test
     void disableUserRevokesTokensInTheSameTransactionAndOnlineFlips() {
         long id = createUser("frank", "secret1");
-        authService.login(new LoginCommand("frank", "secret1", "ip", "ua"));
+        LoginResult result = authService.login(new LoginCommand("frank", "secret1", "ip", "ua"));
         assertThat(onlineStatusApi.isOnline(id)).isTrue();
 
         userApi.disableUser(id);
 
         assertThat(onlineStatusApi.isOnline(id)).isFalse();
-        assertThat(authService.authenticate(anyTokenOf(id))).isEmpty();
+        assertThat(authService.authenticate(result.token())).isEmpty();
     }
 
     @Test
@@ -386,11 +389,6 @@ class AuthIT {
             assertThat(authService.authenticate(loginResult.get().token())).isEmpty();
         }
         assertThat(onlineStatusApi.isOnline(id)).isFalse();
-    }
-
-    private String anyTokenOf(long userId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT token FROM sys_user_token WHERE user_id = ? ORDER BY id LIMIT 1", String.class, userId);
     }
 
     @Test

@@ -15,9 +15,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * 登录会话与登录日志的 MyBatis 适配：实现认证的 TokenStore/LoginLogStore，
- * 并作为 user.application.port.UserTokenPort 的唯一实现，使用户禁用、改密、
- * 强制下线与会话吊销处于同一数据库事务。ORM 对象只在基础设施内使用。
+ * 登录会话与登录日志的 MyBatis 实现：同时实现 TokenStore、LoginLogStore 与 UserTokenPort，
+ * 保证禁用用户、改密、强制下线与会话吊销在同一数据库事务内执行。
  */
 @Repository
 public class TokenPersistenceAdapter implements TokenStore, LoginLogStore, UserTokenPort {
@@ -36,7 +35,7 @@ public class TokenPersistenceAdapter implements TokenStore, LoginLogStore, UserT
     public long insert(TokenEntry entry, long operator, Instant now) {
         UserTokenPO row = new UserTokenPO();
         row.setUserId(entry.userId());
-        row.setToken(entry.token());
+        row.setToken(TokenHashes.sha256(entry.token()));
         row.setExpireTime(entry.expireTime());
         row.setLastAccessTime(entry.lastAccessTime());
         row.setIp(entry.ip());
@@ -52,13 +51,11 @@ public class TokenPersistenceAdapter implements TokenStore, LoginLogStore, UserT
     }
 
     @Override
-    public Optional<Long> findUserIdByToken(String token) {
-        return Optional.ofNullable(tokenMapper.selectUserIdByToken(token));
-    }
-
-    @Override
-    public Optional<StoredToken> findValidByTokenForUpdate(String token, Instant now) {
-        return Optional.ofNullable(tokenMapper.selectValidForUpdate(token, now));
+    public Optional<StoredToken> findValidByToken(String rawToken, Instant now) {
+        if (rawToken == null || rawToken.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(tokenMapper.selectValidByToken(TokenHashes.sha256(rawToken), now));
     }
 
     @Override
@@ -68,9 +65,12 @@ public class TokenPersistenceAdapter implements TokenStore, LoginLogStore, UserT
     }
 
     @Override
-    public void revokeByToken(String token, long operator, Instant now) {
+    public void revokeByToken(String rawToken, long operator, Instant now) {
+        if (rawToken == null || rawToken.isBlank()) {
+            return;
+        }
         Instant truncated = now.truncatedTo(ChronoUnit.MILLIS);
-        tokenMapper.logicalDeleteByToken(token, operator, truncated, truncated.toEpochMilli());
+        tokenMapper.logicalDeleteByToken(TokenHashes.sha256(rawToken), operator, truncated, truncated.toEpochMilli());
     }
 
     @Override

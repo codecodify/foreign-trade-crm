@@ -3,7 +3,6 @@ package com.codecodify.crm.core.modules.system.user.infrastructure.persistence;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.codecodify.crm.core.modules.system.user.application.dto.DeptFact;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserPageQuery;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserPageView;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserSimpleView;
@@ -153,14 +152,8 @@ class UserPersistenceAdapterTest {
         assertThat(adapter.getUserForUpdate(105L)).isPresent();
         assertThat(adapter.lockById(105L)).isPresent();
 
-        when(mapper.selectLeaderDeptIdForUpdate(105L)).thenReturn(100L);
-        assertThat(adapter.hasDeptLeaderReferenceForUpdate(105L)).isTrue();
-
         when(mapper.selectEnabledUserIdByDeptForUpdate(100L)).thenReturn(null);
         assertThat(adapter.hasEnabledUserInDeptForUpdate(100L)).isFalse();
-
-        when(mapper.selectDeptForUpdate(100L)).thenReturn(new DeptFact(100L, 0));
-        assertThat(adapter.lockDeptForUpdate(100L)).contains(new DeptFact(100L, 0));
     }
 
     @Test

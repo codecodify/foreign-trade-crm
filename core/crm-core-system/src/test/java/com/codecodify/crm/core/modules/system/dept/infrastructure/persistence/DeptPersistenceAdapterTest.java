@@ -9,6 +9,7 @@ import com.codecodify.crm.core.modules.system.dept.application.dto.DeptView;
 import com.codecodify.crm.core.modules.system.dept.domain.model.Dept;
 import com.codecodify.crm.core.modules.system.dept.domain.model.DeptName;
 import com.codecodify.crm.core.modules.system.dept.domain.model.DeptStatus;
+import com.codecodify.crm.core.modules.system.user.application.dto.DeptFact;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -246,5 +247,23 @@ class DeptPersistenceAdapterTest {
         assertThatThrownBy(ids::clear).isInstanceOf(UnsupportedOperationException.class);
         verify(mapper).selectActiveIds(Set.of(103L, 130L));
         verify(mapper, never()).selectByIds(anyCollection());
+    }
+
+    @Test
+    void userDeptPortChecksDepartmentStatusAndLeaderReferenceWithLocks() {
+        when(mapper.selectDeptForUpdate(100L)).thenReturn(new DeptFact(100L, 0));
+        assertThat(adapter.lockDeptForUpdate(100L)).contains(new DeptFact(100L, 0));
+
+        when(mapper.selectLeaderDeptIdForUpdate(105L)).thenReturn(100L);
+        assertThat(adapter.hasLeaderReferenceForUpdate(105L)).isTrue();
+    }
+
+    @Test
+    void listEscapesLikeWildcardsInDepartmentNameFilter() {
+        adapter.getDeptList(new DeptListQuery("100%_部\\分", null));
+        var captor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(mapper).selectList(captor.capture());
+        String sql = captor.getValue().getSqlSegment();
+        assertThat(sql).contains("name LIKE").contains("ESCAPE");
     }
 }
