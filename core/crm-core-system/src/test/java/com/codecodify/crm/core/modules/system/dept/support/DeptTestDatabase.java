@@ -19,6 +19,7 @@ final class DeptTestDatabase {
         this.serverId = serverId;
     }
 
+    /** 与认证、用户测试库不同，这里不登记退出时删除：服务端 CoreApplicationIT 还要消费此库。 */
     static DeptTestDatabase create(Environment environment) {
         Settings settings = Settings.from(environment);
         String serverId;

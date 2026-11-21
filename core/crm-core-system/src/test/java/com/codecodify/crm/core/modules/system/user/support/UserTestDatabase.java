@@ -34,6 +34,7 @@ final class UserTestDatabase {
         var owned = new UserTestDatabase(settings, serverId);
         try (var connection = DriverManager.getConnection(settings.url(), settings.username(), settings.password())) {
             owned.verify(connection);
+            owned.dropWhenJvmExits();
             return owned;
         } catch (SQLException | RuntimeException exception) {
             owned.dropAfterInitializationFailure(exception);
@@ -73,6 +74,22 @@ final class UserTestDatabase {
                 statement.executeUpdate("DELETE FROM sys_dept WHERE id <> 100");
             }
         }
+    }
+
+    /** 测试进程退出时删除本次新建的库。 */
+    private void dropWhenJvmExits() {
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try (var connection = DriverManager.getConnection(settings.adminUrl(), settings.username(), settings.password());
+                 var statement = connection.createStatement()) {
+                if (!serverId.equals(serverId(connection))) {
+                    throw new IllegalStateException("测试服务器身份发生变化，拒绝删除 " + settings.database());
+                }
+                statement.execute("SET SESSION lock_wait_timeout = 10");
+                statement.executeUpdate("DROP DATABASE IF EXISTS `" + settings.database() + "`");
+            } catch (SQLException | RuntimeException exception) {
+                System.err.println("用户测试库 " + settings.database() + " 未能删除：" + exception.getMessage());
+            }
+        }, "drop-" + settings.database()));
     }
 
     private void dropAfterInitializationFailure(Exception failure) {

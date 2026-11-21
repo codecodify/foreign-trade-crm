@@ -63,7 +63,7 @@ role_it_db="crm_role_it_${auth_it_db#crm_auth_it_}"
   "-Dcrm.auth-it.url=jdbc:mysql://127.0.0.1:33062/$auth_it_db?characterEncoding=UTF-8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
 ```
 
-数据库集成测试要求每次使用全新库名（拒绝误连开发库 `crm` 或复用已有测试库），`RolePermissionHttpIT` 会按 `auth_it_db` 后缀派生 `crm_role_it_` 独立库；测试完成后确认无活动连接并清理本次创建的四个临时库。其他部署环境可通过 `CRM_DB_URL`、`CRM_DB_USERNAME`、`CRM_DB_PASSWORD` 注入连接参数。
+数据库集成测试要求每次使用全新库名（拒绝误连开发库 `crm` 或复用已有测试库），`RolePermissionHttpIT` 会按 `auth_it_db` 后缀派生 `crm_role_it_` 独立库。测试进程退出时会删除本次新建的临时库；`dept_it_db` 由系统模块新建、服务端 `CoreApplicationIT` 继续使用，因此由服务端测试进程删除。若只单独运行系统模块的测试，需要手动删除该库。其他部署环境可通过 `CRM_DB_URL`、`CRM_DB_USERNAME`、`CRM_DB_PASSWORD` 注入连接参数。
 
 ## 数据模型约定
 

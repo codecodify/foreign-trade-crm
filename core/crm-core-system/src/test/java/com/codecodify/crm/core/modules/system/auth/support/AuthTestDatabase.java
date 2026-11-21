@@ -55,6 +55,7 @@ final class AuthTestDatabase {
             try (var connection = DriverManager.getConnection(settings.url(), settings.username(), settings.password())) {
                 owned.verify(connection);
                 createdByThisJvm.put(settings.database(), owned);
+                owned.dropWhenJvmExits();
                 return owned;
             } catch (SQLException | RuntimeException exception) {
                 owned.dropAfterInitializationFailure(exception);
@@ -121,6 +122,22 @@ final class AuthTestDatabase {
                 statement.executeUpdate("UPDATE sys_role_menu SET deleted_millis = 0 WHERE id BETWEEN 1 AND 23");
             }
         }
+    }
+
+    /** 测试进程退出时删除本次新建的库；AuthIT 与 RolePermissionIT 共用此库，不能在单个测试类结束时删除。 */
+    private void dropWhenJvmExits() {
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try (var connection = DriverManager.getConnection(settings.adminUrl(), settings.username(), settings.password());
+                 var statement = connection.createStatement()) {
+                if (!serverId.equals(serverId(connection))) {
+                    throw new IllegalStateException("测试服务器身份发生变化，拒绝删除 " + settings.database());
+                }
+                statement.execute("SET SESSION lock_wait_timeout = 10");
+                statement.executeUpdate("DROP DATABASE IF EXISTS `" + settings.database() + "`");
+            } catch (SQLException | RuntimeException exception) {
+                System.err.println("认证测试库 " + settings.database() + " 未能删除：" + exception.getMessage());
+            }
+        }, "drop-" + settings.database()));
     }
 
     private void dropAfterInitializationFailure(Exception failure) {

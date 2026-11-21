@@ -41,6 +41,9 @@ final class RoleHttpItDatabaseBoundary implements ApplicationContextInitializer<
             throw new IllegalStateException("无法新建角色 HTTP 专用测试库 " + database, exception);
         }
 
+        CoreItDatabaseBoundary.dropDatabaseWhenJvmExits(baseUrl + options,
+                environment.getRequiredProperty("spring.datasource.username"),
+                environment.getRequiredProperty("spring.datasource.password"), database, serverId);
         TestPropertySourceUtils.addInlinedPropertiesToEnvironment(context,
                 "spring.datasource.url=" + baseUrl + database + options);
         CoreItDatabaseBoundary.verifyBeforeMigration(context, database, serverId);
