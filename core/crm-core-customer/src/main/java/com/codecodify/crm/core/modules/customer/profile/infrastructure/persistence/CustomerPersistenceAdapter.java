@@ -107,6 +107,44 @@ public class CustomerPersistenceAdapter implements CustomerRepository, CustomerQ
     }
 
     @Override
+    public boolean claimFromPoolConditionally(
+            long customerId, long ownerUserId, Long deptId,
+            Instant ownerTime, long operator, Instant updateTime) {
+        return mapper.claimFromPoolConditionally(
+                customerId, ownerUserId, deptId, ownerTime, operator, updateTime) > 0;
+    }
+
+    @Override
+    public boolean putBackToPool(Customer customer, long operator, Instant now) {
+        return mapper.putBackToPoolById(
+                customer.persistedId(),
+                customer.preOwnerUserId(),
+                customer.poolEnteredTime(),
+                customer.poolReason(),
+                operator,
+                now) > 0;
+    }
+
+    @Override
+    public boolean updateLockStatus(Customer customer, long operator, Instant now) {
+        return mapper.updateLockStatusById(
+                customer.persistedId(),
+                customer.lockStatus(),
+                operator,
+                now) > 0;
+    }
+
+    @Override
+    public long countActivePrivateByOwner(long ownerUserId, boolean includeDealt) {
+        return mapper.countActivePrivateByOwner(ownerUserId, includeDealt);
+    }
+
+    @Override
+    public long countActiveLockedByOwner(long ownerUserId) {
+        return mapper.countActiveLockedByOwner(ownerUserId);
+    }
+
+    @Override
     public Optional<CustomerView> getCustomer(long id) {
         return Optional.ofNullable(mapper.selectRawById(id)).map(CustomerPO::toView);
     }
@@ -135,6 +173,43 @@ public class CustomerPersistenceAdapter implements CustomerRepository, CustomerQ
         LambdaQueryWrapper<CustomerPO> condition = buildPrivateCustomerQuery(query, currentUserId);
         Page<CustomerPO> page = mapper.selectPage(Page.of(1, maxRows, false), condition);
         return page.getRecords().stream().map(CustomerPO::toView).toList();
+    }
+
+    @Override
+    public CustomerPageView getPoolCustomerPage(CustomerPageQuery request) {
+        CustomerPageQuery query = request == null ? CustomerPageQuery.defaultQuery() : request;
+        String level = hasText(query.level()) ? normalizeUpper(query.level()) : null;
+        String stage = hasText(query.stage()) ? normalizeUpper(query.stage()) : null;
+        String countryCode = hasText(query.countryCode()) ? trimOrNull(query.countryCode()) : null;
+        String source = hasText(query.source()) ? trimOrNull(query.source()) : null;
+        String pattern = CustomerSqlLikes.containsPattern(query.keyword());
+
+        long total = mapper.countPoolCustomers(level, stage, countryCode, source, pattern);
+        if (total == 0L) {
+            return new CustomerPageView(0L, List.of());
+        }
+        int offset = Math.max(0, (query.pageNo() - 1) * query.pageSize());
+        List<CustomerView> items = mapper.selectPoolCustomers(
+                        level, stage, countryCode, source, pattern, offset, query.pageSize())
+                .stream()
+                .map(CustomerPO::toView)
+                .toList();
+        return new CustomerPageView(total, items);
+    }
+
+    @Override
+    public List<CustomerView> listVisibleUnlockedPrivateCustomers() {
+        var condition = Wrappers.<CustomerPO>lambdaQuery()
+                .isNotNull(CustomerPO::getOwnerUserId)
+                .eq(CustomerPO::getDealStatus, false)
+                .eq(CustomerPO::getLockStatus, false)
+                .orderByAsc(CustomerPO::getId);
+        return mapper.selectList(condition).stream().map(CustomerPO::toView).toList();
+    }
+
+    @Override
+    public List<CustomerView> listRecycleCandidates(int maxCandidates) {
+        return mapper.selectRecycleCandidates(maxCandidates).stream().map(CustomerPO::toView).toList();
     }
 
     private static LambdaQueryWrapper<CustomerPO> buildPrivateCustomerQuery(

@@ -11,6 +11,7 @@ import com.codecodify.crm.core.modules.customer.profile.application.dto.Customer
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerView;
 import com.codecodify.crm.core.modules.customer.profile.application.port.ContactQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerDedupGuard;
+import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerPoolLifecyclePort;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.Contact;
@@ -53,6 +54,7 @@ public class CustomerApplicationService {
     private final ContactQueryPort contactQueries;
     private final List<CustomerReferenceDeleteGuard> deleteGuards;
     private final Optional<CustomerDedupGuard> dedupGuard;
+    private final Optional<CustomerPoolLifecyclePort> poolLifecyclePort;
     private final CurrentUserAccessor currentUserAccessor;
     private final DataPermissionApi dataPermissionApi;
     private final CustomerAuditOperatorResolver operatorResolver;
@@ -91,6 +93,7 @@ public class CustomerApplicationService {
                     initialContact == null ? null : initialContact.email(),
                     initialContact == null ? null : initialContact.mobile(),
                     initialContact == null ? null : initialContact.whatsapp()));
+            poolLifecyclePort.ifPresent(port -> port.validateOwnerQuotaBeforeCreate(assignment.ownerUserId()));
             Instant now = clock.instant();
             long operator = operatorResolver.resolve();
             Customer customer = Customer.createPrivate(
@@ -106,6 +109,8 @@ public class CustomerApplicationService {
                         true, initialContact.remark());
                 contactRepository.create(primary, operator, now);
             }
+            poolLifecyclePort.ifPresent(port ->
+                    port.recordCustomerCreated(customerId, assignment.ownerUserId(), operator, now));
             return customerId;
         });
     }
@@ -273,12 +278,12 @@ public class CustomerApplicationService {
         });
     }
 
-    /** 供跨模块 CustomerApi 触发公海超期自动回收（阶段 3 公海配置表接入前返回 0）。 */
+    /** 供跨模块 CustomerApi 触发公海超期自动回收。 */
     public int recycleExpiredCustomers(int batchSize) {
         if (batchSize <= 0) {
             throw new InvalidParameterException("batchSize 必须大于 0");
         }
-        return 0;
+        return poolLifecyclePort.map(port -> port.recycleExpiredCustomers(batchSize)).orElse(0);
     }
 
     private static CustomerPageQuery normalizeAndValidatePageQuery(CustomerPageQuery query) {

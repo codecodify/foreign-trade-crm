@@ -60,6 +60,40 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 customerMapper + ".logicalDeleteWithAudit",
                 "按主键逻辑删除单条客户，调用前已由应用层加行锁并完成 DataPermissionApi 写权限与关联引用校验");
+        queryConfiguration.exemptStatement(
+                customerMapper + ".claimFromPoolConditionally",
+                "公海客户领取或主管分配条件更新，SQL 已强制限定 owner_user_id IS NULL，并由应用层校验公海资格与额度");
+        queryConfiguration.exemptStatement(
+                customerMapper + ".putBackToPoolById",
+                "私海客户退回或自动回收进公海，调用前已加行锁并由应用层完成 DataPermissionApi 写权限或系统后台回收校验");
+        queryConfiguration.exemptStatement(
+                customerMapper + ".updateLockStatusById",
+                "私海客户锁定与解锁，调用前已加行锁并由应用层完成 DataPermissionApi 写权限与锁定额度校验");
+        queryConfiguration.exemptStatement(
+                customerMapper + ".countActivePrivateByOwner",
+                "统计指定负责人名下私海客户持有数量，仅供建档、领取与分配额度校验使用");
+        queryConfiguration.exemptStatement(
+                customerMapper + ".countActiveLockedByOwner",
+                "统计指定负责人名下已锁定私海客户数量，仅供锁定上限额度校验使用");
+        queryConfiguration.exemptStatement(
+                customerMapper + ".countPoolCustomers",
+                "公海客户分页总数统计，SQL 已强制限定 owner_user_id IS NULL，由 customer:pool:query 功能权限保护");
+        queryConfiguration.exemptStatement(
+                customerMapper + ".selectPoolCustomers",
+                "公海客户分页列表查询，SQL 已强制限定 owner_user_id IS NULL，由 customer:pool:query 功能权限与强制脱敏保护");
+        queryConfiguration.exemptStatement(
+                customerMapper + ".selectRecycleCandidates",
+                "后台自动回收超期私海客户候选扫描，仅供 CustomerApi.recycleExpiredCustomers 在系统执行上下文中调用");
+
+        queryConfiguration.exemptTable(
+                "crm_customer_pool_config",
+                "客户公海与私海额度规则全局单行配置表，由 customer:pool-config:* 功能权限与 BOSS 角色控制");
+        queryConfiguration.exemptTable(
+                "crm_customer_owner_record",
+                "客户归属变更历史流水表，写入跟随客户归属事务，读取前已由应用层对所属客户完成公海或私海读权限校验");
+        queryConfiguration.exemptTable(
+                "crm_customer_claim_log",
+                "公海月度领取计数流水表，仅供公海领取事务记录与月度领取额度统计使用");
 
         queryConfiguration.exemptTable(
                 "crm_customer_blacklist",

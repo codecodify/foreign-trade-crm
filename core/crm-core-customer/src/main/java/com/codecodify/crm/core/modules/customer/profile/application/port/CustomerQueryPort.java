@@ -24,4 +24,13 @@ public interface CustomerQueryPort {
 
     /** 查询用于导出的私海客户列表（受数据权限拦截器与场景条件过滤，限制最大导出条数）。 */
     List<CustomerView> listCustomersForExport(CustomerPageQuery query, Long currentUserId, int maxRows);
+
+    /** 分页查询公海客户列表（仅查询 owner_user_id IS NULL 且未删除的公海记录）。 */
+    CustomerPageView getPoolCustomerPage(CustomerPageQuery query);
+
+    /** 查询当前用户数据权限范围内未成交且未锁定的私海客户列表（供计算即将进公海预警列表）。 */
+    List<CustomerView> listVisibleUnlockedPrivateCustomers();
+
+    /** 跨全公司扫描未成交且未锁定的私海客户候选列表（供后台自动回收任务使用）。 */
+    List<CustomerView> listRecycleCandidates(int maxCandidates);
 }

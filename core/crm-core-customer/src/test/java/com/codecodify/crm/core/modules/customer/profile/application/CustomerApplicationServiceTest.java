@@ -87,8 +87,8 @@ class CustomerApplicationServiceTest {
         var csvExporter = new CustomerCsvExporter(sensitiveFormatter);
         service = new CustomerApplicationService(
                 customerRepository, customerQueries, contactRepository, contactQueries,
-                List.of(deleteGuard), Optional.empty(), currentUserAccessor, dataPermissionApi, operatorResolver,
-                validator, accessAuthorizer, csvExporter, new CustomerWriteTransactions(tm), clock);
+                List.of(deleteGuard), Optional.empty(), Optional.empty(), currentUserAccessor, dataPermissionApi,
+                operatorResolver, validator, accessAuthorizer, csvExporter, new CustomerWriteTransactions(tm), clock);
     }
 
     @Test

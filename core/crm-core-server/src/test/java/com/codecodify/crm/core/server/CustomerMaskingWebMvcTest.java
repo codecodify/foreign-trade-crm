@@ -2,6 +2,7 @@ package com.codecodify.crm.core.server;
 
 import com.codecodify.crm.core.modules.customer.CustomerErrorCodes;
 import com.codecodify.crm.core.modules.customer.dedup.infrastructure.persistence.CustomerBlacklistPersistenceAdapter;
+import com.codecodify.crm.core.modules.customer.pool.infrastructure.persistence.CustomerPoolPersistenceAdapter;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.ContactView;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerPageView;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerView;
@@ -110,6 +111,8 @@ class CustomerMaskingWebMvcTest {
     ContactPersistenceAdapter contactPersistence;
     @MockitoBean
     CustomerBlacklistPersistenceAdapter blacklistPersistence;
+    @MockitoBean
+    CustomerPoolPersistenceAdapter poolPersistence;
     @MockitoBean
     DataPermissionApi dataPermissionApi;
     @MockitoBean

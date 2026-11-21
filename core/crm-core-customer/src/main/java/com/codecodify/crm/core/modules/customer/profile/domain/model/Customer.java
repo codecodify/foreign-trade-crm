@@ -320,6 +320,40 @@ public final class Customer {
         ownership.assertInPrivatePool();
     }
 
+    /** 将私海客户退回或自动回收进公海：已锁定客户禁止退回公海。 */
+    public void putBackToPool(String reason, Instant now) {
+        if (ownership.isInPool()) {
+            throw new BusinessException(CustomerErrorCodes.CUSTOMER_ALREADY_IN_POOL);
+        }
+        if (this.lockStatus) {
+            throw new BusinessException(CustomerErrorCodes.CUSTOMER_LOCKED_CANNOT_PUT_POOL);
+        }
+        this.ownership = this.ownership.putBackToPool(reason, now);
+        this.changes.add(Change.OWNER);
+        this.changes.add(Change.POOL_STATE);
+    }
+
+    /** 锁定私海客户：必须在私海且未成交（已成交客户默认免回收无需锁定）。 */
+    public void lock() {
+        assertInPrivatePool();
+        if (this.dealStatus) {
+            throw new BusinessException(CustomerErrorCodes.CUSTOMER_DEAL_LOCK_NOT_NEEDED);
+        }
+        if (!this.lockStatus) {
+            this.lockStatus = true;
+            this.changes.add(Change.LOCK_STATUS);
+        }
+    }
+
+    /** 解锁私海客户。 */
+    public void unlock() {
+        assertInPrivatePool();
+        if (this.lockStatus) {
+            this.lockStatus = false;
+            this.changes.add(Change.LOCK_STATUS);
+        }
+    }
+
     /** 校验客户是否允许删除：已成交或已锁定客户禁止删除。 */
     public void assertDeletable() {
         if (this.dealStatus) {

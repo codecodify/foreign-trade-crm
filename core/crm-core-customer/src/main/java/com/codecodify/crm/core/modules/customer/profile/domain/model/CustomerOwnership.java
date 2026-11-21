@@ -59,6 +59,36 @@ public record CustomerOwnership(
         }
     }
 
+    /** 状态转移：从私海退回或自动回收进公海，记录原负责人、进入公海时刻与原因。 */
+    public CustomerOwnership putBackToPool(String reason, Instant enteredTime) {
+        if (isInPool()) {
+            throw new BusinessException(CustomerErrorCodes.CUSTOMER_ALREADY_IN_POOL);
+        }
+        return new CustomerOwnership(
+                null,
+                null,
+                null,
+                this.ownerUserId,
+                enteredTime,
+                reason == null || reason.isBlank() ? null : reason.trim(),
+                this.poolGroupId);
+    }
+
+    /** 状态转移：从公海被领取或分配给新负责人。 */
+    public CustomerOwnership claimOrAssignFromPool(long newOwnerId, Long newDeptId, Instant claimTime) {
+        if (isPrivate()) {
+            throw new BusinessException(CustomerErrorCodes.CUSTOMER_NOT_IN_POOL);
+        }
+        return new CustomerOwnership(
+                newOwnerId,
+                newDeptId,
+                claimTime,
+                this.preOwnerUserId,
+                this.poolEnteredTime,
+                this.poolReason,
+                this.poolGroupId);
+    }
+
     private static Instant truncateMillis(Instant instant) {
         return instant == null ? null : instant.truncatedTo(ChronoUnit.MILLIS);
     }

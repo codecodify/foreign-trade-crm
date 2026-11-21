@@ -24,4 +24,23 @@ public interface CustomerRepository {
 
     /** 逻辑删除客户并写入删除审计，无有效行时返回 false。 */
     boolean delete(long id, long operator, Instant now);
+
+    /**
+     * 公海抢单/分配条件更新：仅当客户仍处于公海（owner_user_id IS NULL 且未删除）时更新归属并返回 true，
+     * 防止高并发下多人重复领取同一公海客户。
+     */
+    boolean claimFromPoolConditionally(long customerId, long ownerUserId, Long deptId,
+                                       Instant ownerTime, long operator, Instant updateTime);
+
+    /** 将客户退回或自动回收进公海，更新 pre_owner_user_id、pool_entered_time 与 pool_reason。 */
+    boolean putBackToPool(Customer customer, long operator, Instant now);
+
+    /** 更新私海客户锁定状态。 */
+    boolean updateLockStatus(Customer customer, long operator, Instant now);
+
+    /** 统计指定负责人名下未删除私海客户数（includeDealt 为 false 时仅统计未成交客户）。 */
+    long countActivePrivateByOwner(long ownerUserId, boolean includeDealt);
+
+    /** 统计指定负责人名下已锁定的未删除私海客户数。 */
+    long countActiveLockedByOwner(long ownerUserId);
 }

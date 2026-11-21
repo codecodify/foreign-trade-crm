@@ -14,6 +14,14 @@ import com.codecodify.crm.core.modules.customer.dedup.application.port.CustomerD
 import com.codecodify.crm.core.modules.customer.dedup.domain.repository.CustomerBlacklistRepository;
 import com.codecodify.crm.core.modules.customer.dedup.infrastructure.persistence.CustomerBlacklistMapper;
 import com.codecodify.crm.core.modules.customer.dedup.infrastructure.persistence.CustomerBlacklistPersistenceAdapter;
+import com.codecodify.crm.core.modules.customer.pool.application.port.CustomerClaimLogPort;
+import com.codecodify.crm.core.modules.customer.pool.application.port.CustomerOwnerRecordPort;
+import com.codecodify.crm.core.modules.customer.pool.application.port.CustomerPoolConfigPort;
+import com.codecodify.crm.core.modules.customer.pool.domain.repository.CustomerPoolConfigRepository;
+import com.codecodify.crm.core.modules.customer.pool.infrastructure.persistence.CustomerClaimLogMapper;
+import com.codecodify.crm.core.modules.customer.pool.infrastructure.persistence.CustomerOwnerRecordMapper;
+import com.codecodify.crm.core.modules.customer.pool.infrastructure.persistence.CustomerPoolConfigMapper;
+import com.codecodify.crm.core.modules.customer.pool.infrastructure.persistence.CustomerPoolPersistenceAdapter;
 import com.codecodify.crm.core.modules.customer.profile.application.port.ContactQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.domain.repository.ContactRepository;
@@ -167,7 +175,8 @@ class ModuleAssemblyTest {
                 .containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class, UserTokenMapper.class,
                         LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class,
                         RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class,
-                        CustomerMapper.class, ContactMapper.class, CustomerBlacklistMapper.class);
+                        CustomerMapper.class, ContactMapper.class, CustomerBlacklistMapper.class,
+                        CustomerPoolConfigMapper.class, CustomerOwnerRecordMapper.class, CustomerClaimLogMapper.class);
         assertThat(context.getBean(HikariDataSource.class).isRunning()).isFalse();
     }
 
@@ -210,6 +219,19 @@ class ModuleAssemblyTest {
         assertThat(context.getBean(CustomerBlacklistRepository.class)).isSameAs(blacklistAdapter);
         assertThat(context.getBean(CustomerBlacklistPort.class)).isSameAs(blacklistAdapter);
         assertThat(context.getBean(CustomerDedupQueryPort.class)).isSameAs(blacklistAdapter);
+        var poolAdapter = context.getBean(CustomerPoolPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(CustomerPoolConfigRepository.class))
+                .containsOnlyKeys("customerPoolPersistenceAdapter");
+        assertThat(context.getBeansOfType(CustomerPoolConfigPort.class))
+                .containsOnlyKeys("customerPoolPersistenceAdapter");
+        assertThat(context.getBeansOfType(CustomerOwnerRecordPort.class))
+                .containsOnlyKeys("customerPoolPersistenceAdapter");
+        assertThat(context.getBeansOfType(CustomerClaimLogPort.class))
+                .containsOnlyKeys("customerPoolPersistenceAdapter");
+        assertThat(context.getBean(CustomerPoolConfigRepository.class)).isSameAs(poolAdapter);
+        assertThat(context.getBean(CustomerPoolConfigPort.class)).isSameAs(poolAdapter);
+        assertThat(context.getBean(CustomerOwnerRecordPort.class)).isSameAs(poolAdapter);
+        assertThat(context.getBean(CustomerClaimLogPort.class)).isSameAs(poolAdapter);
         assertThat(context.getBeansOfType(CustomerApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(ContactApi.class)).hasSize(1);
         assertThat(context.containsBean("permission")).isTrue();

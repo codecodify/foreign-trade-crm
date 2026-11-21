@@ -74,4 +74,160 @@ public interface CustomerMapper extends BaseMapper<CustomerPO> {
                                @Param("operator") long operator,
                                @Param("updateTime") Instant updateTime,
                                @Param("deletedMillis") long deletedMillis);
+
+    /** 公海领取/分配条件更新：仅当 owner_user_id IS NULL 时更新成功，防止并发抢单。 */
+    @Update("""
+            UPDATE crm_customer
+            SET owner_user_id = #{ownerUserId},
+                dept_id = #{deptId},
+                owner_time = #{ownerTime},
+                lock_status = 0,
+                updater = #{operator},
+                update_time = #{updateTime}
+            WHERE id = #{id}
+              AND owner_user_id IS NULL
+              AND deleted_millis = 0
+            """)
+    int claimFromPoolConditionally(@Param("id") long id,
+                                   @Param("ownerUserId") long ownerUserId,
+                                   @Param("deptId") Long deptId,
+                                   @Param("ownerTime") Instant ownerTime,
+                                   @Param("operator") long operator,
+                                   @Param("updateTime") Instant updateTime);
+
+    /** 将客户退回或自动回收到公海（调用方已持有该客户行锁）。 */
+    @Update("""
+            UPDATE crm_customer
+            SET owner_user_id = NULL,
+                dept_id = NULL,
+                owner_time = NULL,
+                pre_owner_user_id = #{preOwnerUserId},
+                pool_entered_time = #{poolEnteredTime},
+                pool_reason = #{poolReason},
+                lock_status = 0,
+                updater = #{operator},
+                update_time = #{updateTime}
+            WHERE id = #{id} AND deleted_millis = 0
+            """)
+    int putBackToPoolById(@Param("id") long id,
+                          @Param("preOwnerUserId") Long preOwnerUserId,
+                          @Param("poolEnteredTime") Instant poolEnteredTime,
+                          @Param("poolReason") String poolReason,
+                          @Param("operator") long operator,
+                          @Param("updateTime") Instant updateTime);
+
+    /** 更新私海客户锁定状态（调用方已持有该客户行锁）。 */
+    @Update("""
+            UPDATE crm_customer
+            SET lock_status = #{lockStatus},
+                updater = #{operator},
+                update_time = #{updateTime}
+            WHERE id = #{id} AND deleted_millis = 0
+            """)
+    int updateLockStatusById(@Param("id") long id,
+                             @Param("lockStatus") boolean lockStatus,
+                             @Param("operator") long operator,
+                             @Param("updateTime") Instant updateTime);
+
+    /** 统计指定负责人名下未删除私海客户数（includeDealt 为 false 时仅统计 deal_status = 0）。 */
+    @Select("""
+            <script>
+            SELECT COUNT(*)
+            FROM crm_customer
+            WHERE owner_user_id = #{ownerUserId}
+              AND deleted_millis = 0
+              <if test="!includeDealt">
+                AND deal_status = 0
+              </if>
+            </script>
+            """)
+    long countActivePrivateByOwner(@Param("ownerUserId") long ownerUserId,
+                                   @Param("includeDealt") boolean includeDealt);
+
+    /** 统计指定负责人名下已锁定的未删除私海客户数。 */
+    @Select("""
+            SELECT COUNT(*)
+            FROM crm_customer
+            WHERE owner_user_id = #{ownerUserId}
+              AND lock_status = 1
+              AND deleted_millis = 0
+            """)
+    long countActiveLockedByOwner(@Param("ownerUserId") long ownerUserId);
+
+    /** 统计符合筛选条件的公海客户总数（仅 owner_user_id IS NULL）。 */
+    @Select("""
+            <script>
+            SELECT COUNT(*)
+            FROM crm_customer
+            WHERE owner_user_id IS NULL
+              AND deleted_millis = 0
+              <if test="level != null">
+                AND level = #{level}
+              </if>
+              <if test="stage != null">
+                AND stage = #{stage}
+              </if>
+              <if test="countryCode != null">
+                AND country_code = #{countryCode}
+              </if>
+              <if test="source != null">
+                AND source = #{source}
+              </if>
+              <if test="likePattern != null">
+                AND (name LIKE #{likePattern} ESCAPE '\\\\' OR domain LIKE #{likePattern} ESCAPE '\\\\')
+              </if>
+            </script>
+            """)
+    long countPoolCustomers(@Param("level") String level,
+                            @Param("stage") String stage,
+                            @Param("countryCode") String countryCode,
+                            @Param("source") String source,
+                            @Param("likePattern") String likePattern);
+
+    /** 分页查询公海客户列表（仅 owner_user_id IS NULL）。 */
+    @Select("""
+            <script>
+            SELECT *
+            FROM crm_customer
+            WHERE owner_user_id IS NULL
+              AND deleted_millis = 0
+              <if test="level != null">
+                AND level = #{level}
+              </if>
+              <if test="stage != null">
+                AND stage = #{stage}
+              </if>
+              <if test="countryCode != null">
+                AND country_code = #{countryCode}
+              </if>
+              <if test="source != null">
+                AND source = #{source}
+              </if>
+              <if test="likePattern != null">
+                AND (name LIKE #{likePattern} ESCAPE '\\\\' OR domain LIKE #{likePattern} ESCAPE '\\\\')
+              </if>
+            ORDER BY id ASC
+            LIMIT #{offset}, #{limit}
+            </script>
+            """)
+    List<CustomerPO> selectPoolCustomers(@Param("level") String level,
+                                         @Param("stage") String stage,
+                                         @Param("countryCode") String countryCode,
+                                         @Param("source") String source,
+                                         @Param("likePattern") String likePattern,
+                                         @Param("offset") int offset,
+                                         @Param("limit") int limit);
+
+    /** 跨全公司扫描未成交且未锁定的私海客户候选列表（供后台自动回收任务使用）。 */
+    @Select("""
+            SELECT *
+            FROM crm_customer
+            WHERE owner_user_id IS NOT NULL
+              AND deal_status = 0
+              AND lock_status = 0
+              AND deleted_millis = 0
+            ORDER BY id ASC
+            LIMIT #{maxCandidates}
+            """)
+    List<CustomerPO> selectRecycleCandidates(@Param("maxCandidates") int maxCandidates);
 }

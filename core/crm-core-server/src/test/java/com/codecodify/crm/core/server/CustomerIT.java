@@ -549,6 +549,307 @@ class CustomerIT {
         assertThat(duplicateBlockedCount.get()).isEqualTo(1);
     }
 
+    @Test
+    void poolFlowQuotasCooldownConcurrentClaimAndAutoRecycleWorkInRealDatabase() throws Exception {
+        jdbcTemplate.update("DELETE FROM crm_customer_claim_log");
+        jdbcTemplate.update("DELETE FROM crm_customer_owner_record");
+        jdbcTemplate.update("DELETE FROM crm_contact");
+        jdbcTemplate.update("DELETE FROM crm_customer");
+        jdbcTemplate.update("DELETE FROM sys_biz_member WHERE biz_type = 'customer'");
+
+        // 1. 验证 V12 菜单种子与默认公海规则配置，以及非 BOSS 角色禁止修改公海规则
+        Integer v12Menus = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_menu WHERE id BETWEEN 39 AND 45 AND deleted_millis = 0",
+                Integer.class);
+        assertThat(v12Menus).isEqualTo(7);
+
+        mvc.perform(get("/admin-api/customer/pool-config/get")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value("1"))
+                .andExpect(jsonPath("$.enabled").value(true))
+                .andExpect(jsonPath("$.defaultFollowExpireDays").value(30))
+                .andExpect(jsonPath("$.defaultDealExpireDays").value(90))
+                .andExpect(jsonPath("$.cooldownDays").value(15));
+
+        long poolDeptId = createDept("公海测试一部", 100L);
+        // 预置角色：2 = SALES_MANAGER，3 = SALES
+        StaffAccount manager = createStaff("pool_mgr", "张主管", poolDeptId, List.of(2L));
+        StaffAccount sales1 = createStaff("pool_sales1", "李业务", poolDeptId, List.of(3L));
+        StaffAccount sales2 = createStaff("pool_sales2", "王业务", poolDeptId, List.of(3L));
+        StaffAccount sales3 = createStaff("pool_sales3", "赵业务", poolDeptId, List.of(3L));
+
+        // 业务主管（非 BOSS）尝试修改公海配置应返回 403
+        String updateConfigPayload = """
+                {
+                  "enabled": true,
+                  "defaultFollowExpireDays": 30,
+                  "defaultDealExpireDays": 90,
+                  "levelFollowDaysJson": "{\\"A\\":60,\\"B\\":30,\\"C\\":15,\\"D\\":15,\\"E\\":30}",
+                  "notifyDays": 3,
+                  "cooldownDays": 15,
+                  "maxOwnerCount": 2,
+                  "dealCountInLimit": false,
+                  "maxLockCount": 1,
+                  "maxClaimPerMonth": 1
+                }
+                """;
+        mvc.perform(put("/admin-api/customer/pool-config/update")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content(updateConfigPayload))
+                .andExpect(status().isForbidden());
+
+        // BOSS 更新公海配置：maxOwnerCount=2, maxLockCount=1, maxClaimPerMonth=1
+        mvc.perform(put("/admin-api/customer/pool-config/update")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content(updateConfigPayload))
+                .andExpect(status().isOk());
+
+        // 2. 建档自动写入 actionType = 1 (CREATE) 归属流水，并验证私海锁定上限与锁定保护
+        long cust1 = createCustomerWithContactByAdmin(
+                "Alpine Optics AG", sales1.id(), "info@alpine-optics.ch", "+41 44 1112233");
+        long cust2 = createCustomerWithContactByAdmin(
+                "Danube Logistics GmbH", sales1.id(), "contact@danube-log.at", "+43 1 9998877");
+
+        mvc.perform(get("/admin-api/customer/owner-record/list")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("customerId", Long.toString(cust1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].actionType").value(1))
+                .andExpect(jsonPath("$[0].toUserId").value(Long.toString(sales1.id())))
+                .andExpect(jsonPath("$[0].toUserName").value("李业务"));
+
+        // sales1 锁定 cust1 成功；再锁定 cust2 触发 maxLockCount = 1 上限（1003003007）
+        mvc.perform(put("/admin-api/customer/lock")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"customerId\":\"%d\"}".formatted(cust1)))
+                .andExpect(status().isOk());
+
+        mvc.perform(put("/admin-api/customer/lock")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"customerId\":\"%d\"}".formatted(cust2)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_LOCK_LIMIT_EXCEEDED.code()));
+
+        // 已锁定客户禁止退回公海（1003003006）
+        mvc.perform(post("/admin-api/customer/pool/put-back")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"customerId\":\"%d\",\"reason\":\"尝试退回锁定客户\"}".formatted(cust1)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_LOCKED_CANNOT_PUT_POOL.code()));
+
+        // 解锁 cust1 后手动退回公海，并验证退回公海自动清空 sys_biz_member 协作成员
+        mvc.perform(put("/admin-api/customer/unlock")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"customerId\":\"%d\"}".formatted(cust1)))
+                .andExpect(status().isOk());
+
+        dataPermissionApi.addMember(new BizMemberAddCommand("customer", cust1, sales2.id(), 20));
+        assertThat(dataPermissionApi.getMembers("customer", cust1)).hasSize(1);
+
+        mvc.perform(post("/admin-api/customer/pool/put-back")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"customerId\":\"%d\",\"reason\":\"客户暂缓采购\"}".formatted(cust1)))
+                .andExpect(status().isOk());
+
+        assertThat(dataPermissionApi.getMembers("customer", cust1)).isEmpty();
+
+        // 3. 公海分页与详情接口强制打码（ALWAYS_MASKED），即使 admin 拥有明文权限也返回脱敏联系方式
+        mvc.perform(get("/admin-api/customer/pool/page")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("keyword", "Alpine"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.list[0].id").value(Long.toString(cust1)))
+                .andExpect(jsonPath("$.list[0].primaryContact.email").value("i***@alpine-optics.ch"));
+
+        mvc.perform(get("/admin-api/customer/pool/get")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("id", Long.toString(cust1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.customer.id").value(Long.toString(cust1)))
+                .andExpect(jsonPath("$.customer.preOwnerUserId").value(Long.toString(sales1.id())))
+                .andExpect(jsonPath("$.customer.poolReason").value("客户暂缓采购"))
+                .andExpect(jsonPath("$.contacts[0].email").value("i***@alpine-optics.ch"))
+                .andExpect(jsonPath("$.ownerRecords.length()").value(2));
+
+        // 4. 原负责人冷却期拦截：sales1 刚退回公海，15 天冷却期内自行领取报 1003003003
+        mvc.perform(post("/admin-api/customer/pool/claim")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"customerId\":\"%d\"}".formatted(cust1)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_CLAIM_IN_COOLDOWN.code()));
+
+        // 5. 多线程并发抢单：sales2 与 sales3 同时抢领公海客户 cust1，严格 1 人成功、1 人报 1003003001
+        CountDownLatch claimReady = new CountDownLatch(2);
+        CountDownLatch claimStart = new CountDownLatch(1);
+        AtomicInteger claimSuccess = new AtomicInteger();
+        AtomicInteger alreadyClaimed = new AtomicInteger();
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            for (String token : List.of(sales2.token(), sales3.token())) {
+                executor.submit(() -> {
+                    claimReady.countDown();
+                    try {
+                        claimStart.await(5, TimeUnit.SECONDS);
+                        var response = mvc.perform(post("/admin-api/customer/pool/claim")
+                                        .header("Authorization", "Bearer " + token)
+                                        .contentType(APPLICATION_JSON)
+                                        .content("{\"customerId\":\"%d\"}".formatted(cust1)))
+                                .andReturn().getResponse();
+                        if (response.getStatus() == 200) {
+                            claimSuccess.incrementAndGet();
+                        } else if (response.getStatus() == 400
+                                && response.getContentAsString().contains(
+                                        Integer.toString(CustomerErrorCodes.CUSTOMER_ALREADY_CLAIMED.code()))) {
+                            alreadyClaimed.incrementAndGet();
+                        }
+                    } catch (Exception _) {
+                        // 交由下方计数断言统一核对
+                    }
+                });
+            }
+            assertThat(claimReady.await(5, TimeUnit.SECONDS)).isTrue();
+            claimStart.countDown();
+            executor.shutdown();
+            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
+        assertThat(claimSuccess.get()).isEqualTo(1);
+        assertThat(alreadyClaimed.get()).isEqualTo(1);
+
+        Long winnerUserId = jdbcTemplate.queryForObject(
+                "SELECT owner_user_id FROM crm_customer WHERE id = ?", Long.class, cust1);
+        assertThat(winnerUserId).isIn(sales2.id(), sales3.id());
+        String winnerToken = winnerUserId.equals(sales2.id()) ? sales2.token() : sales3.token();
+
+        // 6. 月度领取上限（maxClaimPerMonth = 1）与主管分配免冷却期/免月度上限、但受私海持有上限（maxOwnerCount = 2）约束
+        // 将 cust2 也退回公海，让本轮已领过 1 单的 winner 再次领取 cust2，触发月领取上限 1003003005
+        mvc.perform(post("/admin-api/customer/pool/put-back")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"customerId\":\"%d\",\"reason\":\"腾出名额\"}".formatted(cust2)))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/customer/pool/claim")
+                        .header("Authorization", "Bearer " + winnerToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"customerId\":\"%d\"}".formatted(cust2)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_MONTHLY_CLAIM_LIMIT_EXCEEDED.code()));
+
+        // 主管将 cust2 直接分回给尚在冷却期内的原负责人 sales1（主管分配不受冷却期限制）
+        mvc.perform(post("/admin-api/customer/pool/assign")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%d",
+                                  "targetOwnerUserId": "%d",
+                                  "reason": "主管特批重新跟进"
+                                }
+                                """.formatted(cust2, sales1.id())))
+                .andExpect(status().isOk());
+
+        // 给 sales1 再建第 2 个客户后达到 maxOwnerCount = 2，尝试建第 3 个私海客户报 1003003004
+        long sales1Second = createCustomerByAdmin("Helvetia Solar AG", sales1.id());
+        mvc.perform(post("/admin-api/customer/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Over Limit Third Corp",
+                                  "ownerUserId": "%d"
+                                }
+                                """.formatted(sales1.id())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_OWNER_LIMIT_EXCEEDED.code()));
+
+        // 但若将 cust2 标记为已成交（dealCountInLimit = false），已成交客户不占私海名额，且尝试锁定已成交客户报 1003003008
+        customerApi.markCustomerDealt(cust2);
+        mvc.perform(put("/admin-api/customer/lock")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"customerId\":\"%d\"}".formatted(cust2)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_DEAL_LOCK_NOT_NEEDED.code()));
+
+        long sales1ThirdAfterDeal = createCustomerByAdmin("Vltava Engineering s.r.o.", sales1.id());
+        assertThat(sales1ThirdAfterDeal).isPositive();
+
+        // 7. 即将进公海预警列表（/admin-api/customer/pool/expiring-page）与超时自动回收（CustomerApi.recycleExpiredCustomers）
+        // 默认新建客户等级为 C（15 天未跟进回收，提前 3 天即满 12 天进入预警窗口）
+        jdbcTemplate.update(
+                "UPDATE crm_customer SET owner_time = DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 13 DAY) WHERE id = ?",
+                sales1Second);
+
+        mvc.perform(get("/admin-api/customer/pool/expiring-page")
+                        .header("Authorization", "Bearer " + sales1.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.list[0].id").value(Long.toString(sales1Second)));
+
+        // 此时仅 13 天尚未满 15 天，自动回收返回 0
+        assertThat(customerApi.recycleExpiredCustomers(10)).isZero();
+
+        // 将 sales1Second 的 owner_time 推进至 16 天前，同时将 cust2（已成交）与 sales1ThirdAfterDeal（锁定）也推进至 16 天前，验证豁免规则
+        mvc.perform(put("/admin-api/customer/lock")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"customerId\":\"%d\"}".formatted(sales1ThirdAfterDeal)))
+                .andExpect(status().isOk());
+        jdbcTemplate.update(
+                "UPDATE crm_customer SET owner_time = DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 16 DAY) WHERE id IN (?, ?, ?)",
+                sales1Second, cust2, sales1ThirdAfterDeal);
+
+        int recycled = customerApi.recycleExpiredCustomers(10);
+        assertThat(recycled).isEqualTo(1);
+
+        // sales1Second 已进公海，而 cust2（已成交）与 sales1ThirdAfterDeal（已锁定）仍在私海
+        assertThat(customerApi.getCustomer(sales1Second).orElseThrow().ownerUserId()).isNull();
+        assertThat(customerApi.getCustomer(cust2).orElseThrow().ownerUserId()).isEqualTo(sales1.id());
+        assertThat(customerApi.getCustomer(sales1ThirdAfterDeal).orElseThrow().ownerUserId()).isEqualTo(sales1.id());
+
+        // 核对自动回收归属流水 actionType = 4 (AUTO_RECYCLE)，operatorUserId = 0 ("SYSTEM")
+        mvc.perform(get("/admin-api/customer/owner-record/list")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("customerId", Long.toString(sales1Second)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].actionType").value(4))
+                .andExpect(jsonPath("$[0].fromUserId").value(Long.toString(sales1.id())))
+                .andExpect(jsonPath("$[0].operatorUserId").value("0"))
+                .andExpect(jsonPath("$[0].operatorUserName").value("SYSTEM"))
+                .andExpect(jsonPath("$[0].reason").value("超时自动回收"));
+
+        // 恢复默认公海额度配置，避免影响同测试类内其余用例
+        mvc.perform(put("/admin-api/customer/pool-config/update")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "enabled": true,
+                                  "defaultFollowExpireDays": 30,
+                                  "defaultDealExpireDays": 90,
+                                  "levelFollowDaysJson": "{\\"A\\":60,\\"B\\":30,\\"C\\":15,\\"D\\":15,\\"E\\":30}",
+                                  "notifyDays": 3,
+                                  "cooldownDays": 15,
+                                  "maxOwnerCount": 300,
+                                  "dealCountInLimit": false,
+                                  "maxLockCount": 20,
+                                  "maxClaimPerMonth": 50
+                                }
+                                """))
+                .andExpect(status().isOk());
+    }
+
     private void assertPageCustomerIds(String token, String sceneType, List<Long> expectedIds) throws Exception {
         var req = get("/admin-api/customer/page")
                 .header("Authorization", "Bearer " + token)
