@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.codecodify.crm.core.modules.customer.profile.application.dto.ContactView;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.Contact;
 import lombok.Getter;
 import lombok.Setter;
@@ -12,6 +13,7 @@ import java.time.Instant;
 
 /**
  * 客户联系人表持久化对象，对应 crm_contact 表。
+ * 内聚承担与领域聚合 {@link Contact} 及只读视图 {@link ContactView} 的双向映射职责。
  */
 @Getter
 @Setter
@@ -58,5 +60,36 @@ public class ContactPO {
         row.updater = operator;
         row.updateTime = now;
         return row;
+    }
+
+    Contact toDomain() {
+        return Contact.restore(
+                id,
+                customerId,
+                name,
+                title,
+                email,
+                normalizedEmail,
+                emailDomain,
+                mobile,
+                normalizedMobile,
+                whatsapp,
+                normalizedWhatsapp,
+                Boolean.TRUE.equals(primaryContact),
+                remark);
+    }
+
+    ContactView toView() {
+        return new ContactView(
+                id,
+                customerId,
+                name,
+                title,
+                email,
+                mobile,
+                whatsapp,
+                Boolean.TRUE.equals(primaryContact),
+                remark,
+                createTime);
     }
 }

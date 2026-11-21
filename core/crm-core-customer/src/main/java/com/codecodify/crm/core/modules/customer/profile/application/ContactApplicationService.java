@@ -10,6 +10,7 @@ import com.codecodify.crm.core.modules.customer.profile.application.dto.Customer
 import com.codecodify.crm.core.modules.customer.profile.application.port.ContactQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.Contact;
+import com.codecodify.crm.core.modules.customer.profile.domain.model.CustomerContacts;
 import com.codecodify.crm.core.modules.customer.profile.domain.repository.ContactRepository;
 import com.codecodify.crm.core.modules.customer.support.audit.CustomerAuditOperatorResolver;
 import com.codecodify.crm.core.modules.customer.support.transaction.CustomerWriteTransactions;
@@ -25,13 +26,14 @@ import java.util.Optional;
 
 /**
  * 客户联系人应用服务，负责联系人新增、编辑、删除、主联系人切换与查询。
- * 所有写操作遵循“先加行锁锁定父表 crm_customer、再读写子表 crm_contact”的加锁顺序。
+ * 所有写操作遵循“先经 {@link CustomerAccessAuthorizer} 加行锁锁定父表 crm_customer、再读写子表 crm_contact”的加锁顺序，
+ * 主联系人唯一性与递补规则由一等公民领域集合 {@link CustomerContacts} 维护。
  */
 @Service
 @RequiredArgsConstructor
 public class ContactApplicationService {
 
-    private final CustomerApplicationService customerService;
+    private final CustomerAccessAuthorizer accessAuthorizer;
     private final CustomerQueryPort customerQueries;
     private final ContactRepository contactRepository;
     private final ContactQueryPort contactQueries;
@@ -42,8 +44,7 @@ public class ContactApplicationService {
 
     /**
      * 为指定客户新增联系人：
-     * 校验客户处于私海且有写权限；若客户名下尚无联系人，自动将首个联系人设为主联系人；
-     * 若已有主联系人且本次指定为主联系人，则同事务将原主联系人降为普通联系人。
+     * 校验客户处于私海且有写权限，由 {@link CustomerContacts} 判定是否设为主联系人及需要降级的原主联系人。
      */
     public long createContact(ContactCreateCommand command) {
         if (command == null) {
@@ -54,31 +55,21 @@ public class ContactApplicationService {
                 command.mobile(), command.whatsapp(), command.remark());
 
         return writeTransactions.required(() -> {
-            customerService.lockWritablePrivateCustomer(command.customerId());
-            List<Contact> existingContacts = contactRepository.lockActiveByCustomerId(command.customerId());
-            boolean hasAnyPrimary = existingContacts.stream().anyMatch(Contact::primaryContact);
+            accessAuthorizer.lockWritablePrivateCustomer(command.customerId());
+            CustomerContacts roster = CustomerContacts.of(
+                    command.customerId(),
+                    contactRepository.lockActiveByCustomerId(command.customerId()));
+            var decision = roster.decideForNewContact(command.primaryContact());
 
             Instant now = clock.instant();
             long operator = operatorResolver.resolve();
-            boolean makePrimary;
-            if (existingContacts.isEmpty() || !hasAnyPrimary) {
-                makePrimary = true;
-            } else if (Boolean.TRUE.equals(command.primaryContact())) {
-                makePrimary = true;
-                for (Contact existing : existingContacts) {
-                    if (existing.primaryContact()) {
-                        existing.markPrimary(false);
-                        contactRepository.update(existing, operator, now);
-                    }
-                }
-            } else {
-                makePrimary = false;
+            for (Contact demoted : decision.demotedContacts()) {
+                contactRepository.update(demoted, operator, now);
             }
-
             Contact contact = Contact.create(
                     command.customerId(), command.name(), command.title(),
                     command.email(), command.mobile(), command.whatsapp(),
-                    makePrimary, command.remark());
+                    decision.primaryForNewContact(), command.remark());
             return contactRepository.create(contact, operator, now);
         });
     }
@@ -101,7 +92,7 @@ public class ContactApplicationService {
         return writeTransactions.required(() -> {
             ContactView view = contactQueries.getContact(command.id())
                     .orElseThrow(() -> new BusinessException(CustomerErrorCodes.CONTACT_NOT_FOUND));
-            customerService.lockWritablePrivateCustomer(view.customerId());
+            accessAuthorizer.lockWritablePrivateCustomer(view.customerId());
             Contact contact = contactRepository.lockById(command.id())
                     .orElseThrow(() -> new BusinessException(CustomerErrorCodes.CONTACT_NOT_FOUND));
             contact.updateProfile(
@@ -124,7 +115,7 @@ public class ContactApplicationService {
         writeTransactions.required(() -> {
             ContactView view = contactQueries.getContact(id)
                     .orElseThrow(() -> new BusinessException(CustomerErrorCodes.CONTACT_NOT_FOUND));
-            customerService.lockWritablePrivateCustomer(view.customerId());
+            accessAuthorizer.lockWritablePrivateCustomer(view.customerId());
             Contact target = contactRepository.lockById(id)
                     .orElseThrow(() -> new BusinessException(CustomerErrorCodes.CONTACT_NOT_FOUND));
             Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
@@ -133,10 +124,10 @@ public class ContactApplicationService {
                 throw new BusinessException(CustomerErrorCodes.CONTACT_NOT_FOUND);
             }
             if (target.primaryContact()) {
-                List<Contact> remaining = contactRepository.lockActiveByCustomerId(target.customerId());
-                if (!remaining.isEmpty() && remaining.stream().noneMatch(Contact::primaryContact)) {
-                    Contact promoted = remaining.getFirst();
-                    promoted.markPrimary(true);
+                CustomerContacts remainingRoster = CustomerContacts.of(
+                        target.customerId(),
+                        contactRepository.lockActiveByCustomerId(target.customerId()));
+                for (Contact promoted : remainingRoster.promoteEarliestIfNoPrimaryRemains()) {
                     contactRepository.update(promoted, operator, now);
                 }
             }
@@ -145,9 +136,6 @@ public class ContactApplicationService {
 
     /**
      * 将指定联系人设为所属客户的主联系人，同事务将原主联系人降为普通联系人。
-     *
-     * @param contactId          目标联系人 ID
-     * @param expectedCustomerId 可选校验的所属客户 ID（非 null 且不匹配时抛 CONTACT_CUSTOMER_MISMATCH）
      */
     public boolean setPrimaryContact(long contactId, Long expectedCustomerId) {
         if (contactId <= 0) {
@@ -159,27 +147,16 @@ public class ContactApplicationService {
             if (expectedCustomerId != null && view.customerId() != expectedCustomerId) {
                 throw new BusinessException(CustomerErrorCodes.CONTACT_CUSTOMER_MISMATCH);
             }
-            customerService.lockWritablePrivateCustomer(view.customerId());
-            List<Contact> contacts = contactRepository.lockActiveByCustomerId(view.customerId());
-            Contact target = contacts.stream()
-                    .filter(item -> item.persistedId() == contactId)
-                    .findFirst()
-                    .orElseThrow(() -> new BusinessException(CustomerErrorCodes.CONTACT_NOT_FOUND));
-            if (expectedCustomerId != null && target.customerId() != expectedCustomerId) {
-                throw new BusinessException(CustomerErrorCodes.CONTACT_CUSTOMER_MISMATCH);
-            }
+            accessAuthorizer.lockWritablePrivateCustomer(view.customerId());
+            CustomerContacts roster = CustomerContacts.of(
+                    view.customerId(),
+                    contactRepository.lockActiveByCustomerId(view.customerId()));
+            List<Contact> mutated = roster.switchPrimaryTo(contactId, expectedCustomerId);
 
             Instant now = clock.instant();
             long operator = operatorResolver.resolve();
-            for (Contact contact : contacts) {
-                if (contact.persistedId() != contactId && contact.primaryContact()) {
-                    contact.markPrimary(false);
-                    contactRepository.update(contact, operator, now);
-                }
-            }
-            if (!target.primaryContact()) {
-                target.markPrimary(true);
-                contactRepository.update(target, operator, now);
+            for (Contact contact : mutated) {
+                contactRepository.update(contact, operator, now);
             }
             return true;
         });
@@ -197,7 +174,7 @@ public class ContactApplicationService {
                 .orElseThrow(() -> new BusinessException(CustomerErrorCodes.CONTACT_NOT_FOUND));
         CustomerView customer = customerQueries.getCustomer(contact.customerId())
                 .orElseThrow(() -> new BusinessException(CustomerErrorCodes.CUSTOMER_NOT_FOUND));
-        customerService.checkReadPermissionAndResolveLevel(customer);
+        accessAuthorizer.checkReadPermissionAndResolveLevel(customer);
         return contact;
     }
 
@@ -211,7 +188,7 @@ public class ContactApplicationService {
         }
         CustomerView customer = customerQueries.getCustomer(customerId)
                 .orElseThrow(() -> new BusinessException(CustomerErrorCodes.CUSTOMER_NOT_FOUND));
-        customerService.checkReadPermissionAndResolveLevel(customer);
+        accessAuthorizer.checkReadPermissionAndResolveLevel(customer);
         return List.copyOf(contactQueries.listByCustomerId(customerId));
     }
 

@@ -24,17 +24,7 @@ import com.codecodify.crm.core.modules.system.api.auth.CurrentUserAccessor;
 import com.codecodify.crm.core.modules.system.api.auth.LoginUser;
 import com.codecodify.crm.core.modules.system.api.datapermission.BizMemberDto;
 import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
-import com.codecodify.crm.core.modules.system.api.datapermission.ResourcePermissionContext;
-import com.codecodify.crm.core.modules.system.api.dept.DeptApi;
-import com.codecodify.crm.core.modules.system.api.dept.DeptDto;
-import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
-import com.codecodify.crm.core.modules.system.api.sensitive.MaskingMode;
-import com.codecodify.crm.core.modules.system.api.sensitive.SensitiveFormatter;
-import com.codecodify.crm.core.modules.system.api.sensitive.SensitiveType;
-import com.codecodify.crm.core.modules.system.api.user.UserApi;
-import com.codecodify.crm.core.modules.system.api.user.UserDto;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,16 +38,12 @@ import java.util.Optional;
 
 /**
  * 客户管理应用服务，负责客户建档、局部更新、删除校验、详情查询、场景分页与脱敏导出。
+ * 访问权限校验与 CSV 格式化分别委派给同包内聚组件 {@link CustomerAccessAuthorizer} 与 {@link CustomerCsvExporter}。
  */
 @Service
 @RequiredArgsConstructor
 public class CustomerApplicationService {
 
-    static final String BIZ_TYPE_CUSTOMER = "customer";
-    static final String PERM_CUSTOMER_QUERY = "customer:customer:query";
-    static final String PERM_CUSTOMER_UPDATE = "customer:customer:update";
-    static final String PERM_POOL_QUERY = "customer:pool:query";
-    static final String PERM_CONTACT_PLAIN = "customer:contact:plain";
     static final int EXPORT_MAX_ROWS = 2_000;
 
     private final CustomerRepository customerRepository;
@@ -65,14 +51,12 @@ public class CustomerApplicationService {
     private final ContactRepository contactRepository;
     private final ContactQueryPort contactQueries;
     private final List<CustomerReferenceDeleteGuard> deleteGuards;
-    private final UserApi userApi;
-    private final DeptApi deptApi;
     private final CurrentUserAccessor currentUserAccessor;
-    private final PermissionChecker permissionChecker;
     private final DataPermissionApi dataPermissionApi;
-    private final SensitiveFormatter sensitiveFormatter;
     private final CustomerAuditOperatorResolver operatorResolver;
     private final CustomerProfileValidator profileValidator;
+    private final CustomerAccessAuthorizer accessAuthorizer;
+    private final CustomerCsvExporter csvExporter;
     private final CustomerWriteTransactions writeTransactions;
     private final Clock clock;
 
@@ -96,8 +80,7 @@ public class CustomerApplicationService {
                     initialContact.mobile(), initialContact.whatsapp(), initialContact.remark());
         }
 
-        long ownerUserId = resolveTargetOwnerId(command.ownerUserId());
-        Long deptId = validateAndResolveOwnerDept(ownerUserId);
+        var assignment = accessAuthorizer.resolveAndValidateOwner(command.ownerUserId());
 
         return writeTransactions.required(() -> {
             Instant now = clock.instant();
@@ -105,7 +88,8 @@ public class CustomerApplicationService {
             Customer customer = Customer.createPrivate(
                     command.name(), command.website(), command.countryCode(),
                     level, stage, command.source(), command.tags(),
-                    ownerUserId, deptId, now, command.contactNextTime(), command.remark());
+                    assignment.ownerUserId(), assignment.deptId(),
+                    now, command.contactNextTime(), command.remark());
             long customerId = customerRepository.create(customer, operator, now);
             if (initialContact != null) {
                 Contact primary = Contact.create(
@@ -140,9 +124,7 @@ public class CustomerApplicationService {
         }
 
         return writeTransactions.required(() -> {
-            Customer customer = lockCustomerOrThrow(command.id());
-            customer.assertInPrivatePool();
-            dataPermissionApi.checkWritePermission(toPermissionContext(customer), PERM_CUSTOMER_UPDATE);
+            Customer customer = accessAuthorizer.lockWritablePrivateCustomer(command.id());
             customer.updateProfile(
                     command.name(), command.website(), command.countryCode(),
                     command.level(), command.stage(), command.source(),
@@ -162,9 +144,7 @@ public class CustomerApplicationService {
             throw new InvalidParameterException("id 必须大于 0");
         }
         writeTransactions.required(() -> {
-            Customer customer = lockCustomerOrThrow(id);
-            customer.assertInPrivatePool();
-            dataPermissionApi.checkWritePermission(toPermissionContext(customer), PERM_CUSTOMER_UPDATE);
+            Customer customer = accessAuthorizer.lockWritablePrivateCustomer(id);
             customer.assertDeletable();
             if (contactRepository.existsActiveByCustomerIdForUpdate(id)) {
                 throw new BusinessException(CustomerErrorCodes.CUSTOMER_HAS_CONTACTS);
@@ -176,8 +156,8 @@ public class CustomerApplicationService {
             if (!customerRepository.delete(id, operatorResolver.resolve(), now)) {
                 throw new BusinessException(CustomerErrorCodes.CUSTOMER_NOT_FOUND);
             }
-            for (BizMemberDto member : dataPermissionApi.getMembers(BIZ_TYPE_CUSTOMER, id)) {
-                dataPermissionApi.removeMember(BIZ_TYPE_CUSTOMER, id, member.userId());
+            for (BizMemberDto member : dataPermissionApi.getMembers(CustomerAccessAuthorizer.BIZ_TYPE_CUSTOMER, id)) {
+                dataPermissionApi.removeMember(CustomerAccessAuthorizer.BIZ_TYPE_CUSTOMER, id, member.userId());
             }
         });
     }
@@ -193,7 +173,7 @@ public class CustomerApplicationService {
         }
         CustomerView customer = customerQueries.getCustomer(id)
                 .orElseThrow(() -> new BusinessException(CustomerErrorCodes.CUSTOMER_NOT_FOUND));
-        Integer myPermissionLevel = checkReadPermissionAndResolveLevel(customer);
+        Integer myPermissionLevel = accessAuthorizer.checkReadPermissionAndResolveLevel(customer);
         ContactView primary = contactQueries.findPrimaryByCustomerId(id).orElse(null);
         return customer.withPrimaryContactAndPermission(primary, myPermissionLevel);
     }
@@ -228,36 +208,7 @@ public class CustomerApplicationService {
         Map<Long, ContactView> primaries = customers.isEmpty()
                 ? Map.of()
                 : contactQueries.findPrimariesByCustomerIds(customers.stream().map(CustomerView::id).toList());
-
-        StringBuilder csv = new StringBuilder(256 + customers.size() * 128);
-        csv.append("客户ID,客户名称,网站,国家/地区,客户等级,客户阶段,客户来源,标签,负责人ID,是否成交,主联系人,主联系人邮箱,主联系人电话,主联系人WhatsApp\n");
-        for (CustomerView customer : customers) {
-            ContactView primary = primaries.get(customer.id());
-            String contactName = primary == null ? null : primary.name();
-            String maskedEmail = primary == null ? null
-                    : sensitiveFormatter.format(SensitiveType.EMAIL, primary.email(), MaskingMode.ALWAYS_MASKED, PERM_CONTACT_PLAIN);
-            String maskedMobile = primary == null ? null
-                    : sensitiveFormatter.format(SensitiveType.MOBILE, primary.mobile(), MaskingMode.ALWAYS_MASKED, PERM_CONTACT_PLAIN);
-            String maskedWhatsapp = primary == null ? null
-                    : sensitiveFormatter.format(SensitiveType.WHATSAPP, primary.whatsapp(), MaskingMode.ALWAYS_MASKED, PERM_CONTACT_PLAIN);
-
-            appendCsvCell(csv, Long.toString(customer.id()), false);
-            appendCsvCell(csv, customer.name(), true);
-            appendCsvCell(csv, customer.website(), true);
-            appendCsvCell(csv, customer.countryCode(), true);
-            appendCsvCell(csv, customer.level(), true);
-            appendCsvCell(csv, customer.stage(), true);
-            appendCsvCell(csv, customer.source(), true);
-            appendCsvCell(csv, customer.tags(), true);
-            appendCsvCell(csv, customer.ownerUserId() == null ? null : Long.toString(customer.ownerUserId()), true);
-            appendCsvCell(csv, Boolean.toString(customer.dealStatus()), true);
-            appendCsvCell(csv, contactName, true);
-            appendCsvCell(csv, maskedEmail, true);
-            appendCsvCell(csv, maskedMobile, true);
-            appendCsvCell(csv, maskedWhatsapp, true);
-            csv.append('\n');
-        }
-        return csv.toString();
+        return csvExporter.export(customers, primaries);
     }
 
     /** 供跨模块 CustomerApi 按主键查询单个未删除客户。 */
@@ -286,7 +237,7 @@ public class CustomerApplicationService {
     /** 供跨模块 CustomerApi 标记客户已成交（若等级低于 B 则自动升为 B）。 */
     public void markCustomerDealt(long customerId) {
         writeTransactions.required(() -> {
-            Customer customer = lockCustomerOrThrow(customerId);
+            Customer customer = accessAuthorizer.lockCustomerOrThrow(customerId);
             customer.markDealt();
             if (!customerRepository.updateSystemState(customer, operatorResolver.resolve(), clock.instant())) {
                 throw new BusinessException(CustomerErrorCodes.CUSTOMER_NOT_FOUND);
@@ -300,7 +251,7 @@ public class CustomerApplicationService {
             throw new InvalidParameterException("followUpTime 不能为空");
         }
         writeTransactions.required(() -> {
-            Customer customer = lockCustomerOrThrow(customerId);
+            Customer customer = accessAuthorizer.lockCustomerOrThrow(customerId);
             customer.recordFollowUp(followUpTime, nextContactTime);
             if (!customerRepository.updateSystemState(customer, operatorResolver.resolve(), clock.instant())) {
                 throw new BusinessException(CustomerErrorCodes.CUSTOMER_NOT_FOUND);
@@ -316,62 +267,6 @@ public class CustomerApplicationService {
         return 0;
     }
 
-    /** 校验当前用户对指定客户的读权限，并返回权限级别（0 负责人 / 10 读写成员 / 20 只读成员 / null）。 */
-    Integer checkReadPermissionAndResolveLevel(CustomerView customer) {
-        if (customer.ownerUserId() != null) {
-            ResourcePermissionContext ctx = new ResourcePermissionContext(
-                    BIZ_TYPE_CUSTOMER, customer.id(), customer.ownerUserId(), customer.deptId());
-            dataPermissionApi.checkReadPermission(ctx, PERM_CUSTOMER_QUERY);
-            return dataPermissionApi.getMyPermissionLevel(ctx);
-        }
-        if (!permissionChecker.hasPermission(PERM_CUSTOMER_QUERY)
-                && !permissionChecker.hasPermission(PERM_POOL_QUERY)) {
-            throw new AccessDeniedException("缺少公海或客户查看权限");
-        }
-        return null;
-    }
-
-    /** 加行锁读取私海客户并校验写权限，供客户与联系人写操作共用。 */
-    Customer lockWritablePrivateCustomer(long customerId) {
-        Customer customer = lockCustomerOrThrow(customerId);
-        customer.assertInPrivatePool();
-        dataPermissionApi.checkWritePermission(toPermissionContext(customer), PERM_CUSTOMER_UPDATE);
-        return customer;
-    }
-
-    private Customer lockCustomerOrThrow(long id) {
-        return customerRepository.lockById(id)
-                .orElseThrow(() -> new BusinessException(CustomerErrorCodes.CUSTOMER_NOT_FOUND));
-    }
-
-    private long resolveTargetOwnerId(Long requestedOwnerId) {
-        if (requestedOwnerId != null) {
-            return requestedOwnerId;
-        }
-        long currentId = operatorResolver.resolve();
-        if (currentId <= 0) {
-            throw new InvalidParameterException("未指定负责人且当前无登录用户上下文");
-        }
-        return currentId;
-    }
-
-    private Long validateAndResolveOwnerDept(long ownerUserId) {
-        UserDto owner = userApi.getUser(ownerUserId)
-                .orElseThrow(() -> new BusinessException(CustomerErrorCodes.CUSTOMER_TARGET_OWNER_INVALID));
-        if (owner.status() != 0) {
-            throw new BusinessException(CustomerErrorCodes.CUSTOMER_TARGET_OWNER_INVALID);
-        }
-        Long deptId = owner.deptId();
-        if (deptId != null) {
-            DeptDto dept = deptApi.getDept(deptId)
-                    .orElseThrow(() -> new BusinessException(CustomerErrorCodes.CUSTOMER_TARGET_OWNER_INVALID));
-            if (dept.status() != 0) {
-                throw new BusinessException(CustomerErrorCodes.CUSTOMER_TARGET_OWNER_INVALID);
-            }
-        }
-        return deptId;
-    }
-
     private static CustomerPageQuery normalizeAndValidatePageQuery(CustomerPageQuery query) {
         CustomerPageQuery effective = query == null ? CustomerPageQuery.defaultQuery() : query;
         if (effective.level() != null && !effective.level().isBlank()) {
@@ -381,50 +276,5 @@ public class CustomerApplicationService {
             CustomerStage.fromCode(effective.stage());
         }
         return effective;
-    }
-
-    private static ResourcePermissionContext toPermissionContext(Customer customer) {
-        return new ResourcePermissionContext(
-                BIZ_TYPE_CUSTOMER, customer.persistedId(), customer.ownerUserId(), customer.deptId());
-    }
-
-    private static void appendCsvCell(StringBuilder sb, String value, boolean prependComma) {
-        if (prependComma) {
-            sb.append(',');
-        }
-        if (value == null || value.isEmpty()) {
-            return;
-        }
-        String safe = switch (value.charAt(0)) {
-            case '=', '-', '@' -> "'" + value;
-            case '+' -> isMaskedPhone(value) ? value : "'" + value;
-            default -> value;
-        };
-        boolean needsQuotes = safe.indexOf(',') >= 0 || safe.indexOf('"') >= 0
-                || safe.indexOf('\n') >= 0 || safe.indexOf('\r') >= 0;
-        if (!needsQuotes) {
-            sb.append(safe);
-            return;
-        }
-        sb.append('"');
-        for (int i = 0; i < safe.length(); i++) {
-            char ch = safe.charAt(i);
-            if (ch == '"') {
-                sb.append("\"\"");
-            } else {
-                sb.append(ch);
-            }
-        }
-        sb.append('"');
-    }
-
-    private static boolean isMaskedPhone(String text) {
-        for (int i = 1; i < text.length(); i++) {
-            char ch = text.charAt(i);
-            if (!(Character.isDigit(ch) || ch == '*' || ch == ' ' || ch == '-')) {
-                return false;
-            }
-        }
-        return true;
     }
 }

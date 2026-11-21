@@ -27,7 +27,7 @@ public class ContactPersistenceAdapter implements ContactRepository, ContactQuer
 
     @Override
     public Optional<Contact> lockById(long id) {
-        return Optional.ofNullable(mapper.selectByIdForUpdate(id)).map(ContactPersistenceAdapter::toDomain);
+        return Optional.ofNullable(mapper.selectByIdForUpdate(id)).map(ContactPO::toDomain);
     }
 
     @Override
@@ -83,26 +83,26 @@ public class ContactPersistenceAdapter implements ContactRepository, ContactQuer
     @Override
     public List<Contact> lockActiveByCustomerId(long customerId) {
         return mapper.selectActiveByCustomerIdForUpdate(customerId).stream()
-                .map(ContactPersistenceAdapter::toDomain)
+                .map(ContactPO::toDomain)
                 .toList();
     }
 
     @Override
     public Optional<ContactView> getContact(long id) {
-        return Optional.ofNullable(mapper.selectById(id)).map(ContactPersistenceAdapter::toView);
+        return Optional.ofNullable(mapper.selectById(id)).map(ContactPO::toView);
     }
 
     @Override
     public List<ContactView> listByCustomerId(long customerId) {
         return mapper.selectByCustomerId(customerId).stream()
-                .map(ContactPersistenceAdapter::toView)
+                .map(ContactPO::toView)
                 .toList();
     }
 
     @Override
     public Optional<ContactView> findPrimaryByCustomerId(long customerId) {
         return Optional.ofNullable(mapper.selectPrimaryByCustomerId(customerId))
-                .map(ContactPersistenceAdapter::toView);
+                .map(ContactPO::toView);
     }
 
     @Override
@@ -113,39 +113,8 @@ public class ContactPersistenceAdapter implements ContactRepository, ContactQuer
         List<ContactPO> rows = mapper.selectPrimariesByCustomerIds(Set.copyOf(customerIds));
         Map<Long, ContactView> result = new LinkedHashMap<>();
         for (ContactPO row : rows) {
-            result.putIfAbsent(row.getCustomerId(), toView(row));
+            result.putIfAbsent(row.getCustomerId(), row.toView());
         }
         return Map.copyOf(result);
-    }
-
-    private static Contact toDomain(ContactPO row) {
-        return Contact.restore(
-                row.getId(),
-                row.getCustomerId(),
-                row.getName(),
-                row.getTitle(),
-                row.getEmail(),
-                row.getNormalizedEmail(),
-                row.getEmailDomain(),
-                row.getMobile(),
-                row.getNormalizedMobile(),
-                row.getWhatsapp(),
-                row.getNormalizedWhatsapp(),
-                Boolean.TRUE.equals(row.getPrimaryContact()),
-                row.getRemark());
-    }
-
-    private static ContactView toView(ContactPO row) {
-        return new ContactView(
-                row.getId(),
-                row.getCustomerId(),
-                row.getName(),
-                row.getTitle(),
-                row.getEmail(),
-                row.getMobile(),
-                row.getWhatsapp(),
-                Boolean.TRUE.equals(row.getPrimaryContact()),
-                row.getRemark(),
-                row.getCreateTime());
     }
 }

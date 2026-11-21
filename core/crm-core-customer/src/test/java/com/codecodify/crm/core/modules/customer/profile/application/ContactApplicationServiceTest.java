@@ -13,8 +13,13 @@ import com.codecodify.crm.core.modules.customer.profile.domain.model.Customer;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.CustomerLevel;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.CustomerStage;
 import com.codecodify.crm.core.modules.customer.profile.domain.repository.ContactRepository;
+import com.codecodify.crm.core.modules.customer.profile.domain.repository.CustomerRepository;
 import com.codecodify.crm.core.modules.customer.support.audit.CustomerAuditOperatorResolver;
 import com.codecodify.crm.core.modules.customer.support.transaction.CustomerWriteTransactions;
+import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
+import com.codecodify.crm.core.modules.system.api.dept.DeptApi;
+import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
+import com.codecodify.crm.core.modules.system.api.user.UserApi;
 import jakarta.validation.Validation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,10 +48,14 @@ class ContactApplicationServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-11-21T10:00:00Z");
 
-    private final CustomerApplicationService customerService = mock(CustomerApplicationService.class);
+    private final CustomerRepository customerRepository = mock(CustomerRepository.class);
     private final CustomerQueryPort customerQueries = mock(CustomerQueryPort.class);
     private final ContactRepository contactRepository = mock(ContactRepository.class);
     private final ContactQueryPort contactQueries = mock(ContactQueryPort.class);
+    private final UserApi userApi = mock(UserApi.class);
+    private final DeptApi deptApi = mock(DeptApi.class);
+    private final PermissionChecker permissionChecker = mock(PermissionChecker.class);
+    private final DataPermissionApi dataPermissionApi = mock(DataPermissionApi.class);
     private final CustomerAuditOperatorResolver operatorResolver = () -> 10L;
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
@@ -57,15 +66,17 @@ class ContactApplicationServiceTest {
         PlatformTransactionManager tm = mock(PlatformTransactionManager.class);
         when(tm.getTransaction(any())).thenAnswer(_ -> new SimpleTransactionStatus());
         var validator = new CustomerProfileValidator(Validation.buildDefaultValidatorFactory().getValidator());
+        var accessAuthorizer = new CustomerAccessAuthorizer(
+                customerRepository, userApi, deptApi, permissionChecker, dataPermissionApi, operatorResolver);
         service = new ContactApplicationService(
-                customerService, customerQueries, contactRepository, contactQueries,
+                accessAuthorizer, customerQueries, contactRepository, contactQueries,
                 operatorResolver, validator, new CustomerWriteTransactions(tm), clock);
 
         Customer privateCustomer = Customer.restore(
                 1001L, "Acme", "acme", null, null, "DE",
                 CustomerLevel.C, CustomerStage.POTENTIAL, null, null,
                 10L, 100L, NOW, null, null, null, 0L, false, false, null, null, null);
-        when(customerService.lockWritablePrivateCustomer(1001L)).thenReturn(privateCustomer);
+        when(customerRepository.lockById(1001L)).thenReturn(Optional.of(privateCustomer));
     }
 
     @Test

@@ -9,8 +9,6 @@ import com.codecodify.crm.core.modules.customer.profile.application.dto.Customer
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerView;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.Customer;
-import com.codecodify.crm.core.modules.customer.profile.domain.model.CustomerLevel;
-import com.codecodify.crm.core.modules.customer.profile.domain.model.CustomerStage;
 import com.codecodify.crm.core.modules.customer.profile.domain.repository.CustomerRepository;
 import com.codecodify.crm.core.modules.customer.support.persistence.CustomerSqlLikes;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +32,7 @@ public class CustomerPersistenceAdapter implements CustomerRepository, CustomerQ
 
     @Override
     public Optional<Customer> lockById(long id) {
-        return Optional.ofNullable(mapper.selectByIdForUpdate(id)).map(CustomerPersistenceAdapter::toDomain);
+        return Optional.ofNullable(mapper.selectByIdForUpdate(id)).map(CustomerPO::toDomain);
     }
 
     @Override
@@ -110,7 +108,7 @@ public class CustomerPersistenceAdapter implements CustomerRepository, CustomerQ
 
     @Override
     public Optional<CustomerView> getCustomer(long id) {
-        return Optional.ofNullable(mapper.selectRawById(id)).map(CustomerPersistenceAdapter::toView);
+        return Optional.ofNullable(mapper.selectRawById(id)).map(CustomerPO::toView);
     }
 
     @Override
@@ -118,7 +116,7 @@ public class CustomerPersistenceAdapter implements CustomerRepository, CustomerQ
         if (ids == null || ids.isEmpty()) {
             return List.of();
         }
-        return mapper.selectRawByIds(Set.copyOf(ids)).stream().map(CustomerPersistenceAdapter::toView).toList();
+        return mapper.selectRawByIds(Set.copyOf(ids)).stream().map(CustomerPO::toView).toList();
     }
 
     @Override
@@ -128,7 +126,7 @@ public class CustomerPersistenceAdapter implements CustomerRepository, CustomerQ
         Page<CustomerPO> page = mapper.selectPage(Page.of(query.pageNo(), query.pageSize()), condition);
         return new CustomerPageView(
                 page.getTotal(),
-                page.getRecords().stream().map(CustomerPersistenceAdapter::toView).toList());
+                page.getRecords().stream().map(CustomerPO::toView).toList());
     }
 
     @Override
@@ -136,7 +134,7 @@ public class CustomerPersistenceAdapter implements CustomerRepository, CustomerQ
         CustomerPageQuery query = request == null ? CustomerPageQuery.defaultQuery() : request;
         LambdaQueryWrapper<CustomerPO> condition = buildPrivateCustomerQuery(query, currentUserId);
         Page<CustomerPO> page = mapper.selectPage(Page.of(1, maxRows, false), condition);
-        return page.getRecords().stream().map(CustomerPersistenceAdapter::toView).toList();
+        return page.getRecords().stream().map(CustomerPO::toView).toList();
     }
 
     private static LambdaQueryWrapper<CustomerPO> buildPrivateCustomerQuery(
@@ -186,59 +184,5 @@ public class CustomerPersistenceAdapter implements CustomerRepository, CustomerQ
 
     private static String normalizeUpper(String text) {
         return text == null ? null : text.trim().toUpperCase(Locale.ROOT);
-    }
-
-    private static Customer toDomain(CustomerPO row) {
-        return Customer.restore(
-                row.getId(),
-                row.getName(),
-                row.getNormalizedName(),
-                row.getWebsite(),
-                row.getDomain(),
-                row.getCountryCode(),
-                CustomerLevel.fromCodeOrDefault(row.getLevel()),
-                CustomerStage.fromCodeOrDefault(row.getStage()),
-                row.getSource(),
-                row.getTags(),
-                row.getOwnerUserId(),
-                row.getDeptId(),
-                row.getOwnerTime(),
-                row.getPreOwnerUserId(),
-                row.getPoolEnteredTime(),
-                row.getPoolReason(),
-                row.getPoolGroupId() == null ? 0L : row.getPoolGroupId(),
-                Boolean.TRUE.equals(row.getDealStatus()),
-                Boolean.TRUE.equals(row.getLockStatus()),
-                row.getContactLastTime(),
-                row.getContactNextTime(),
-                row.getRemark());
-    }
-
-    private static CustomerView toView(CustomerPO row) {
-        return new CustomerView(
-                row.getId(),
-                row.getName(),
-                row.getWebsite(),
-                row.getDomain(),
-                row.getCountryCode(),
-                row.getLevel(),
-                row.getStage(),
-                row.getSource(),
-                row.getTags(),
-                row.getOwnerUserId(),
-                row.getDeptId(),
-                row.getOwnerTime(),
-                row.getPreOwnerUserId(),
-                row.getPoolEnteredTime(),
-                row.getPoolReason(),
-                row.getPoolGroupId() == null ? 0L : row.getPoolGroupId(),
-                Boolean.TRUE.equals(row.getDealStatus()),
-                Boolean.TRUE.equals(row.getLockStatus()),
-                row.getContactLastTime(),
-                row.getContactNextTime(),
-                row.getRemark(),
-                row.getCreateTime(),
-                null,
-                null);
     }
 }

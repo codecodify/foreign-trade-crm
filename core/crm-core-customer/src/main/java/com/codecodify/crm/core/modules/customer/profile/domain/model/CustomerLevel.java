@@ -35,4 +35,17 @@ public enum CustomerLevel {
     public boolean isLowerThanB() {
         return this == C || this == D || this == E;
     }
+
+    /** 首次成交时的等级跃迁规则：低于 B 级自动提升为 B 级，A/B 级保持不变。 */
+    public CustomerLevel upgradeOnFirstDeal() {
+        return isLowerThanB() ? B : this;
+    }
+
+    /** 返回两个等级中优先级更高的等级（A > B > C > D > E）。 */
+    public CustomerLevel higherOf(CustomerLevel other) {
+        if (other == null) {
+            return this;
+        }
+        return this.ordinal() <= other.ordinal() ? this : other;
+    }
 }

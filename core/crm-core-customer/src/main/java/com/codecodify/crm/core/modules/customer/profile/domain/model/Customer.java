@@ -14,6 +14,7 @@ import java.util.Set;
 
 /**
  * 客户公司档案领域聚合根，纯 Java 实现并通过 {@link Change} 记录当次变更字段。
+ * 归属与公海状态由内聚值对象 {@link CustomerOwnership} 统一维护。
  */
 public final class Customer {
 
@@ -50,13 +51,7 @@ public final class Customer {
     private CustomerStage stage;
     private String source;
     private String tags;
-    private Long ownerUserId;
-    private Long deptId;
-    private Instant ownerTime;
-    private Long preOwnerUserId;
-    private Instant poolEnteredTime;
-    private String poolReason;
-    private final long poolGroupId;
+    private CustomerOwnership ownership;
     private boolean dealStatus;
     private boolean lockStatus;
     private Instant contactLastTime;
@@ -75,13 +70,7 @@ public final class Customer {
             CustomerStage stage,
             String source,
             String tags,
-            Long ownerUserId,
-            Long deptId,
-            Instant ownerTime,
-            Long preOwnerUserId,
-            Instant poolEnteredTime,
-            String poolReason,
-            long poolGroupId,
+            CustomerOwnership ownership,
             boolean dealStatus,
             boolean lockStatus,
             Instant contactLastTime,
@@ -97,13 +86,7 @@ public final class Customer {
         this.stage = stage;
         this.source = source;
         this.tags = tags;
-        this.ownerUserId = ownerUserId;
-        this.deptId = deptId;
-        this.ownerTime = truncateMillis(ownerTime);
-        this.preOwnerUserId = preOwnerUserId;
-        this.poolEnteredTime = truncateMillis(poolEnteredTime);
-        this.poolReason = poolReason;
-        this.poolGroupId = poolGroupId;
+        this.ownership = Objects.requireNonNull(ownership, "ownership 不能为空");
         this.dealStatus = dealStatus;
         this.lockStatus = lockStatus;
         this.contactLastTime = truncateMillis(contactLastTime);
@@ -125,12 +108,7 @@ public final class Customer {
             Instant ownerTime,
             Instant contactNextTime,
             String remark) {
-        if (ownerUserId <= 0) {
-            throw new InvalidParameterException("ownerUserId 必须大于 0");
-        }
-        if (ownerTime == null) {
-            throw new InvalidParameterException("ownerTime 不能为空");
-        }
+        CustomerOwnership initialOwnership = CustomerOwnership.newPrivate(ownerUserId, deptId, ownerTime);
         String validName = requireValidName(name);
         String normName = requireNormalizedName(validName);
         String validWebsite = normalizeOptionalText(website, MAX_WEBSITE_LENGTH, "website");
@@ -153,13 +131,7 @@ public final class Customer {
                 resolvedStage,
                 validSource,
                 validTags,
-                ownerUserId,
-                deptId,
-                ownerTime,
-                null,
-                null,
-                null,
-                0L,
+                initialOwnership,
                 false,
                 false,
                 null,
@@ -195,6 +167,8 @@ public final class Customer {
         if (id <= 0) {
             throw new InvalidParameterException("id 必须大于 0");
         }
+        CustomerOwnership restoredOwnership = new CustomerOwnership(
+                ownerUserId, deptId, ownerTime, preOwnerUserId, poolEnteredTime, poolReason, poolGroupId);
         return new Customer(
                 id,
                 name,
@@ -206,13 +180,7 @@ public final class Customer {
                 stage == null ? CustomerStage.POTENTIAL : stage,
                 source,
                 tags,
-                ownerUserId,
-                deptId,
-                ownerTime,
-                preOwnerUserId,
-                poolEnteredTime,
-                poolReason,
-                poolGroupId,
+                restoredOwnership,
                 dealStatus,
                 lockStatus,
                 contactLastTime,
@@ -329,10 +297,7 @@ public final class Customer {
             this.dealStatus = true;
             this.changes.add(Change.DEAL_STATUS);
         }
-        if (this.level.isLowerThanB()) {
-            this.level = CustomerLevel.B;
-            this.changes.add(Change.LEVEL);
-        }
+        changeLevel(this.level.upgradeOnFirstDeal());
     }
 
     /** 记录跟进时刻与可选的下次联系时刻。 */
@@ -346,19 +311,13 @@ public final class Customer {
             this.changes.add(Change.CONTACT_TIME);
         }
         if (nextContactTime != null) {
-            Instant truncatedNext = truncateMillis(nextContactTime);
-            if (!Objects.equals(this.contactNextTime, truncatedNext)) {
-                this.contactNextTime = truncatedNext;
-                this.changes.add(Change.CONTACT_TIME);
-            }
+            changeContactNextTime(nextContactTime);
         }
     }
 
     /** 校验客户当前处于私海；若在公海（ownerUserId == null）则拒绝直接修改。 */
     public void assertInPrivatePool() {
-        if (this.ownerUserId == null) {
-            throw new BusinessException(CustomerErrorCodes.CUSTOMER_IN_POOL_READ_ONLY);
-        }
+        ownership.assertInPrivatePool();
     }
 
     /** 校验客户是否允许删除：已成交或已锁定客户禁止删除。 */
@@ -418,32 +377,36 @@ public final class Customer {
         return tags;
     }
 
+    public CustomerOwnership ownership() {
+        return ownership;
+    }
+
     public Long ownerUserId() {
-        return ownerUserId;
+        return ownership.ownerUserId();
     }
 
     public Long deptId() {
-        return deptId;
+        return ownership.deptId();
     }
 
     public Instant ownerTime() {
-        return ownerTime;
+        return ownership.ownerTime();
     }
 
     public Long preOwnerUserId() {
-        return preOwnerUserId;
+        return ownership.preOwnerUserId();
     }
 
     public Instant poolEnteredTime() {
-        return poolEnteredTime;
+        return ownership.poolEnteredTime();
     }
 
     public String poolReason() {
-        return poolReason;
+        return ownership.poolReason();
     }
 
     public long poolGroupId() {
-        return poolGroupId;
+        return ownership.poolGroupId();
     }
 
     public boolean dealStatus() {

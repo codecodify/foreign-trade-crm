@@ -6,6 +6,7 @@ import com.codecodify.crm.core.modules.customer.CustomerErrorCodes;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -157,5 +158,28 @@ class CustomerAndContactDomainTest {
         assertThat(restored.normalizedEmail()).isEqualTo("hans.personal@gmail.com");
         assertThat(restored.emailDomain()).isNull();
         assertThat(restored.changes()).containsExactly(Contact.Change.EMAIL);
+    }
+
+    @Test
+    void customerOwnershipAndCustomerContactsEnforceInvariantsAndPrimaryOrchestration() {
+        CustomerOwnership privateOwnership = CustomerOwnership.newPrivate(10L, 100L, NOW);
+        assertThat(privateOwnership.isPrivate()).isTrue();
+        assertThat(privateOwnership.isInPool()).isFalse();
+
+        assertThat(CustomerLevel.D.upgradeOnFirstDeal()).isEqualTo(CustomerLevel.B);
+        assertThat(CustomerLevel.A.upgradeOnFirstDeal()).isEqualTo(CustomerLevel.A);
+        assertThat(CustomerLevel.C.higherOf(CustomerLevel.A)).isEqualTo(CustomerLevel.A);
+        assertThat(CustomerLevel.B.higherOf(CustomerLevel.E)).isEqualTo(CustomerLevel.B);
+
+        Contact c1 = Contact.restore(
+                2001L, 1001L, "First", null, null, null, null, null, null, null, null, true, null);
+        Contact c2 = Contact.restore(
+                2002L, 1001L, "Second", null, null, null, null, null, null, null, null, false, null);
+        CustomerContacts roster = CustomerContacts.of(1001L, List.of(c1, c2));
+
+        var switched = roster.switchPrimaryTo(2002L, 1001L);
+        assertThat(switched).containsExactly(c1, c2);
+        assertThat(c1.primaryContact()).isFalse();
+        assertThat(c2.primaryContact()).isTrue();
     }
 }

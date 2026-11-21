@@ -82,11 +82,13 @@ class CustomerApplicationServiceTest {
         PlatformTransactionManager tm = mock(PlatformTransactionManager.class);
         when(tm.getTransaction(any())).thenAnswer(_ -> new SimpleTransactionStatus());
         var validator = new CustomerProfileValidator(Validation.buildDefaultValidatorFactory().getValidator());
+        var accessAuthorizer = new CustomerAccessAuthorizer(
+                customerRepository, userApi, deptApi, permissionChecker, dataPermissionApi, operatorResolver);
+        var csvExporter = new CustomerCsvExporter(sensitiveFormatter);
         service = new CustomerApplicationService(
                 customerRepository, customerQueries, contactRepository, contactQueries,
-                List.of(deleteGuard), userApi, deptApi, currentUserAccessor, permissionChecker,
-                dataPermissionApi, sensitiveFormatter, operatorResolver, validator,
-                new CustomerWriteTransactions(tm), clock);
+                List.of(deleteGuard), currentUserAccessor, dataPermissionApi, operatorResolver,
+                validator, accessAuthorizer, csvExporter, new CustomerWriteTransactions(tm), clock);
     }
 
     @Test

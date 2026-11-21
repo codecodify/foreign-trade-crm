@@ -4,7 +4,10 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerView;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.Customer;
+import com.codecodify.crm.core.modules.customer.profile.domain.model.CustomerLevel;
+import com.codecodify.crm.core.modules.customer.profile.domain.model.CustomerStage;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -12,6 +15,7 @@ import java.time.Instant;
 
 /**
  * 客户公司表持久化对象，对应 crm_customer 表。
+ * 内聚承担与领域聚合 {@link Customer} 及只读视图 {@link CustomerView} 的双向映射职责。
  */
 @Getter
 @Setter
@@ -76,5 +80,59 @@ public class CustomerPO {
         row.updater = operator;
         row.updateTime = now;
         return row;
+    }
+
+    Customer toDomain() {
+        return Customer.restore(
+                id,
+                name,
+                normalizedName,
+                website,
+                domain,
+                countryCode,
+                CustomerLevel.fromCodeOrDefault(level),
+                CustomerStage.fromCodeOrDefault(stage),
+                source,
+                tags,
+                ownerUserId,
+                deptId,
+                ownerTime,
+                preOwnerUserId,
+                poolEnteredTime,
+                poolReason,
+                poolGroupId == null ? 0L : poolGroupId,
+                Boolean.TRUE.equals(dealStatus),
+                Boolean.TRUE.equals(lockStatus),
+                contactLastTime,
+                contactNextTime,
+                remark);
+    }
+
+    CustomerView toView() {
+        return new CustomerView(
+                id,
+                name,
+                website,
+                domain,
+                countryCode,
+                level,
+                stage,
+                source,
+                tags,
+                ownerUserId,
+                deptId,
+                ownerTime,
+                preOwnerUserId,
+                poolEnteredTime,
+                poolReason,
+                poolGroupId == null ? 0L : poolGroupId,
+                Boolean.TRUE.equals(dealStatus),
+                Boolean.TRUE.equals(lockStatus),
+                contactLastTime,
+                contactNextTime,
+                remark,
+                createTime,
+                null,
+                null);
     }
 }
