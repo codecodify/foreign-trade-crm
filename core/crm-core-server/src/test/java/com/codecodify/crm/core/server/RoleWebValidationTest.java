@@ -3,6 +3,7 @@ package com.codecodify.crm.core.server;
 import com.codecodify.crm.core.composition.support.web.WebErrorResponseHandler;
 import com.codecodify.crm.core.modules.system.role.adapter.web.RoleController;
 import com.codecodify.crm.core.modules.system.role.application.RoleManagementService;
+import com.codecodify.crm.core.modules.system.role.application.dto.AssignDataScopeCommand;
 import com.codecodify.crm.core.modules.system.role.application.dto.CreateRoleCommand;
 import com.codecodify.crm.core.modules.system.role.application.dto.UpdateRoleCommand;
 import org.junit.jupiter.api.Test;
@@ -79,5 +80,35 @@ class RoleWebValidationTest {
                                 """.formatted(name)))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(400));
         verifyNoInteractions(service);
+    }
+
+    @Test
+    void assignDataScopeDeptOk() throws Exception {
+        mvc.perform(put(ROLE_PATH + "/assign-data-scope-dept").contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "roleId": "2",
+                                    "dataScope": 2,
+                                    "deptIds": ["100", "101"]
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(service).assignDataScope(new AssignDataScopeCommand(2L, 2, java.util.Set.of(100L, 101L)));
+    }
+
+    @Test
+    void assignDataScopeDeptRejectsNegativeRoleId() throws Exception {
+        mvc.perform(put(ROLE_PATH + "/assign-data-scope-dept").contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "roleId": "-1",
+                                    "dataScope": 2,
+                                    "deptIds": ["100"]
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400));
     }
 }

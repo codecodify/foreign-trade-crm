@@ -106,4 +106,13 @@ public interface RoleMapper extends BaseMapper<RolePO> {
             """)
     int logicalDelete(@Param("id") long id, @Param("operator") long operator,
                       @Param("updateTime") java.time.Instant updateTime);
+
+    /** 更新角色的数据范围 (dataScope)。 */
+    @org.apache.ibatis.annotations.Update("""
+            UPDATE sys_role
+            SET data_scope = #{dataScope}, updater = #{operator}, update_time = #{updateTime}
+            WHERE id = #{id} AND deleted_millis = 0
+            """)
+    int updateDataScope(@Param("id") long id, @Param("dataScope") int dataScope,
+                        @Param("operator") long operator, @Param("updateTime") java.time.Instant updateTime);
 }

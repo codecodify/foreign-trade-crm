@@ -25,8 +25,31 @@ public interface RoleAssignmentPort {
     /** 逻辑删除角色的全部菜单关系；随角色删除同一事务执行。 */
     void logicalDeleteRoleMenus(long roleId, long operator, Instant now);
 
+    /** 逻辑删除指定菜单的全部角色授权关系；随菜单删除同一事务执行。 */
+    void logicalDeleteRoleMenusByMenu(long menuId, long operator, Instant now);
+
     /** 角色菜单分配差异写：移除集合逻辑删除，新增集合插入；空集合对应操作为空。 */
     void setRoleMenus(long roleId, Set<Long> removeMenuIds, Set<Long> addMenuIds, long operator, Instant now);
+
+    /** 新建菜单并返回雪花 ID。 */
+    long createMenu(long parentId, String name, int type, String perms, String path, String icon,
+                    int sort, int status, long operator, Instant now);
+
+    /** 更新菜单各项属性。 */
+    void updateMenu(long id, long parentId, String name, int type, String perms, String path, String icon,
+                    int sort, int status, long operator, Instant now);
+
+    /** 逻辑删除菜单并写审计。 */
+    void logicalDeleteMenu(long id, long operator, Instant now);
+
+    /** 角色自定义部门范围差异写：移除集合逻辑删除，新增集合插入；空集合对应操作为空。 */
+    void setRoleDepts(long roleId, Set<Long> removeDeptIds, Set<Long> addDeptIds, long operator, Instant now);
+
+    /** 逻辑删除角色的全部自定义部门关联；随角色删除或数据范围切换同一事务执行。 */
+    void logicalDeleteRoleDepts(long roleId, long operator, Instant now);
+
+    /** 更新角色的数据范围 (dataScope) 并写审计。 */
+    void updateRoleDataScope(long roleId, int dataScope, long operator, Instant now);
 
     /** 用户角色分配差异写：移除集合逻辑删除，新增集合插入；空集合对应操作为空。 */
     void setUserRoles(long userId, Set<Long> removeRoleIds, Set<Long> addRoleIds, long operator, Instant now);

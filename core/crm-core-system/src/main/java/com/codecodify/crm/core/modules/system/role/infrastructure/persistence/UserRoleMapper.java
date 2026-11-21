@@ -2,6 +2,7 @@ package com.codecodify.crm.core.modules.system.role.infrastructure.persistence;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.codecodify.crm.core.modules.system.role.application.dto.RoleGrant;
+import com.codecodify.crm.core.modules.system.role.application.dto.RoleScopeGrant;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -26,6 +27,17 @@ public interface UserRoleMapper extends BaseMapper<UserRolePO> {
             ORDER BY r.id
             """)
     List<RoleGrant> selectEnabledRoleGrants(@Param("userId") long userId);
+
+    /** 用户启用且有效授权的角色及其数据范围。 */
+    @Select("""
+            SELECT r.id AS id, r.code AS code, r.data_scope AS dataScope
+            FROM sys_user_role ur
+            JOIN sys_role r ON r.id = ur.role_id
+            WHERE ur.user_id = #{userId} AND ur.deleted_millis = 0
+              AND r.deleted_millis = 0 AND r.status = 0
+            ORDER BY r.id
+            """)
+    List<RoleScopeGrant> selectEnabledRoleScopeGrants(@Param("userId") long userId);
 
     /** 是否存在未删除的同一用户-角色授权。 */
     @Select("""

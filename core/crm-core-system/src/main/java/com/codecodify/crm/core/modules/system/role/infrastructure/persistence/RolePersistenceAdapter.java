@@ -6,8 +6,10 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.codecodify.crm.core.modules.system.role.application.dto.MenuRow;
 import com.codecodify.crm.core.modules.system.role.application.dto.MenuView;
 import com.codecodify.crm.core.modules.system.role.application.dto.RoleGrant;
+import com.codecodify.crm.core.modules.system.role.application.dto.RoleMenuRow;
 import com.codecodify.crm.core.modules.system.role.application.dto.RolePageQuery;
 import com.codecodify.crm.core.modules.system.role.application.dto.RolePageView;
+import com.codecodify.crm.core.modules.system.role.application.dto.RoleScopeGrant;
 import com.codecodify.crm.core.modules.system.role.application.dto.RoleSnapshot;
 import com.codecodify.crm.core.modules.system.role.application.dto.RoleView;
 import com.codecodify.crm.core.modules.system.role.application.port.RoleAssignmentPort;
@@ -32,6 +34,7 @@ public class RolePersistenceAdapter implements RoleQueryPort, RoleAssignmentPort
     private final MenuMapper menuMapper;
     private final UserRoleMapper userRoleMapper;
     private final RoleMenuMapper roleMenuMapper;
+    private final RoleDeptMapper roleDeptMapper;
 
     @Override
     public List<RoleGrant> findEnabledRoleGrants(long userId) {
@@ -240,6 +243,122 @@ public class RolePersistenceAdapter implements RoleQueryPort, RoleAssignmentPort
     @Override
     public void revokeAllUserRoles(long userId, long operator, Instant now) {
         userRoleMapper.logicalDeleteByUser(userId, operator, now.truncatedTo(ChronoUnit.MILLIS));
+    }
+
+    @Override
+    public Optional<MenuRow> lockMenuForUpdate(long id) {
+        return Optional.ofNullable(menuMapper.selectMenuRowByIdForUpdate(id));
+    }
+
+    @Override
+    public boolean hasActiveChildMenuForUpdate(long parentId) {
+        return menuMapper.selectActiveChildIdForUpdate(parentId) != null;
+    }
+
+    @Override
+    public Set<Long> findRoleDeptIds(long roleId) {
+        return Set.copyOf(roleDeptMapper.selectActiveDeptIds(roleId));
+    }
+
+    @Override
+    public List<RoleScopeGrant> findEnabledRoleScopeGrants(long userId) {
+        return userRoleMapper.selectEnabledRoleScopeGrants(userId);
+    }
+
+    @Override
+    public List<RoleMenuRow> findRoleGrantedMenuRows(Collection<Long> roleIds) {
+        if (roleIds == null || roleIds.isEmpty()) {
+            return List.of();
+        }
+        return menuMapper.selectRoleGrantedMenuRows(Set.copyOf(roleIds));
+    }
+
+    @Override
+    public Set<Long> findRoleDeptIdsByRoleIds(Collection<Long> roleIds) {
+        if (roleIds == null || roleIds.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(roleDeptMapper.selectActiveDeptIdsByRoleIds(Set.copyOf(roleIds)));
+    }
+
+    @Override
+    public Set<Long> lockActiveDeptIds(long roleId) {
+        return Set.copyOf(roleDeptMapper.selectActiveDeptIdsForUpdate(roleId));
+    }
+
+    @Override
+    public boolean hasActiveDeptReferenceForUpdate(long deptId) {
+        return roleDeptMapper.selectActiveBindingIdForUpdate(deptId) != null;
+    }
+
+    @Override
+    public long createMenu(long parentId, String name, int type, String perms, String path, String icon,
+                           int sort, int status, long operator, Instant now) {
+        Instant millis = now.truncatedTo(ChronoUnit.MILLIS);
+        var po = new MenuPO();
+        po.setId(IdWorker.getId());
+        po.setParentId(parentId);
+        po.setName(name);
+        po.setType(type);
+        po.setPerms(perms);
+        po.setPath(path);
+        po.setIcon(icon);
+        po.setSort(sort);
+        po.setStatus(status);
+        po.setCreator(operator);
+        po.setCreateTime(millis);
+        po.setUpdater(operator);
+        po.setUpdateTime(millis);
+        po.setDeletedMillis(0L);
+        if (menuMapper.insert(po) != 1 || po.getId() == null) {
+            throw new IllegalStateException("菜单插入未返回有效 ID");
+        }
+        return po.getId();
+    }
+
+    @Override
+    public void updateMenu(long id, long parentId, String name, int type, String perms, String path, String icon,
+                           int sort, int status, long operator, Instant now) {
+        Instant millis = now.truncatedTo(ChronoUnit.MILLIS);
+        menuMapper.updateMenuProfile(id, parentId, name, type, perms, path, icon, sort, status, operator, millis);
+    }
+
+    @Override
+    public void logicalDeleteMenu(long id, long operator, Instant now) {
+        Instant millis = now.truncatedTo(ChronoUnit.MILLIS);
+        menuMapper.logicalDelete(id, operator, millis);
+    }
+
+    @Override
+    public void logicalDeleteRoleMenusByMenu(long menuId, long operator, Instant now) {
+        Instant millis = now.truncatedTo(ChronoUnit.MILLIS);
+        roleMenuMapper.logicalDeleteByMenu(menuId, operator, millis);
+    }
+
+    @Override
+    public void setRoleDepts(long roleId, Set<Long> removeDeptIds, Set<Long> addDeptIds, long operator, Instant now) {
+        Instant millis = now.truncatedTo(ChronoUnit.MILLIS);
+        if (removeDeptIds != null && !removeDeptIds.isEmpty()) {
+            roleDeptMapper.logicalDeleteByDepts(roleId, removeDeptIds, operator, millis);
+        }
+        if (addDeptIds != null && !addDeptIds.isEmpty()) {
+            List<RoleDeptPO> rows = addDeptIds.stream()
+                    .map(deptId -> RoleDeptPO.of(IdWorker.getId(), roleId, deptId, operator, millis))
+                    .toList();
+            roleDeptMapper.insertBatch(rows);
+        }
+    }
+
+    @Override
+    public void logicalDeleteRoleDepts(long roleId, long operator, Instant now) {
+        Instant millis = now.truncatedTo(ChronoUnit.MILLIS);
+        roleDeptMapper.logicalDeleteByRole(roleId, operator, millis);
+    }
+
+    @Override
+    public void updateRoleDataScope(long roleId, int dataScope, long operator, Instant now) {
+        Instant millis = now.truncatedTo(ChronoUnit.MILLIS);
+        roleMapper.updateDataScope(roleId, dataScope, operator, millis);
     }
 
     private static RoleView toView(RolePO row) {

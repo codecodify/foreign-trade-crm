@@ -5,6 +5,8 @@ import com.codecodify.crm.core.modules.system.SystemErrorCodes;
 import com.codecodify.crm.core.modules.system.role.application.dto.EffectivePermissions;
 import com.codecodify.crm.core.modules.system.role.application.dto.MenuRow;
 import com.codecodify.crm.core.modules.system.role.application.dto.RoleGrant;
+import com.codecodify.crm.core.modules.system.role.application.dto.RoleMenuRow;
+import com.codecodify.crm.core.modules.system.role.application.dto.RoleScopeGrant;
 import com.codecodify.crm.core.modules.system.role.application.port.RoleAssignmentPort;
 import com.codecodify.crm.core.modules.system.role.application.port.RoleQueryPort;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +17,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -156,6 +159,53 @@ public class RolePermissionService {
     /** 计算单个角色当前能授予的有效权限串。调用方应处于写事务。 */
     public Set<String> effectivePermissionsOfRole(long roleId) {
         return effectivePermissionsOfMenus(queries.lockActiveMenuIds(roleId));
+    }
+
+    /**
+     * 查询用户当前启用且实际授予指定功能权限串的角色（校验菜单自身及全部祖先目录/菜单均启用）。
+     */
+    @Transactional(readOnly = true)
+    public List<RoleScopeGrant> findEffectiveRolesGranting(long userId, String permission) {
+        if (permission == null || permission.isBlank()) {
+            return List.of();
+        }
+        List<RoleScopeGrant> grants = queries.findEnabledRoleScopeGrants(userId);
+        if (grants.isEmpty()) {
+            return List.of();
+        }
+        List<Long> roleIds = grants.stream().map(RoleScopeGrant::id).toList();
+        List<RoleMenuRow> granted = queries.findRoleGrantedMenuRows(roleIds);
+        if (granted.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, MenuRow> byId = new HashMap<>();
+        for (MenuRow row : queries.findAllMenuRows()) {
+            byId.put(row.id(), row);
+        }
+        for (RoleMenuRow row : granted) {
+            byId.putIfAbsent(row.id(), row.toMenuRow());
+        }
+        Set<Long> matchedRoleIds = new HashSet<>();
+        for (RoleMenuRow row : granted) {
+            MenuRow menu = row.toMenuRow();
+            if (menu.hasPerm() && permission.equals(menu.perms())
+                    && MenuPermissionResolver.ancestorsAllEnabled(menu, byId)) {
+                matchedRoleIds.add(row.roleId());
+            }
+        }
+        if (matchedRoleIds.isEmpty()) {
+            return List.of();
+        }
+        return grants.stream().filter(g -> matchedRoleIds.contains(g.id())).toList();
+    }
+
+    /** 查询多个自定义范围角色关联的有效部门 ID 并集。 */
+    @Transactional(readOnly = true)
+    public Set<Long> findRoleDeptIds(Collection<Long> roleIds) {
+        if (roleIds == null || roleIds.isEmpty()) {
+            return Set.of();
+        }
+        return queries.findRoleDeptIdsByRoleIds(roleIds);
     }
 
     /** 组装有效权限：一次读出未删除菜单全集，交纯 Java 助手判定祖先链有效性，避免逐层循环查库。 */

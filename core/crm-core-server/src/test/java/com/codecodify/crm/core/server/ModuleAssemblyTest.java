@@ -1,16 +1,22 @@
 package com.codecodify.crm.core.server;
 
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.codecodify.crm.core.composition.CrmCoreConfiguration;
+import com.codecodify.crm.core.composition.support.persistence.CrmDataPermissionInterceptor;
 import com.codecodify.crm.core.composition.unselected.UnselectedCompositionConfiguration;
 import com.codecodify.crm.core.modules.system.SystemModuleConfiguration;
 import com.codecodify.crm.core.modules.system.api.auth.CurrentUserAccessor;
+import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
 import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
 import com.codecodify.crm.core.modules.system.api.role.RoleApi;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.LoginLogMapper;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.TokenPersistenceAdapter;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.UserTokenMapper;
+import com.codecodify.crm.core.modules.system.datapermission.application.port.BizMemberPort;
+import com.codecodify.crm.core.modules.system.datapermission.infrastructure.persistence.BizMemberMapper;
+import com.codecodify.crm.core.modules.system.datapermission.infrastructure.persistence.BizMemberPersistenceAdapter;
 import com.codecodify.crm.core.modules.system.dept.application.port.DeptQueryPort;
 import com.codecodify.crm.core.modules.system.dept.domain.repository.DeptRepository;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptMapper;
@@ -19,6 +25,7 @@ import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.Un
 import com.codecodify.crm.core.modules.system.role.application.port.RoleAssignmentPort;
 import com.codecodify.crm.core.modules.system.role.application.port.RoleQueryPort;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.MenuMapper;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleDeptMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleMenuMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RolePersistenceAdapter;
@@ -66,7 +73,11 @@ class ModuleAssemblyTest {
         assertThat(context.containsBean("unselectedMarker")).isFalse();
         assertThat(context.getBeansOfType(MybatisPlusInterceptor.class)).hasSize(1);
         assertThat(context.getBean(MybatisPlusInterceptor.class).getInterceptors())
-                .singleElement().isInstanceOf(PaginationInnerInterceptor.class);
+                .satisfiesExactly(
+                        first -> assertThat(first)
+                                .isInstanceOf(CrmDataPermissionInterceptor.class)
+                                .isInstanceOf(DataPermissionInterceptor.class),
+                        second -> assertThat(second).isInstanceOf(PaginationInnerInterceptor.class));
     }
 
     @Test
@@ -94,7 +105,7 @@ class ModuleAssemblyTest {
         assertThat(scan).isNotNull();
         assertThat(scan.basePackageClasses()).containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class,
                 UserTokenMapper.class, LoginLogMapper.class, RoleMapper.class, MenuMapper.class,
-                UserRoleMapper.class, RoleMenuMapper.class);
+                UserRoleMapper.class, RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class);
         assertThat(scan.basePackages()).isEmpty();
         assertThat(scan.value()).isEmpty();
         assertThat(scan.annotationClass()).isEqualTo(Mapper.class);
@@ -137,7 +148,7 @@ class ModuleAssemblyTest {
         assertThat(context.getBean(SqlSessionFactory.class).getConfiguration().getMapperRegistry().getMappers())
                 .containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class, UserTokenMapper.class,
                         LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class,
-                        RoleMenuMapper.class);
+                        RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class);
         assertThat(context.getBean(HikariDataSource.class).isRunning()).isFalse();
     }
 
@@ -155,6 +166,10 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(PermissionChecker.class)).hasSize(1);
         assertThat(context.getBeansOfType(CurrentUserAccessor.class)).hasSize(1);
         assertThat(context.getBeansOfType(AuditOperatorResolver.class)).hasSize(1);
+        assertThat(context.getBeansOfType(DataPermissionApi.class)).hasSize(1);
+        var bizMemberAdapter = context.getBean(BizMemberPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(BizMemberPort.class)).containsOnlyKeys("bizMemberPersistenceAdapter");
+        assertThat(context.getBean(BizMemberPort.class)).isSameAs(bizMemberAdapter);
         assertThat(context.containsBean("permission")).isTrue();
     }
 }

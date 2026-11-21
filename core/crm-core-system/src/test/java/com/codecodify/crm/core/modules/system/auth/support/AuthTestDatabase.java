@@ -93,6 +93,8 @@ final class AuthTestDatabase {
             try (var statement = connection.createStatement()) {
                 statement.executeUpdate("DELETE FROM sys_user_token");
                 statement.executeUpdate("DELETE FROM sys_login_log");
+                statement.executeUpdate("DELETE FROM sys_biz_member");
+                statement.executeUpdate("DELETE FROM sys_role_dept");
                 statement.executeUpdate("DELETE FROM sys_user_role WHERE user_id NOT IN (SELECT id FROM sys_user WHERE username = 'admin')");
                 statement.executeUpdate("""
                         DELETE FROM sys_user_role
@@ -103,8 +105,8 @@ final class AuthTestDatabase {
                 statement.executeUpdate("UPDATE sys_user SET status = 0, password_change_required = 1 WHERE username = 'admin'");
                 statement.executeUpdate("DELETE FROM sys_dept WHERE id <> 100");
                 // 先删非种子行，再恢复种子，避免逻辑删除历史与活跃行抢同一个唯一键。
-                statement.executeUpdate("DELETE FROM sys_role_menu WHERE id NOT BETWEEN 1 AND 17");
-                statement.executeUpdate("DELETE FROM sys_menu WHERE id NOT BETWEEN 1 AND 17");
+                statement.executeUpdate("DELETE FROM sys_role_menu WHERE id NOT BETWEEN 1 AND 23");
+                statement.executeUpdate("DELETE FROM sys_menu WHERE id NOT BETWEEN 1 AND 23");
                 statement.executeUpdate("DELETE FROM sys_role WHERE id NOT BETWEEN 1 AND 5");
                 statement.executeUpdate("""
                         UPDATE sys_role
@@ -115,8 +117,8 @@ final class AuthTestDatabase {
                             sort = id, status = 0, deleted_millis = 0
                         WHERE id BETWEEN 1 AND 5
                         """);
-                statement.executeUpdate("UPDATE sys_menu SET status = 0, deleted_millis = 0 WHERE id BETWEEN 1 AND 17");
-                statement.executeUpdate("UPDATE sys_role_menu SET deleted_millis = 0 WHERE id BETWEEN 1 AND 17");
+                statement.executeUpdate("UPDATE sys_menu SET status = 0, deleted_millis = 0 WHERE id BETWEEN 1 AND 23");
+                statement.executeUpdate("UPDATE sys_role_menu SET deleted_millis = 0 WHERE id BETWEEN 1 AND 23");
             }
         }
     }

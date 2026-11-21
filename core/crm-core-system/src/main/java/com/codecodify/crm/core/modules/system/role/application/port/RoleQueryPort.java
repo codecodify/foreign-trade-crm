@@ -3,8 +3,10 @@ package com.codecodify.crm.core.modules.system.role.application.port;
 import com.codecodify.crm.core.modules.system.role.application.dto.MenuRow;
 import com.codecodify.crm.core.modules.system.role.application.dto.MenuView;
 import com.codecodify.crm.core.modules.system.role.application.dto.RoleGrant;
+import com.codecodify.crm.core.modules.system.role.application.dto.RoleMenuRow;
 import com.codecodify.crm.core.modules.system.role.application.dto.RolePageQuery;
 import com.codecodify.crm.core.modules.system.role.application.dto.RolePageView;
+import com.codecodify.crm.core.modules.system.role.application.dto.RoleScopeGrant;
 import com.codecodify.crm.core.modules.system.role.application.dto.RoleSnapshot;
 import com.codecodify.crm.core.modules.system.role.application.dto.RoleView;
 
@@ -88,4 +90,28 @@ public interface RoleQueryPort {
 
     /** 加锁实时查询角色已授予且启用的菜单行。空集合返回空列表。 */
     List<MenuRow> lockGrantedMenuRows(Collection<Long> roleIds);
+
+    /** 加行锁实时查询单行未删除菜单（含禁用）；已删除或不存在返回空。 */
+    Optional<MenuRow> lockMenuForUpdate(long id);
+
+    /** 加锁实时检查是否存在未删除的子菜单；调用方须处于写事务中。 */
+    boolean hasActiveChildMenuForUpdate(long parentId);
+
+    /** 角色当前有效（未逻辑删除）关联的部门 ID 集合，按 ID 升序。 */
+    Set<Long> findRoleDeptIds(long roleId);
+
+    /** 用户启用且有效授权的角色及其数据范围；无有效角色返回空列表。 */
+    List<RoleScopeGrant> findEnabledRoleScopeGrants(long userId);
+
+    /** 给定角色各自关联到的启用、未删除菜单行（保留所属角色 ID）。 */
+    List<RoleMenuRow> findRoleGrantedMenuRows(Collection<Long> roleIds);
+
+    /** 批量查询多个角色有效关联的部门 ID 去重集合。 */
+    Set<Long> findRoleDeptIdsByRoleIds(Collection<Long> roleIds);
+
+    /** 加锁实时查询角色已关联的部门 ID 集合，按 ID 升序。调用方须处于写事务中。 */
+    Set<Long> lockActiveDeptIds(long roleId);
+
+    /** 加锁实时检查部门是否被有效角色的自定义数据范围引用。 */
+    boolean hasActiveDeptReferenceForUpdate(long deptId);
 }

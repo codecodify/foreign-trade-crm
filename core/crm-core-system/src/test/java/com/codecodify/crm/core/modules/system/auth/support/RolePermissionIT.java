@@ -1,7 +1,18 @@
 package com.codecodify.crm.core.modules.system.auth.support;
 
 import com.codecodify.crm.core.common.error.BusinessException;
+import com.codecodify.crm.core.common.error.InvalidParameterException;
 import com.codecodify.crm.core.modules.system.SystemErrorCodes;
+import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
+import com.codecodify.crm.core.modules.system.api.datapermission.ResourcePermissionContext;
+import com.codecodify.crm.core.modules.system.datapermission.application.BizMemberService;
+import com.codecodify.crm.core.modules.system.datapermission.application.DataScopeResolver;
+import com.codecodify.crm.core.modules.system.datapermission.application.dto.BizMemberItem;
+import com.codecodify.crm.core.modules.system.dept.application.DeptApplicationService;
+import com.codecodify.crm.core.modules.system.dept.application.dto.DeptCreateCommand;
+import com.codecodify.crm.core.modules.system.role.application.dto.AssignDataScopeCommand;
+import com.codecodify.crm.core.modules.system.role.application.dto.CreateMenuCommand;
+import com.codecodify.crm.core.modules.system.role.application.dto.UpdateMenuCommand;
 import com.codecodify.crm.core.modules.system.api.auth.LoginUser;
 import com.codecodify.crm.core.modules.system.api.user.UserApi;
 import com.codecodify.crm.core.modules.system.auth.application.AdminProvisioningService;
@@ -50,6 +61,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * 角色管理、授权与迁移在新建 MySQL 8.0 库上的验证。与 AuthIT 共用上下文，避免重复建库。
@@ -76,6 +88,10 @@ class RolePermissionIT {
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired Environment environment;
     @Autowired AuthTestDatabase ownedDatabase;
+    @Autowired DeptApplicationService deptService;
+    @Autowired BizMemberService bizMembers;
+    @Autowired DataPermissionApi dataPermission;
+    @Autowired DataScopeResolver dataScopeResolver;
 
     @BeforeEach
     void databaseIsTheDedicatedAuthSchema() {
@@ -517,6 +533,179 @@ class RolePermissionIT {
         assertThat(conflicted).isNotEqualTo(upgraded);
     }
 
+    @Test
+    void bizMemberRowsStayUniqueAndCanBeSharedAgainAfterRemoval() {
+        long member = employee("biz-member");
+        bizMembers.addMember("customer", 9001L, member, BizMemberItem.READ_ONLY);
+        bizMembers.addMember("customer", 9001L, member, BizMemberItem.READ_WRITE);
+        assertThat(bizMembers.getMembers("customer", 9001L))
+                .extracting(BizMemberItem::userId, BizMemberItem::permissionLevel)
+                .containsExactly(tuple(member, BizMemberItem.READ_WRITE));
+        bizMembers.removeMember("customer", 9001L, member);
+        assertThat(bizMembers.findPermissionLevel("customer", 9001L, member)).isEmpty();
+        bizMembers.addMember("customer", 9001L, member, BizMemberItem.READ_ONLY);
+        assertThat(bizMembers.findPermissionLevel("customer", 9001L, member)).contains(BizMemberItem.READ_ONLY);
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM sys_biz_member
+                WHERE biz_type = 'customer' AND biz_id = 9001 AND deleted_millis = 0
+                """, Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void dataPermissionApiCombinesOwnershipMembershipAndFunctionPermission() {
+        actAsAdmin();
+        long owner = employee("biz-owner");
+        long staff = employee("biz-staff");
+        long role = roleManagement.createRole(new CreateRoleCommand(code(), "本人客户", 0, null));
+        grantPermissionThroughMenu(role, "crm:customer:query");
+        grantPermissionThroughMenu(role, "crm:customer:update");
+        bindRole(staff, role);
+        authenticate(loginUser(staff, null, "crm:customer:query", "crm:customer:update"));
+        var own = new ResourcePermissionContext("customer", 9101L, staff, null);
+        var foreign = new ResourcePermissionContext("customer", 9102L, owner, null);
+
+        dataPermission.checkReadPermission(own, "crm:customer:query");
+        dataPermission.checkWritePermission(own, "crm:customer:update");
+        assertThatThrownBy(() -> dataPermission.checkReadPermission(foreign, "crm:customer:query"))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThat(dataPermission.getMyPermissionLevel(foreign)).isNull();
+
+        bizMembers.addMember("customer", 9102L, staff, BizMemberItem.READ_ONLY);
+        dataPermission.checkReadPermission(foreign, "crm:customer:query");
+        assertThat(dataPermission.getMyPermissionLevel(foreign)).isEqualTo(BizMemberItem.READ_ONLY);
+        assertThatThrownBy(() -> dataPermission.checkWritePermission(foreign, "crm:customer:update"))
+                .isInstanceOf(AccessDeniedException.class);
+
+        bizMembers.addMember("customer", 9102L, staff, BizMemberItem.READ_WRITE);
+        dataPermission.checkWritePermission(foreign, "crm:customer:update");
+        assertThat(dataPermission.getMyPermissionLevel(foreign)).isEqualTo(BizMemberItem.READ_WRITE);
+
+        bizMembers.removeMember("customer", 9102L, staff);
+        assertThatThrownBy(() -> dataPermission.checkReadPermission(foreign, "crm:customer:query"))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThat(dataPermission.getMyPermissionLevel(foreign)).isNull();
+    }
+
+    @Test
+    void deptScopesComeFromRoleTablesAndDepartmentTree() {
+        actAsAdmin();
+        long deptA = deptService.createDept(new DeptCreateCommand("QA部门A", 100L, null, 0, 0));
+        long deptA1 = deptService.createDept(new DeptCreateCommand("QA部门A1", deptA, null, 0, 0));
+        long deptB = deptService.createDept(new DeptCreateCommand("QA部门B", 100L, null, 0, 0));
+        long subtreeRole = roleManagement.createRole(new CreateRoleCommand(code(), "本部门及以下", 0, null));
+        roleManagement.assignDataScope(new AssignDataScopeCommand(subtreeRole, 4, Set.of()));
+        long customRole = roleManagement.createRole(new CreateRoleCommand(code(), "指定部门", 0, null));
+        roleManagement.assignDataScope(new AssignDataScopeCommand(customRole, 2, Set.of(deptB)));
+        grantPermissionThroughMenu(subtreeRole, "crm:order:query");
+        grantPermissionThroughMenu(customRole, "crm:order:query");
+        long subtreeUser = employeeIn("subtree", deptA);
+        long customUser = employeeIn("custom", deptA);
+        bindRole(subtreeUser, subtreeRole);
+        bindRole(customUser, customRole);
+
+        assertThat(dataScopeResolver.resolve(loginUser(subtreeUser, deptA, "crm:order:query"), "crm:order:query").deptIds())
+                .containsExactlyInAnyOrder(deptA, deptA1);
+        assertThat(dataScopeResolver.resolve(loginUser(customUser, deptA, "crm:order:query"), "crm:order:query").deptIds())
+                .containsExactly(deptB);
+
+        authenticate(loginUser(customUser, deptA, "crm:order:query"));
+        dataPermission.checkReadPermission(
+                new ResourcePermissionContext("order", 9201L, 99_001L, deptB), "crm:order:query");
+        assertThatThrownBy(() -> dataPermission.checkReadPermission(
+                new ResourcePermissionContext("order", 9202L, 99_001L, deptA), "crm:order:query"))
+                .isInstanceOf(AccessDeniedException.class);
+
+        actAsAdmin();
+        roleManagement.assignDataScope(new AssignDataScopeCommand(customRole, 3, Set.of()));
+        assertThat(roleManagement.getRole(customRole).deptIds()).isEmpty();
+        assertThat(dataScopeResolver.resolve(loginUser(customUser, deptA, "crm:order:query"), "crm:order:query").deptIds())
+                .containsExactly(deptA);
+    }
+
+    @Test
+    void departmentReferencedByRoleScopeCannotBeDeletedUntilReleased() {
+        actAsAdmin();
+        long dept = deptService.createDept(new DeptCreateCommand("QA部门C", 100L, null, 0, 0));
+        long role = roleManagement.createRole(new CreateRoleCommand(code(), "引用部门", 0, null));
+        roleManagement.assignDataScope(new AssignDataScopeCommand(role, 2, Set.of(dept)));
+        assertThatThrownBy(() -> deptService.deleteDept(dept)).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.ROLE_DATA_SCOPE_DEPT_REFERENCED));
+        assertThat(deptService.getDept(dept)).isPresent();
+        roleManagement.assignDataScope(new AssignDataScopeCommand(role, 5, Set.of()));
+        deptService.deleteDept(dept);
+        assertThat(deptService.getDept(dept)).isEmpty();
+    }
+
+    @Test
+    void roleScopeRejectsBossChangesAndUnknownDepartments() {
+        actAsAdmin();
+        assertThatThrownBy(() -> roleManagement.assignDataScope(new AssignDataScopeCommand(1L, 2, Set.of(100L))))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.ROLE_PRESET_PROTECTED));
+        assertThat(jdbcTemplate.queryForObject("SELECT data_scope FROM sys_role WHERE id=1", Integer.class)).isEqualTo(1);
+        long role = roleManagement.createRole(new CreateRoleCommand(code(), "范围校验", 0, null));
+        assertThatThrownBy(() -> roleManagement.assignDataScope(new AssignDataScopeCommand(role, 2, Set.of(999_999_999L))))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.DEPT_NOT_FOUND));
+        assertThat(roleManagement.getRole(role).dataScope()).isEqualTo(5);
+        roleManagement.assignDataScope(new AssignDataScopeCommand(role, 2, Set.of(100L)));
+        assertThat(roleManagement.getRole(role).deptIds()).containsExactly(100L);
+        roleManagement.assignDataScope(new AssignDataScopeCommand(role, 3, Set.of()));
+        assertThat(roleManagement.getRole(role).dataScope()).isEqualTo(3);
+        assertThat(roleManagement.getRole(role).deptIds()).isEmpty();
+    }
+
+    @Test
+    void menuMaintenanceKeepsTreeConsistentAndRevokesGrantsOnDelete() {
+        actAsAdmin();
+        long directory = roleManagement.createMenu(new CreateMenuCommand(0L, "QA目录", 1, null, "qa", null, 0, 0));
+        long page = roleManagement.createMenu(
+                new CreateMenuCommand(directory, "QA页面", 2, "crm:qa:page", "qa/page", null, 1, 0));
+        roleManagement.updateMenu(
+                new UpdateMenuCommand(page, directory, "QA页面改", 2, "crm:qa:page", "qa/page", null, 1, 0));
+        assertThat(jdbcTemplate.queryForObject("SELECT name FROM sys_menu WHERE id=?", String.class, page))
+                .isEqualTo("QA页面改");
+        assertThatThrownBy(() -> roleManagement.updateMenu(
+                new UpdateMenuCommand(directory, page, "QA目录", 1, null, "qa", null, 0, 0)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.MENU_PARENT_CYCLIC));
+        assertThatThrownBy(() -> roleManagement.deleteMenu(directory)).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.MENU_HAS_CHILDREN));
+        assertThatThrownBy(() -> roleManagement.deleteMenu(7L)).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.MENU_PRESET_PROTECTED));
+        assertThatThrownBy(() -> roleManagement.createMenu(
+                new CreateMenuCommand(999_999_999L, "QA孤儿", 2, "crm:qa:orphan", null, null, 0, 0)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.MENU_PARENT_NOT_FOUND));
+        long button = roleManagement.createMenu(
+                new CreateMenuCommand(0L, "QA按钮", 3, "crm:qa:button", null, null, 0, 0));
+        assertThatThrownBy(() -> roleManagement.createMenu(
+                new CreateMenuCommand(button, "QA子级", 2, "crm:qa:child", null, null, 0, 0)))
+                .isInstanceOf(InvalidParameterException.class);
+        roleManagement.deleteMenu(button);
+        long role = roleManagement.createRole(new CreateRoleCommand(code(), "菜单撤销", 0, null));
+        jdbcTemplate.update("INSERT INTO sys_role_menu (id, role_id, menu_id, creator, updater) VALUES (?, ?, ?, 0, 0)",
+                nextId(), role, page);
+        roleManagement.deleteMenu(page);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_role_menu WHERE menu_id=? AND deleted_millis=0", Integer.class, page)).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT deleted_millis FROM sys_menu WHERE id=?", Long.class, page))
+                .isPositive();
+        roleManagement.deleteMenu(directory);
+    }
+
+    @Test
+    void userRoleAssignmentCannotExceedTheOperatorPermissions() {
+        actAsAdmin();
+        long employee = employee("ceiling");
+        long role = roleManagement.createRole(new CreateRoleCommand(code(), "超出权限", 0, null));
+        grantPermissionThroughMenu(role, "crm:customer:query");
+        assertThatThrownBy(() -> userRoles.assignUserRole(new AssignUserRoleCommand(employee, Set.of(), Set.of(role))))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.ROLE_ASSIGN_INVALID));
+        assertThat(activeRoles(employee)).isEmpty();
+    }
+
     private String sideSchema(AuthTestDatabase.Settings settings, String serverId, String kind,
                               SchemaStep step) throws Exception {
         java.net.URI uri = java.net.URI.create(settings.url().substring("jdbc:".length()));
@@ -608,6 +797,39 @@ class RolePermissionIT {
 
     private static String code() {
         return "QA_" + SEQUENCE.incrementAndGet();
+    }
+
+    private long employeeIn(String name, long deptId) {
+        return userService.createUser(new UserCreateCommand(name + SEQUENCE.incrementAndGet(), "secret1", name,
+                deptId, null, null, null, null, false, 0, null)).id();
+    }
+
+    private void grantPermissionThroughMenu(long roleId, String perms) {
+        long menuId = nextId();
+        jdbcTemplate.update("""
+                INSERT INTO sys_menu (id, parent_id, name, type, perms, sort, status, creator, updater)
+                VALUES (?, 0, ?, 3, ?, 0, 0, 0, 0)
+                """, menuId, perms, perms);
+        jdbcTemplate.update("INSERT INTO sys_role_menu (id, role_id, menu_id, creator, updater) VALUES (?, ?, ?, 0, 0)",
+                nextId(), roleId, menuId);
+    }
+
+    /** 直接写入用户与角色的关联，绕过授权上限；授权上限由 userRoleAssignmentCannotExceedTheOperatorPermissions 单独验证。 */
+    private void bindRole(long userId, long roleId) {
+        jdbcTemplate.update("INSERT INTO sys_user_role (id, user_id, role_id, creator, updater) VALUES (?, ?, ?, 0, 0)",
+                nextId(), userId, roleId);
+    }
+
+    private static long nextId() {
+        return 9_100_000_000_000L + SEQUENCE.incrementAndGet();
+    }
+
+    private static LoginUser loginUser(long userId, Long deptId, String... permissions) {
+        return new LoginUser(userId, deptId, Set.of(permissions), Set.of(), false);
+    }
+
+    private static void authenticate(LoginUser user) {
+        SecurityContextHolder.getContext().setAuthentication(new TokenAuthentication(user));
     }
 
     private java.util.List<Long> activeMenus(long roleId) {

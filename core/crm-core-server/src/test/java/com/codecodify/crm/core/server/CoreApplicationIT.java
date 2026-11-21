@@ -2,10 +2,12 @@ package com.codecodify.crm.core.server;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration;
 import com.codecodify.crm.core.server.persistence.PersistenceProbe;
 import com.codecodify.crm.core.server.persistence.PersistenceProbeMapper;
 import com.codecodify.crm.core.server.persistence.PersistenceProbeView;
 import org.apache.ibatis.annotations.Mapper;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +44,15 @@ class CoreApplicationIT {
 
     @Autowired
     private PersistenceProbeMapper mapper;
+
+    @Autowired
+    private DataPermissionQueryConfiguration dataPermissionQueryConfiguration;
+
+    /** 数据权限拦截器默认拒绝未登记的表；装配检查用临时表显式登记豁免，不放宽业务表规则。 */
+    @BeforeEach
+    void exemptTemporaryProbeTable() {
+        dataPermissionQueryConfiguration.exemptTable("crm_persistence_probe", "持久化装配检查用临时表，不承载业务数据");
+    }
 
     @Test
     void mysqlSupportsEntityMappingPaginationRecordProjectionAndLogicalDeletion() {

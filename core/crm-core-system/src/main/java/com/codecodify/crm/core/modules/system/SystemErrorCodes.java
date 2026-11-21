@@ -39,7 +39,14 @@ public enum SystemErrorCodes implements ErrorCode {
     ROLE_ASSIGN_INVALID(1002004007, "授权目标无效、已禁用、已删除或超出可授予范围"),
     BOSS_REQUIRED(1002004008, "该操作需要 BOSS 角色"),
     BOSS_MIN_PERMISSION_REQUIRED(1002004009, "BOSS 必须保留最低管理权限"),
-    ROLE_BOSS_ASSIGN_FORBIDDEN(1002004010, "不能通过该接口新增 BOSS 角色");
+    ROLE_BOSS_ASSIGN_FORBIDDEN(1002004010, "不能通过该接口新增 BOSS 角色"),
+
+    ROLE_DATA_SCOPE_DEPT_REFERENCED(1002004011, "部门已被角色自定义数据范围引用，无法删除"),
+    MENU_NOT_FOUND(1002004012, "菜单不存在"),
+    MENU_PARENT_NOT_FOUND(1002004013, "父菜单不存在"),
+    MENU_HAS_CHILDREN(1002004014, "存在子菜单，无法删除"),
+    MENU_PRESET_PROTECTED(1002004015, "预置菜单受保护，不允许删除"),
+    MENU_PARENT_CYCLIC(1002004016, "父菜单不能设置为自身或其子菜单");
 
     private final int code;
     private final String message;

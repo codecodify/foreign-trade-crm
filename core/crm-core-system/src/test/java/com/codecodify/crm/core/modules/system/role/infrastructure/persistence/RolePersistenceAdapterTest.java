@@ -41,6 +41,8 @@ class RolePersistenceAdapterTest {
     private UserRoleMapper userRoleMapper;
     @Mock
     private RoleMenuMapper roleMenuMapper;
+    @Mock
+    private RoleDeptMapper roleDeptMapper;
 
     @BeforeAll
     static void initTableInfo() {
@@ -48,7 +50,7 @@ class RolePersistenceAdapterTest {
     }
 
     private RolePersistenceAdapter adapter() {
-        return new RolePersistenceAdapter(roleMapper, menuMapper, userRoleMapper, roleMenuMapper);
+        return new RolePersistenceAdapter(roleMapper, menuMapper, userRoleMapper, roleMenuMapper, roleDeptMapper);
     }
 
     @Test

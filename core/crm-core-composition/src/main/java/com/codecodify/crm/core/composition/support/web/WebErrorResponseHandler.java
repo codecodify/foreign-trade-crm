@@ -69,6 +69,16 @@ public class WebErrorResponseHandler {
 
     @ExceptionHandler({DataAccessException.class, TransactionException.class})
     public ResponseEntity<ErrorBody> databaseUnavailable(Exception ex) {
+        Throwable cause = ex;
+        while (cause != null) {
+            if (cause instanceof AccessDeniedException ade) {
+                throw ade;
+            }
+            if (cause instanceof AuthenticationException ae) {
+                throw ae;
+            }
+            cause = cause.getCause();
+        }
         log.error("请求处理时发生数据访问异常", ex);
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(new ErrorBody(HttpStatus.SERVICE_UNAVAILABLE.value(), "服务暂不可用"));

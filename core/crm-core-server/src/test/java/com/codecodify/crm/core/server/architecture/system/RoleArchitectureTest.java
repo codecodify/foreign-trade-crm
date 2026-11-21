@@ -43,7 +43,9 @@ class RoleArchitectureTest {
                                 "org.springframework.dao", "org.springframework.security.access", "lombok"),
                         Set.of(SYSTEM_ERRORS,
                                 ROOT + ".modules.system.support.transaction.SystemWriteTransactions",
-                                ROOT + ".modules.system.auth.application.port.InitialAdminGuard"))).check(PRODUCTION);
+                                ROOT + ".modules.system.auth.application.port.InitialAdminGuard",
+                                ROOT + ".modules.system.api.dept.DeptApi",
+                                ROOT + ".modules.system.dept.application.port.DeptDeleteGuard"))).check(PRODUCTION);
     }
 
     @Test

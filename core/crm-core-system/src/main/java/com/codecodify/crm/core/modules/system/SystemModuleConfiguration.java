@@ -3,8 +3,10 @@ package com.codecodify.crm.core.modules.system;
 import com.codecodify.crm.core.modules.system.auth.application.SecurityProperties;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.LoginLogMapper;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.UserTokenMapper;
+import com.codecodify.crm.core.modules.system.datapermission.infrastructure.persistence.BizMemberMapper;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.MenuMapper;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleDeptMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleMenuMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.UserRoleMapper;
@@ -29,7 +31,8 @@ import java.time.Clock;
 // 仅扫描各子域 persistence 包下的 MyBatis Mapper，排除领域仓储和应用端口接口。
 @MapperScan(basePackageClasses = {DeptMapper.class, UserMapper.class,
         UserTokenMapper.class, LoginLogMapper.class,
-        RoleMapper.class, MenuMapper.class, UserRoleMapper.class, RoleMenuMapper.class},
+        RoleMapper.class, MenuMapper.class, UserRoleMapper.class, RoleMenuMapper.class, RoleDeptMapper.class,
+        BizMemberMapper.class},
         annotationClass = Mapper.class)
 @EnableConfigurationProperties({WorkTimeProperties.class, SecurityProperties.class})
 public class SystemModuleConfiguration {

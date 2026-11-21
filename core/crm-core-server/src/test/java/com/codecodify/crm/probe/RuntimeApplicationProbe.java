@@ -4,16 +4,20 @@ import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.codecodify.crm.core.composition.CrmCoreConfiguration;
 import com.codecodify.crm.core.composition.security.SecurityConfiguration;
+import com.codecodify.crm.core.composition.support.persistence.CrmDataPermissionInterceptor;
 import com.codecodify.crm.core.composition.support.persistence.MybatisPlusConfiguration;
 import com.codecodify.crm.core.composition.support.web.WebErrorResponseHandler;
 import com.codecodify.crm.core.server.CoreApplication;
 import com.codecodify.crm.core.modules.system.SystemModuleConfiguration;
 import com.codecodify.crm.core.modules.system.api.auth.CurrentUserAccessor;
+import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
 import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
 import com.codecodify.crm.core.modules.system.api.role.RoleApi;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.LoginLogMapper;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.TokenPersistenceAdapter;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.UserTokenMapper;
+import com.codecodify.crm.core.modules.system.datapermission.application.port.BizMemberPort;
+import com.codecodify.crm.core.modules.system.datapermission.infrastructure.persistence.BizMemberMapper;
 import com.codecodify.crm.core.modules.system.dept.application.port.DeptQueryPort;
 import com.codecodify.crm.core.modules.system.dept.domain.repository.DeptRepository;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptMapper;
@@ -21,6 +25,7 @@ import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.De
 import com.codecodify.crm.core.modules.system.role.application.port.RoleAssignmentPort;
 import com.codecodify.crm.core.modules.system.role.application.port.RoleQueryPort;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.MenuMapper;
+import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleDeptMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RolePersistenceAdapter;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.RoleMenuMapper;
@@ -72,9 +77,10 @@ public final class RuntimeApplicationProbe {
             require(context.getBeansOfType(SqlSessionFactory.class).size() == 1, "必须装配唯一 SqlSessionFactory");
             require(context.getBeansOfType(PlatformTransactionManager.class).size() == 1, "必须装配唯一事务管理器");
             var interceptor = context.getBean(MybatisPlusInterceptor.class);
-            require(interceptor.getInterceptors().size() == 1
-                    && interceptor.getInterceptors().getFirst() instanceof PaginationInnerInterceptor,
-                    "必须保留统一分页插件");
+            require(interceptor.getInterceptors().size() == 2
+                    && interceptor.getInterceptors().getFirst() instanceof CrmDataPermissionInterceptor
+                    && interceptor.getInterceptors().get(1) instanceof PaginationInnerInterceptor,
+                    "必须先挂载数据权限拦截器，再挂载统一分页插件");
             require(!context.getBean(HikariDataSource.class).isRunning(), "装配检查不能启动连接池或访问数据库");
             var configuration = context.getBean(SqlSessionFactory.class).getConfiguration();
             var adapter = context.getBean(DeptPersistenceAdapter.class);
@@ -91,7 +97,7 @@ public final class RuntimeApplicationProbe {
                     && Set.copyOf(configuration.getMapperRegistry().getMappers())
                             .equals(Set.of(DeptMapper.class, UserMapper.class, UserTokenMapper.class,
                                     LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class,
-                                    RoleMenuMapper.class)),
+                                    RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class)),
                     "正式包只注册各子域持久化 Mapper，不将领域仓储或应用端口当作 Mapper");
             require(!context.containsBean("deptRepository") && !context.containsBean("deptQueryPort"),
                     "正式包不得额外注册纯接口 Bean");
@@ -118,6 +124,9 @@ public final class RuntimeApplicationProbe {
             require(context.getBeansOfType(PermissionChecker.class).size() == 1, "PermissionChecker 必须唯一");
             require(context.getBeansOfType(CurrentUserAccessor.class).size() == 1, "CurrentUserAccessor 必须唯一");
             require(context.getBeansOfType(AuditOperatorResolver.class).size() == 1, "AuditOperatorResolver 必须唯一");
+            require(context.getBeansOfType(DataPermissionApi.class).size() == 1, "DataPermissionApi 必须唯一");
+            require(context.getBeansOfType(BizMemberPort.class).keySet().equals(Set.of("bizMemberPersistenceAdapter")),
+                    "正式包必须只注册一个协作成员端口实现");
             require(context.containsBean("permission"), "必须注册名为 permission 的表达式 Bean");
             require(configuration.isMapUnderscoreToCamelCase(), "必须读取 application.yaml 的映射配置");
             require(configuration.isArgNameBasedConstructorAutoMapping(), "必须读取 record 构造映射配置");
@@ -154,7 +163,7 @@ public final class RuntimeApplicationProbe {
                         && Arrays.equals(mappers.basePackageClasses(),
                                 new Class<?>[]{DeptMapper.class, UserMapper.class, UserTokenMapper.class,
                                         LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class,
-                                        RoleMenuMapper.class})
+                                        RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class})
                         && mappers.annotationClass() == Mapper.class && mappers.markerInterface() == Class.class,
                 "System Mapper 扫描必须仅锚定各子域持久化包并按 Mapper 注解过滤");
         for (Class<?> type : Set.of(CrmCoreConfiguration.class, SystemModuleConfiguration.class)) {

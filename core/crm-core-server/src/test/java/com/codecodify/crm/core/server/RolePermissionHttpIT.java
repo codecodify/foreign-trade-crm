@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK,
         properties = "crm.system.security.admin-initial-password=Admin@Init1")
-@ActiveProfiles("mysql-it")
+@ActiveProfiles("local")
 @ContextConfiguration(initializers = RoleHttpItDatabaseBoundary.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class RolePermissionHttpIT {

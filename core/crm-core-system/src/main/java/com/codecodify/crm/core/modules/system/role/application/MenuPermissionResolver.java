@@ -13,7 +13,7 @@ import java.util.Set;
  * 均启用且未删除时生效。只依赖 Java 与应用 DTO，不访问仓储、端口或框架；
  * 与应用服务同包且包内可见，不对外公开。
  */
-final class MenuPermissionResolver {
+public final class MenuPermissionResolver {
 
     private MenuPermissionResolver() {
     }
@@ -47,7 +47,7 @@ final class MenuPermissionResolver {
     }
 
     /** 沿 parentId 上溯，全部祖先均在已知集中且启用才算有效；缺失（已删除）或禁用即失效。 */
-    static boolean ancestorsAllEnabled(MenuRow menu, Map<Long, MenuRow> byId) {
+    public static boolean ancestorsAllEnabled(MenuRow menu, Map<Long, MenuRow> byId) {
         long parentId = menu.parentId();
         Set<Long> visited = new HashSet<>();
         while (parentId != 0) {

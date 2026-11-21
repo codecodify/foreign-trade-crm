@@ -1,10 +1,10 @@
 package com.codecodify.crm.core.modules.system.role.adapter.web;
 
+import com.codecodify.crm.core.modules.system.role.adapter.web.request.RoleAssignDataScopeRequest;
 import com.codecodify.crm.core.modules.system.role.adapter.web.request.RoleAssignMenuRequest;
 import com.codecodify.crm.core.modules.system.role.adapter.web.request.RoleCreateRequest;
 import com.codecodify.crm.core.modules.system.role.adapter.web.request.RolePageRequest;
 import com.codecodify.crm.core.modules.system.role.adapter.web.request.RoleUpdateRequest;
-import com.codecodify.crm.core.modules.system.role.adapter.web.response.MenuResponse;
 import com.codecodify.crm.core.modules.system.role.adapter.web.response.RoleDetailResponse;
 import com.codecodify.crm.core.modules.system.role.adapter.web.response.RolePageResponse;
 import com.codecodify.crm.core.modules.system.role.adapter.web.response.RoleResponse;
@@ -79,9 +79,10 @@ public class RoleController {
         return MutationResponse.OK;
     }
 
-    @GetMapping("/menu/list")
-    @PreAuthorize("@permission.hasPermission('system:menu:query')")
-    public List<MenuResponse> menus() {
-        return roleManagement.listMenus().stream().map(MenuResponse::from).toList();
+    @PutMapping("/role/assign-data-scope-dept")
+    @PreAuthorize("@permission.hasRole('BOSS') and @permission.hasPermission('system:role:update')")
+    public MutationResponse assignDataScope(@Valid @RequestBody RoleAssignDataScopeRequest request) {
+        roleManagement.assignDataScope(request.toCommand());
+        return MutationResponse.OK;
     }
 }

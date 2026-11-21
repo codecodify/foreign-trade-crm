@@ -63,4 +63,13 @@ public interface RoleMenuMapper extends BaseMapper<RoleMenuPO> {
             """)
     int logicalDeleteByRole(@Param("roleId") long roleId, @Param("operator") long operator,
                             @Param("updateTime") Instant updateTime);
+
+    /** 逻辑删除指定菜单的全部角色授权关系并写审计，返回影响行数。 */
+    @Update("""
+            UPDATE sys_role_menu
+            SET deleted_millis = id, updater = #{operator}, update_time = #{updateTime}
+            WHERE menu_id = #{menuId} AND deleted_millis = 0
+            """)
+    int logicalDeleteByMenu(@Param("menuId") long menuId, @Param("operator") long operator,
+                            @Param("updateTime") Instant updateTime);
 }
