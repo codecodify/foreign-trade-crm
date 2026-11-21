@@ -163,7 +163,7 @@ public class CustomerApplicationService {
             throw new InvalidParameterException("id 必须大于 0");
         }
         writeTransactions.required(() -> {
-            Customer customer = accessAuthorizer.lockWritablePrivateCustomer(id);
+            Customer customer = accessAuthorizer.lockDeletableByOwnerOrSupervisor(id);
             customer.assertDeletable();
             if (contactRepository.existsActiveByCustomerIdForUpdate(id)) {
                 throw new BusinessException(CustomerErrorCodes.CUSTOMER_HAS_CONTACTS);

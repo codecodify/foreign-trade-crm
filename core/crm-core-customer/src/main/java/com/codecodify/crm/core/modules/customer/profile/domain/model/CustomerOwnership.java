@@ -6,6 +6,7 @@ import com.codecodify.crm.core.modules.customer.CustomerErrorCodes;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 
 /**
  * 客户归属状态值对象：统一封装私海归属（负责人、所属部门、归属时刻）与公海状态（前任负责人、入池时刻、原因、公海分组）。
@@ -84,6 +85,22 @@ public record CustomerOwnership(
                 newDeptId,
                 claimTime,
                 this.preOwnerUserId,
+                this.poolEnteredTime,
+                this.poolReason,
+                this.poolGroupId);
+    }
+
+    /** 状态转移：私海客户在员工之间转移负责人。 */
+    public CustomerOwnership transferTo(long newOwnerId, Long newDeptId, Instant transferTime) {
+        assertInPrivatePool();
+        if (Objects.equals(this.ownerUserId, newOwnerId)) {
+            throw new BusinessException(CustomerErrorCodes.CUSTOMER_TRANSFER_SAME_OWNER);
+        }
+        return new CustomerOwnership(
+                newOwnerId,
+                newDeptId,
+                transferTime,
+                this.ownerUserId,
                 this.poolEnteredTime,
                 this.poolReason,
                 this.poolGroupId);

@@ -145,6 +145,35 @@ public class CustomerPersistenceAdapter implements CustomerRepository, CustomerQ
     }
 
     @Override
+    public boolean transferOwner(Customer customer, long operator, Instant now) {
+        return mapper.transferOwnerById(
+                customer.persistedId(),
+                customer.ownerUserId(),
+                customer.deptId(),
+                customer.ownerTime(),
+                customer.preOwnerUserId(),
+                operator,
+                now) > 0;
+    }
+
+    @Override
+    public boolean updateMergedTarget(Customer target, long operator, Instant now) {
+        return mapper.updateMergedTargetById(
+                target.persistedId(),
+                target.website(),
+                target.domain(),
+                target.countryCode(),
+                target.level().name(),
+                target.source(),
+                target.tags(),
+                target.dealStatus(),
+                target.contactLastTime(),
+                target.remark(),
+                operator,
+                now) > 0;
+    }
+
+    @Override
     public Optional<CustomerView> getCustomer(long id) {
         return Optional.ofNullable(mapper.selectRawById(id)).map(CustomerPO::toView);
     }

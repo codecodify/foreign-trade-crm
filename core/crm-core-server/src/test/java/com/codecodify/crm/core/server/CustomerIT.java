@@ -850,6 +850,251 @@ class CustomerIT {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void teamCollaborationCustomerTransferAndSupervisorMergeWorkInRealDatabase() throws Exception {
+        jdbcTemplate.update("DELETE FROM crm_customer_claim_log");
+        jdbcTemplate.update("DELETE FROM crm_customer_owner_record");
+        jdbcTemplate.update("DELETE FROM crm_contact");
+        jdbcTemplate.update("DELETE FROM crm_customer");
+        jdbcTemplate.update("DELETE FROM sys_biz_member WHERE biz_type = 'customer'");
+
+        // 1. 验证 V13 迁移种子（id = 46..47：customer:customer:transfer 与 customer:customer:merge）
+        Integer v13Menus = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_menu WHERE id BETWEEN 46 AND 47 AND deleted_millis = 0",
+                Integer.class);
+        assertThat(v13Menus).isEqualTo(2);
+
+        long deptA = createDept("转移协作一部", 100L);
+        long deptB = createDept("转移协作二部", deptA);
+        StaffAccount managerA = createStaff("tm_mgr", "一部主管", deptA, List.of(2L));
+        StaffAccount salesA = createStaff("tm_sales_a", "业务甲", deptA, List.of(3L));
+        StaffAccount salesB = createStaff("tm_sales_b", "业务乙", deptB, List.of(3L));
+        StaffAccount salesC = createStaff("tm_sales_c", "业务丙", deptB, List.of(3L));
+
+        long custOlder = createCustomerWithContactByAdmin(
+                "Hanseatic Robotics GmbH", salesA.id(), "purchase@hanseatic-robo.de", "+49 40 5556661");
+
+        // 2. 团队协作成员管理：禁止把当前负责人自己添加为协作成员（1003004002）
+        mvc.perform(post("/admin-api/customer/team/add")
+                        .header("Authorization", "Bearer " + salesA.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"customerId": "%d", "userId": "%d", "permissionLevel": 10}
+                                """.formatted(custOlder, salesA.id())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_OWNER_CANNOT_BE_MEMBER.code()));
+
+        // 负责人 salesA 添加 salesB 为 10（读写成员）、salesC 为 20（只读成员）
+        mvc.perform(post("/admin-api/customer/team/add")
+                        .header("Authorization", "Bearer " + salesA.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"customerId": "%d", "userId": "%d", "permissionLevel": 10}
+                                """.formatted(custOlder, salesB.id())))
+                .andExpect(status().isOk());
+        mvc.perform(post("/admin-api/customer/team/add")
+                        .header("Authorization", "Bearer " + salesA.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"customerId": "%d", "userId": "%d", "permissionLevel": 20}
+                                """.formatted(custOlder, salesC.id())))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/admin-api/customer/team/list")
+                        .header("Authorization", "Bearer " + salesB.token())
+                        .param("customerId", Long.toString(custOlder)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].userId").value(Long.toString(salesA.id())))
+                .andExpect(jsonPath("$[0].owner").value(true))
+                .andExpect(jsonPath("$[0].permissionLevel").value(0))
+                .andExpect(jsonPath("$[1].userId").value(Long.toString(salesB.id())))
+                .andExpect(jsonPath("$[1].permissionLevel").value(10))
+                .andExpect(jsonPath("$[2].userId").value(Long.toString(salesC.id())))
+                .andExpect(jsonPath("$[2].permissionLevel").value(20));
+
+        // 读写协作成员 salesB 可以编辑客户资料，但无权添加/移除团队成员、无权退回公海、无权转移客户（1003004001）
+        mvc.perform(put("/admin-api/customer/update")
+                        .header("Authorization", "Bearer " + salesB.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"tags\":\"机器人,德国\"}".formatted(custOlder)))
+                .andExpect(status().isOk());
+
+        mvc.perform(delete("/admin-api/customer/team/remove")
+                        .header("Authorization", "Bearer " + salesB.token())
+                        .param("customerId", Long.toString(custOlder))
+                        .param("userId", Long.toString(salesC.id())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_OWNER_ONLY_OPERATION.code()));
+
+        mvc.perform(post("/admin-api/customer/pool/put-back")
+                        .header("Authorization", "Bearer " + salesB.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"customerId\":\"%d\",\"reason\":\"协作成员企图退公海\"}".formatted(custOlder)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_OWNER_ONLY_OPERATION.code()));
+
+        mvc.perform(post("/admin-api/customer/transfer")
+                        .header("Authorization", "Bearer " + salesB.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"customerIds": ["%d"], "targetOwnerUserId": "%d"}
+                                """.formatted(custOlder, salesC.id())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_OWNER_ONLY_OPERATION.code()));
+
+        // 负责人 salesA 移除只读成员 salesC 成功
+        mvc.perform(delete("/admin-api/customer/team/remove")
+                        .header("Authorization", "Bearer " + salesA.token())
+                        .param("customerId", Long.toString(custOlder))
+                        .param("userId", Long.toString(salesC.id())))
+                .andExpect(status().isOk());
+
+        // 3. 客户转移：salesA 将 custOlder 转移给 salesB，原负责人策略选 READ_ONLY
+        // 自动移除 salesB 原有的 sys_biz_member 记录，将 salesA 转为 20 只读协作成员，并解除锁定状态
+        mvc.perform(put("/admin-api/customer/lock")
+                        .header("Authorization", "Bearer " + salesA.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"customerId\":\"%d\"}".formatted(custOlder)))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/customer/transfer")
+                        .header("Authorization", "Bearer " + salesA.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerIds": ["%d"],
+                                  "targetOwnerUserId": "%d",
+                                  "oldOwnerPermissionStrategy": "READ_ONLY",
+                                  "reason": "区域客户调整交接"
+                                }
+                                """.formatted(custOlder, salesB.id())))
+                .andExpect(status().isOk());
+
+        // 转移后数据权限立即生效：salesB 成为负责人（lockStatus 自动解除为 false），salesA 降为只读成员（编辑返回 403）
+        mvc.perform(get("/admin-api/customer/get")
+                        .header("Authorization", "Bearer " + salesB.token())
+                        .param("id", Long.toString(custOlder)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ownerUserId").value(Long.toString(salesB.id())))
+                .andExpect(jsonPath("$.deptId").value(Long.toString(deptB)))
+                .andExpect(jsonPath("$.lockStatus").value(false))
+                .andExpect(jsonPath("$.myPermissionLevel").value(0));
+
+        mvc.perform(get("/admin-api/customer/get")
+                        .header("Authorization", "Bearer " + salesA.token())
+                        .param("id", Long.toString(custOlder)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myPermissionLevel").value(20));
+
+        mvc.perform(put("/admin-api/customer/update")
+                        .header("Authorization", "Bearer " + salesA.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"remark\":\"原负责人只读后企图编辑\"}".formatted(custOlder)))
+                .andExpect(status().isForbidden());
+
+        // 4. 主管客户合并：创建一条稍晚建档的重复源客户 custNewer（拥有网址、国家、A 级等级与第 2 位联系人）
+        String newerBody = mvc.perform(post("/admin-api/customer/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Hanseatic Automation Branch",
+                                  "website": "https://www.hanseatic-automation.de",
+                                  "countryCode": "DE",
+                                  "level": "A",
+                                  "source": "LINKEDIN",
+                                  "tags": "德国,自动化",
+                                  "remark": "领英开发的分部档案",
+                                  "ownerUserId": "%d",
+                                  "primaryContact": {
+                                    "name": "Lukas Meyer",
+                                    "email": "lukas@hanseatic-automation.de",
+                                    "mobile": "+49 40 5556662"
+                                  }
+                                }
+                                """.formatted(salesC.id())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long custNewer = Long.parseLong(JsonPath.read(newerBody, "$.id"));
+
+        // 在源客户 custNewer 上把 salesA 加为 10（读写成员），验证合并后 salesA 在主客户上的权限从 20 提升到 10
+        mvc.perform(post("/admin-api/customer/team/add")
+                        .header("Authorization", "Bearer " + salesC.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"customerId": "%d", "userId": "%d", "permissionLevel": 10}
+                                """.formatted(custNewer, salesA.id())))
+                .andExpect(status().isOk());
+
+        // 普通业务员 salesB 无 customer:customer:merge 权限，调用 /merge 返回 403
+        mvc.perform(post("/admin-api/customer/merge")
+                        .header("Authorization", "Bearer " + salesB.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"sourceCustomerId": "%d", "targetCustomerId": "%d"}
+                                """.formatted(custNewer, custOlder)))
+                .andExpect(status().isForbidden());
+
+        // 主管 managerA 若反向把较早的 custOlder 合并入较晚的 custNewer，报 1003004005
+        mvc.perform(post("/admin-api/customer/merge")
+                        .header("Authorization", "Bearer " + managerA.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"sourceCustomerId": "%d", "targetCustomerId": "%d"}
+                                """.formatted(custOlder, custNewer)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_MERGE_TARGET_MUST_BE_OLDER.code()));
+
+        // 主管 managerA 正向将较晚的 custNewer 合并入较早的 custOlder
+        mvc.perform(post("/admin-api/customer/merge")
+                        .header("Authorization", "Bearer " + managerA.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sourceCustomerId": "%d",
+                                  "targetCustomerId": "%d",
+                                  "reason": "主管合并同集团重复档案"
+                                }
+                                """.formatted(custNewer, custOlder)))
+                .andExpect(status().isOk());
+
+        // 校验合并结果：源客户已逻辑删除（查询报 1003001001），主客户字段已补齐、标签去重并集、等级升为 A
+        mvc.perform(get("/admin-api/customer/get")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("id", Long.toString(custNewer)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_NOT_FOUND.code()));
+
+        mvc.perform(get("/admin-api/customer/get")
+                        .header("Authorization", "Bearer " + salesA.token())
+                        .param("id", Long.toString(custOlder)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.website").value("https://www.hanseatic-automation.de"))
+                .andExpect(jsonPath("$.domain").value("hanseatic-automation.de"))
+                .andExpect(jsonPath("$.countryCode").value("DE"))
+                .andExpect(jsonPath("$.level").value("A"))
+                .andExpect(jsonPath("$.source").value("LINKEDIN"))
+                .andExpect(jsonPath("$.tags").value("机器人,德国,自动化"))
+                .andExpect(jsonPath("$.remark").value("领英开发的分部档案"))
+                .andExpect(jsonPath("$.myPermissionLevel").value(10));
+
+        // 校验源客户的联系人已迁移到主客户名下（共 2 位联系人，且仅保留主客户原主联系人为 primaryContact = true）
+        List<ContactDto> mergedContacts = contactApi.getContactsByCustomerId(custOlder);
+        assertThat(mergedContacts).hasSize(2);
+        assertThat(mergedContacts.stream().filter(ContactDto::primaryContact).count()).isEqualTo(1);
+
+        // 校验归属变更流水包含 actionType = 7 (MERGE) 与 actionType = 6 (TRANSFER)
+        mvc.perform(get("/admin-api/customer/owner-record/list")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("customerId", Long.toString(custOlder)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].actionType").value(7))
+                .andExpect(jsonPath("$[0].reason").value("主管合并同集团重复档案"))
+                .andExpect(jsonPath("$[1].actionType").value(6))
+                .andExpect(jsonPath("$[1].reason").value("区域客户调整交接"));
+    }
+
     private void assertPageCustomerIds(String token, String sceneType, List<Long> expectedIds) throws Exception {
         var req = get("/admin-api/customer/page")
                 .header("Authorization", "Bearer " + token)

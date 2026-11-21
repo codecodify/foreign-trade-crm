@@ -28,4 +28,12 @@ public interface ContactRepository {
 
     /** 按创建时间与 ID 升序加行锁读取指定客户名下的全部未删除联系人。 */
     List<Contact> lockActiveByCustomerId(long customerId);
+
+    /** 将被合并源客户名下的全部未删除联系人迁移至保留主客户（clearSourcePrimary 为 true 时置 primary_contact = false）。 */
+    int migrateContactsToTargetCustomer(
+            long sourceCustomerId,
+            long targetCustomerId,
+            boolean clearSourcePrimary,
+            long operator,
+            Instant now);
 }

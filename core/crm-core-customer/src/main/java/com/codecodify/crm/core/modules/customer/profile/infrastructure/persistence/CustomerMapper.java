@@ -230,4 +230,53 @@ public interface CustomerMapper extends BaseMapper<CustomerPO> {
             LIMIT #{maxCandidates}
             """)
     List<CustomerPO> selectRecycleCandidates(@Param("maxCandidates") int maxCandidates);
+
+    /** 私海客户转移负责人并自动解除锁定（调用方已持有该客户行锁）。 */
+    @Update("""
+            UPDATE crm_customer
+            SET owner_user_id = #{ownerUserId},
+                dept_id = #{deptId},
+                owner_time = #{ownerTime},
+                pre_owner_user_id = #{preOwnerUserId},
+                lock_status = 0,
+                updater = #{operator},
+                update_time = #{updateTime}
+            WHERE id = #{id} AND deleted_millis = 0
+            """)
+    int transferOwnerById(@Param("id") long id,
+                          @Param("ownerUserId") long ownerUserId,
+                          @Param("deptId") Long deptId,
+                          @Param("ownerTime") Instant ownerTime,
+                          @Param("preOwnerUserId") Long preOwnerUserId,
+                          @Param("operator") long operator,
+                          @Param("updateTime") Instant updateTime);
+
+    /** 更新合并后保留主客户的补齐字段、标签、等级与成交状态（调用方已持有主从客户行锁）。 */
+    @Update("""
+            UPDATE crm_customer
+            SET website = #{website},
+                domain = #{domain},
+                country_code = #{countryCode},
+                level = #{level},
+                source = #{source},
+                tags = #{tags},
+                deal_status = #{dealStatus},
+                contact_last_time = #{contactLastTime},
+                remark = #{remark},
+                updater = #{operator},
+                update_time = #{updateTime}
+            WHERE id = #{id} AND deleted_millis = 0
+            """)
+    int updateMergedTargetById(@Param("id") long id,
+                               @Param("website") String website,
+                               @Param("domain") String domain,
+                               @Param("countryCode") String countryCode,
+                               @Param("level") String level,
+                               @Param("source") String source,
+                               @Param("tags") String tags,
+                               @Param("dealStatus") boolean dealStatus,
+                               @Param("contactLastTime") Instant contactLastTime,
+                               @Param("remark") String remark,
+                               @Param("operator") long operator,
+                               @Param("updateTime") Instant updateTime);
 }

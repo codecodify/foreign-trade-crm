@@ -43,4 +43,10 @@ public interface CustomerRepository {
 
     /** 统计指定负责人名下已锁定的未删除私海客户数。 */
     long countActiveLockedByOwner(long ownerUserId);
+
+    /** 私海客户转移负责人并解除原负责人的锁定状态（调用方已持有该客户行锁并完成转移权限校验）。 */
+    boolean transferOwner(Customer customer, long operator, Instant now);
+
+    /** 更新客户合并后的主客户补齐字段、等级与成交状态（调用方已按 ID 升序持有主从客户行锁并完成合并权限校验）。 */
+    boolean updateMergedTarget(Customer target, long operator, Instant now);
 }

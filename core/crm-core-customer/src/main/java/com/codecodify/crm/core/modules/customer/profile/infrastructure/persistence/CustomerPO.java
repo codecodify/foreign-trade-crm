@@ -105,7 +105,7 @@ public class CustomerPO {
                 Boolean.TRUE.equals(lockStatus),
                 contactLastTime,
                 contactNextTime,
-                remark);
+                remark).withCreateTime(createTime);
     }
 
     CustomerView toView() {

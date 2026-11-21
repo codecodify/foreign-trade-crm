@@ -28,8 +28,10 @@ import org.springframework.stereotype.Component;
 final class CustomerAccessAuthorizer {
 
     static final String BIZ_TYPE_CUSTOMER = "customer";
+    private static final String BIZ_TYPE_OWNER_SCOPE = "customer_owner_scope";
     private static final String PERM_CUSTOMER_QUERY = "customer:customer:query";
     private static final String PERM_CUSTOMER_UPDATE = "customer:customer:update";
+    private static final String PERM_CUSTOMER_DELETE = "customer:customer:delete";
     private static final String PERM_POOL_QUERY = "customer:pool:query";
 
     private final CustomerRepository customerRepository;
@@ -50,6 +52,26 @@ final class CustomerAccessAuthorizer {
         Customer customer = lockCustomerOrThrow(customerId);
         customer.assertInPrivatePool();
         dataPermissionApi.checkWritePermission(toPermissionContext(customer), PERM_CUSTOMER_UPDATE);
+        return customer;
+    }
+
+    /** 加行锁读取客户，校验其处于私海且当前用户是负责人或上级主管（禁止普通读写协作成员删除客户）。 */
+    Customer lockDeletableByOwnerOrSupervisor(long customerId) {
+        Customer customer = lockCustomerOrThrow(customerId);
+        customer.assertInPrivatePool();
+        ResourcePermissionContext ctx = toPermissionContext(customer);
+        dataPermissionApi.checkWritePermission(ctx, PERM_CUSTOMER_DELETE);
+        Integer myLevel = dataPermissionApi.getMyPermissionLevel(ctx);
+        if (myLevel != null && myLevel > 0) {
+            try {
+                dataPermissionApi.checkWritePermission(
+                        new ResourcePermissionContext(
+                                BIZ_TYPE_OWNER_SCOPE, customer.persistedId(), customer.ownerUserId(), customer.deptId()),
+                        PERM_CUSTOMER_DELETE);
+            } catch (AccessDeniedException _) {
+                throw new BusinessException(CustomerErrorCodes.CUSTOMER_OWNER_ONLY_OPERATION);
+            }
+        }
         return customer;
     }
 

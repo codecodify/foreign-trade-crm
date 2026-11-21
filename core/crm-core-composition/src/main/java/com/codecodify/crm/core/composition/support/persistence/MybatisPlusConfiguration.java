@@ -84,6 +84,12 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 customerMapper + ".selectRecycleCandidates",
                 "后台自动回收超期私海客户候选扫描，仅供 CustomerApi.recycleExpiredCustomers 在系统执行上下文中调用");
+        queryConfiguration.exemptStatement(
+                customerMapper + ".transferOwnerById",
+                "私海客户转移负责人，调用前已按 ID 升序加行锁并完成 customer:customer:transfer 负责人或上级主管范围校验");
+        queryConfiguration.exemptStatement(
+                customerMapper + ".updateMergedTargetById",
+                "主管客户合并更新保留主客户，调用前已按 ID 升序加行锁并完成 customer:customer:merge 负责人或上级主管范围校验");
 
         queryConfiguration.exemptTable(
                 "crm_customer_pool_config",

@@ -87,4 +87,24 @@ public interface ContactMapper extends BaseMapper<ContactPO> {
                                @Param("operator") long operator,
                                @Param("updateTime") Instant updateTime,
                                @Param("deletedMillis") long deletedMillis);
+
+    /** 将被合并源客户名下的全部未删除联系人迁移至保留主客户。 */
+    @Update("""
+            <script>
+            UPDATE crm_contact
+            SET customer_id = #{targetCustomerId},
+                <if test="clearSourcePrimary">
+                  primary_contact = 0,
+                </if>
+                updater = #{operator},
+                update_time = #{updateTime}
+            WHERE customer_id = #{sourceCustomerId}
+              AND deleted_millis = 0
+            </script>
+            """)
+    int migrateContactsToTargetCustomer(@Param("sourceCustomerId") long sourceCustomerId,
+                                        @Param("targetCustomerId") long targetCustomerId,
+                                        @Param("clearSourcePrimary") boolean clearSourcePrimary,
+                                        @Param("operator") long operator,
+                                        @Param("updateTime") Instant updateTime);
 }

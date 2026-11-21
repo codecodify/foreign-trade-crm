@@ -57,6 +57,7 @@ public final class Customer {
     private Instant contactLastTime;
     private Instant contactNextTime;
     private String remark;
+    private Instant createTime;
     private final EnumSet<Change> changes = EnumSet.noneOf(Change.class);
 
     private Customer(
@@ -352,6 +353,78 @@ public final class Customer {
             this.lockStatus = false;
             this.changes.add(Change.LOCK_STATUS);
         }
+    }
+
+    /** 将私海客户转移给新负责人，同步更新部门、归属时刻并自动解除原负责人的锁定状态。 */
+    public void transferTo(long newOwnerId, Long newDeptId, Instant now) {
+        this.ownership = this.ownership.transferTo(newOwnerId, newDeptId, now);
+        this.changes.add(Change.OWNER);
+        this.changes.add(Change.POOL_STATE);
+        if (this.lockStatus) {
+            this.lockStatus = false;
+            this.changes.add(Change.LOCK_STATUS);
+        }
+    }
+
+    /**
+     * 主管客户合并（将 source 合并入当前保留主客户 this）：
+     * 校验主从创建时间顺序（必须保留较早创建的记录）与源客户未锁定状态，
+     * 自动补齐主客户空白字段、合并标签去重、客户等级取高、合并成交状态与最近跟进时刻。
+     */
+    public void mergeFrom(Customer source) {
+        Objects.requireNonNull(source, "source 不能为空");
+        if (Objects.equals(this.persistedId(), source.persistedId())) {
+            throw new BusinessException(CustomerErrorCodes.CUSTOMER_MERGE_SAME_ID);
+        }
+        this.assertInPrivatePool();
+        source.assertInPrivatePool();
+        if (source.lockStatus) {
+            throw new BusinessException(CustomerErrorCodes.CUSTOMER_MERGE_SOURCE_LOCKED);
+        }
+        if (this.createTime != null && source.createTime != null) {
+            if (this.createTime.isAfter(source.createTime)
+                    || (this.createTime.equals(source.createTime) && this.persistedId() > source.persistedId())) {
+                throw new BusinessException(CustomerErrorCodes.CUSTOMER_MERGE_TARGET_MUST_BE_OLDER);
+            }
+        } else if (this.persistedId() > source.persistedId()) {
+            throw new BusinessException(CustomerErrorCodes.CUSTOMER_MERGE_TARGET_MUST_BE_OLDER);
+        }
+
+        if (this.website == null && source.website != null) {
+            changeWebsite(source.website);
+        }
+        if (this.countryCode == null && source.countryCode != null) {
+            changeCountryCode(source.countryCode);
+        }
+        if (this.source == null && source.source != null) {
+            changeSource(source.source);
+        }
+        if (this.remark == null && source.remark != null) {
+            changeRemark(source.remark);
+        }
+        if (source.tags != null) {
+            String combinedTags = this.tags == null ? source.tags : this.tags + "," + source.tags;
+            changeTags(combinedTags);
+        }
+        changeLevel(this.level.higherOf(source.level));
+        if (source.dealStatus) {
+            markDealt();
+        }
+        if (source.contactLastTime != null
+                && (this.contactLastTime == null || source.contactLastTime.isAfter(this.contactLastTime))) {
+            this.contactLastTime = source.contactLastTime;
+            this.changes.add(Change.CONTACT_TIME);
+        }
+    }
+
+    /** 附加持久化记录创建时间（供合并主从先后顺序校验使用）。 */
+    public Customer withCreateTime(Instant time) {
+        this.createTime = truncateMillis(time);
+        return this;
+    }
+
+    public Instant createTime() {
+        return createTime;
     }
 
     /** 校验客户是否允许删除：已成交或已锁定客户禁止删除。 */

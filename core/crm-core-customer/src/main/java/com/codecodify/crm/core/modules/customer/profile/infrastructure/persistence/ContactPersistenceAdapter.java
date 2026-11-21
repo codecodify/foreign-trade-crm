@@ -88,6 +88,17 @@ public class ContactPersistenceAdapter implements ContactRepository, ContactQuer
     }
 
     @Override
+    public int migrateContactsToTargetCustomer(
+            long sourceCustomerId,
+            long targetCustomerId,
+            boolean clearSourcePrimary,
+            long operator,
+            Instant now) {
+        return mapper.migrateContactsToTargetCustomer(
+                sourceCustomerId, targetCustomerId, clearSourcePrimary, operator, now);
+    }
+
+    @Override
     public Optional<ContactView> getContact(long id) {
         return Optional.ofNullable(mapper.selectById(id)).map(ContactPO::toView);
     }

@@ -213,10 +213,23 @@ public class CustomerPoolService implements CustomerPoolLifecyclePort {
             if (customer.ownership().isInPool()) {
                 throw new BusinessException(CustomerErrorCodes.CUSTOMER_ALREADY_IN_POOL);
             }
-            dataPermissionApi.checkWritePermission(
-                    new ResourcePermissionContext(
-                            BIZ_TYPE_CUSTOMER, customer.persistedId(), customer.ownerUserId(), customer.deptId()),
-                    PERM_POOL_PUT_BACK);
+            ResourcePermissionContext ctx = new ResourcePermissionContext(
+                    BIZ_TYPE_CUSTOMER, customer.persistedId(), customer.ownerUserId(), customer.deptId());
+            dataPermissionApi.checkWritePermission(ctx, PERM_POOL_PUT_BACK);
+            Integer myLevel = dataPermissionApi.getMyPermissionLevel(ctx);
+            if (myLevel != null && myLevel > 0) {
+                try {
+                    dataPermissionApi.checkWritePermission(
+                            new ResourcePermissionContext(
+                                    "customer_owner_scope",
+                                    customer.persistedId(),
+                                    customer.ownerUserId(),
+                                    customer.deptId()),
+                            PERM_POOL_PUT_BACK);
+                } catch (org.springframework.security.access.AccessDeniedException _) {
+                    throw new BusinessException(CustomerErrorCodes.CUSTOMER_OWNER_ONLY_OPERATION);
+                }
+            }
 
             Long preOwnerId = customer.ownerUserId();
             Instant now = clock.instant();

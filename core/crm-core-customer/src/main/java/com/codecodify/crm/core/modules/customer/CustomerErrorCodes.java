@@ -41,7 +41,16 @@ public enum CustomerErrorCodes implements ErrorCode {
     CUSTOMER_DEAL_LOCK_NOT_NEEDED(1_003_003_008, "已成交客户默认免回收，无需锁定"),
     CUSTOMER_ALREADY_IN_POOL(1_003_003_009, "客户已在公海中"),
     CUSTOMER_NOT_IN_POOL(1_003_003_010, "客户不在公海中，无法执行公海领取或分配"),
-    CUSTOMER_TARGET_OWNER_INVALID(1_003_003_011, "目标负责人不存在、已停用或未分配启用部门");
+    CUSTOMER_TARGET_OWNER_INVALID(1_003_003_011, "目标负责人不存在、已停用或未分配启用部门"),
+
+    // 1003004xxx 转移、合并与团队协作
+    CUSTOMER_OWNER_ONLY_OPERATION(1_003_004_001, "仅客户负责人或上级主管可执行该操作，协作成员无权操作"),
+    CUSTOMER_OWNER_CANNOT_BE_MEMBER(1_003_004_002, "客户当前负责人无需重复添加为协作成员"),
+    CUSTOMER_TRANSFER_SAME_OWNER(1_003_004_003, "目标接收人已是该客户的当前负责人"),
+    CUSTOMER_MERGE_SAME_ID(1_003_004_004, "不能将同一条客户记录与自身合并"),
+    CUSTOMER_MERGE_TARGET_MUST_BE_OLDER(1_003_004_005, "客户合并必须保留较早创建的记录为主客户"),
+    CUSTOMER_MERGE_SOURCE_LOCKED(1_003_004_006, "被合并的源客户处于锁定状态，请先解锁后再合并"),
+    CUSTOMER_TRANSFER_BATCH_TOO_LARGE(1_003_004_007, "单次批量转移客户数量不能超过 100 条");
 
     private final int code;
     private final String message;
