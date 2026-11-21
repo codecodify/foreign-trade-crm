@@ -4,6 +4,8 @@ import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.modules.system.SystemErrorCodes;
 import com.codecodify.crm.core.modules.system.api.auth.LoginUser;
 import com.codecodify.crm.core.modules.system.auth.application.dto.LoginCommand;
+import com.codecodify.crm.core.modules.system.auth.application.dto.LoginLogPageQuery;
+import com.codecodify.crm.core.modules.system.auth.application.dto.LoginLogPageView;
 import com.codecodify.crm.core.modules.system.auth.application.dto.LoginResult;
 import com.codecodify.crm.core.modules.system.auth.application.dto.StoredToken;
 import com.codecodify.crm.core.modules.system.auth.application.dto.TokenEntry;
@@ -19,6 +21,7 @@ import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPor
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -106,6 +109,12 @@ public class AuthApplicationService {
         Instant now = clock.instant();
         tokens.findValidByToken(rawToken, now)
                 .ifPresent(stored -> tokens.revokeByToken(rawToken, stored.userId(), now));
+    }
+
+    /** 分页查询登录日志。 */
+    @Transactional(readOnly = true)
+    public LoginLogPageView getLoginLogPage(LoginLogPageQuery query) {
+        return loginLog.queryPage(query);
     }
 
     /**

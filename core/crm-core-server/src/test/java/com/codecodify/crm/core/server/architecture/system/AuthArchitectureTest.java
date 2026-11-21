@@ -1,6 +1,7 @@
 package com.codecodify.crm.core.server.architecture.system;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.codecodify.crm.core.modules.system.api.auth.LoginUser;
 import com.codecodify.crm.core.server.architecture.DddPackageRules;
 import com.codecodify.crm.core.server.architecture.WebPackageRules;
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -52,8 +53,8 @@ class AuthArchitectureTest {
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".common", ROOT + ".modules.system.api.auth", AUTH + ".adapter",
                                 AUTH + ".application.dto", "org.springframework.stereotype", "org.springframework.web",
-                                "org.springframework.http", "jakarta.annotation.security", "jakarta.validation",
-                                "jakarta.servlet", "lombok"),
+                                "org.springframework.security.access.prepost", "org.springframework.http",
+                                "jakarta.annotation.security", "jakarta.validation", "jakarta.servlet", "lombok"),
                         Set.of(SYSTEM_ERRORS, AUTH + ".application.AuthApplicationService",
                                 "org.springframework.dao.DataAccessException",
                                 "org.springframework.transaction.TransactionException"))).check(PRODUCTION);
@@ -65,6 +66,7 @@ class AuthArchitectureTest {
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".common", AUTH + ".infrastructure", AUTH + ".application.dto",
                                 AUTH + ".application.port", ROOT + ".modules.system.user.application.port",
+                                ROOT + ".modules.system.support.persistence",
                                 "org.springframework.stereotype", "com.baomidou", "org.apache.ibatis", "lombok"),
                         Set.of())).check(PRODUCTION);
     }
@@ -103,6 +105,8 @@ class AuthArchitectureTest {
     @Test
     void authWebTypesFollowTheirProtocolResponsibilities() {
         WebPackageRules.checkLayout(PRODUCTION, AUTH_WEB);
+        WebPackageRules.checkModels(PRODUCTION, AUTH_WEB, AUTH + ".application.dto",
+                Set.of(LoginUser.class.getName()));
     }
 
     @Test
