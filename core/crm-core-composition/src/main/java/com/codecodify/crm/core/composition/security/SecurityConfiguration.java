@@ -39,6 +39,7 @@ public class SecurityConfiguration {
         JsonAccessDeniedHandler deniedHandler = new JsonAccessDeniedHandler(objectMapper);
         TokenAuthenticationFilter tokenFilter =
                 new TokenAuthenticationFilter(authService, publicEndpoints, entryPoint, objectMapper);
+        MaskingContextCleanupFilter maskingCleanupFilter = new MaskingContextCleanupFilter();
         InitialPasswordGuardFilter guardFilter = new InitialPasswordGuardFilter(objectMapper);
         http
                 .cors(Customizer.withDefaults())
@@ -56,6 +57,7 @@ public class SecurityConfiguration {
                         .requestMatchers(publicEndpoints).permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(tokenFilter, AnonymousAuthenticationFilter.class)
+                .addFilterBefore(maskingCleanupFilter, TokenAuthenticationFilter.class)
                 .addFilterAfter(guardFilter, TokenAuthenticationFilter.class);
         return http.build();
     }

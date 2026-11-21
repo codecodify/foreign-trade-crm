@@ -6,6 +6,7 @@ import com.codecodify.crm.core.composition.CrmCoreConfiguration;
 import com.codecodify.crm.core.composition.security.SecurityConfiguration;
 import com.codecodify.crm.core.composition.support.persistence.CrmDataPermissionInterceptor;
 import com.codecodify.crm.core.composition.support.persistence.MybatisPlusConfiguration;
+import com.codecodify.crm.core.composition.support.web.MaskingResponseAdvice;
 import com.codecodify.crm.core.composition.support.web.WebErrorResponseHandler;
 import com.codecodify.crm.core.server.CoreApplication;
 import com.codecodify.crm.core.modules.system.SystemModuleConfiguration;
@@ -13,6 +14,7 @@ import com.codecodify.crm.core.modules.system.api.auth.CurrentUserAccessor;
 import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
 import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
 import com.codecodify.crm.core.modules.system.api.role.RoleApi;
+import com.codecodify.crm.core.modules.system.api.sensitive.SensitiveFormatter;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.LoginLogMapper;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.TokenPersistenceAdapter;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.UserTokenMapper;
@@ -125,6 +127,7 @@ public final class RuntimeApplicationProbe {
             require(context.getBeansOfType(CurrentUserAccessor.class).size() == 1, "CurrentUserAccessor 必须唯一");
             require(context.getBeansOfType(AuditOperatorResolver.class).size() == 1, "AuditOperatorResolver 必须唯一");
             require(context.getBeansOfType(DataPermissionApi.class).size() == 1, "DataPermissionApi 必须唯一");
+            require(context.getBeansOfType(SensitiveFormatter.class).size() == 1, "SensitiveFormatter 必须唯一");
             require(context.getBeansOfType(BizMemberPort.class).keySet().equals(Set.of("bizMemberPersistenceAdapter")),
                     "正式包必须只注册一个协作成员端口实现");
             require(context.containsBean("permission"), "必须注册名为 permission 的表达式 Bean");
@@ -150,7 +153,7 @@ public final class RuntimeApplicationProbe {
                 .isEmpty(), "Composition 必须显式导入，不能通过组件扫描发现配置");
         requireImports(CrmCoreConfiguration.class,
                 Set.of(SystemModuleConfiguration.class, MybatisPlusConfiguration.class, WebErrorResponseHandler.class,
-                        SecurityConfiguration.class));
+                        MaskingResponseAdvice.class, SecurityConfiguration.class));
 
         ComponentScan system = onlyComponentScan(SystemModuleConfiguration.class);
         require(system.value().length == 0 && system.basePackages().length == 0

@@ -1,5 +1,7 @@
 package com.codecodify.crm.core.modules.system.user.adapter.web.response;
 
+import com.codecodify.crm.core.modules.system.api.sensitive.Sensitive;
+import com.codecodify.crm.core.modules.system.api.sensitive.SensitiveType;
 import com.codecodify.crm.core.modules.system.support.web.binding.HttpIds;
 import com.codecodify.crm.core.modules.system.user.application.dto.UserView;
 
@@ -12,7 +14,11 @@ import java.time.LocalTime;
  */
 public record UserResponse(
         String id, String username, String nickname, String deptId,
-        String email, String mobile, LocalTime workStartTime, LocalTime workEndTime,
+        @Sensitive(type = SensitiveType.EMAIL, permission = "system:user:plain")
+        String email,
+        @Sensitive(type = SensitiveType.MOBILE, permission = "system:user:plain-mobile")
+        String mobile,
+        LocalTime workStartTime, LocalTime workEndTime,
         boolean passwordChangeRequired, int status, String remark, Instant createTime) {
 
     /** 应用视图转响应。 */

@@ -11,6 +11,7 @@ import com.codecodify.crm.core.modules.system.api.auth.CurrentUserAccessor;
 import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
 import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
 import com.codecodify.crm.core.modules.system.api.role.RoleApi;
+import com.codecodify.crm.core.modules.system.api.sensitive.SensitiveFormatter;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.LoginLogMapper;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.TokenPersistenceAdapter;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.UserTokenMapper;
@@ -167,6 +168,7 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(CurrentUserAccessor.class)).hasSize(1);
         assertThat(context.getBeansOfType(AuditOperatorResolver.class)).hasSize(1);
         assertThat(context.getBeansOfType(DataPermissionApi.class)).hasSize(1);
+        assertThat(context.getBeansOfType(SensitiveFormatter.class)).hasSize(1);
         var bizMemberAdapter = context.getBean(BizMemberPersistenceAdapter.class);
         assertThat(context.getBeansOfType(BizMemberPort.class)).containsOnlyKeys("bizMemberPersistenceAdapter");
         assertThat(context.getBean(BizMemberPort.class)).isSameAs(bizMemberAdapter);

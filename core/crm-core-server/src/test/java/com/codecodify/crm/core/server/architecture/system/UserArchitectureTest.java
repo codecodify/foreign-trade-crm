@@ -1,6 +1,8 @@
 package com.codecodify.crm.core.server.architecture.system;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.codecodify.crm.core.modules.system.api.sensitive.Sensitive;
+import com.codecodify.crm.core.modules.system.api.sensitive.SensitiveType;
 import com.codecodify.crm.core.server.architecture.DddPackageRules;
 import com.codecodify.crm.core.server.architecture.WebPackageRules;
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -138,7 +140,8 @@ class UserArchitectureTest {
 
     @Test
     void userHttpModelsOnlyUseDtosAndProtocolSupport() {
-        WebPackageRules.checkModels(PRODUCTION, USER_WEB, USER + ".application.dto", Set.of());
+        WebPackageRules.checkModels(PRODUCTION, USER_WEB, USER + ".application.dto",
+                Set.of(Sensitive.class.getName(), SensitiveType.class.getName()));
     }
 
     @Test

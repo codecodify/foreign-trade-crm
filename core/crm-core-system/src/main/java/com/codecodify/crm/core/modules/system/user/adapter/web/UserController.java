@@ -2,6 +2,8 @@ package com.codecodify.crm.core.modules.system.user.adapter.web;
 
 import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.modules.system.SystemErrorCodes;
+import com.codecodify.crm.core.modules.system.api.sensitive.Masking;
+import com.codecodify.crm.core.modules.system.api.sensitive.MaskingMode;
 import com.codecodify.crm.core.modules.system.support.web.binding.HttpIds;
 import com.codecodify.crm.core.modules.system.support.web.binding.JsonObjectPatchReader;
 import com.codecodify.crm.core.modules.system.support.web.response.MutationResponse;
@@ -54,7 +56,8 @@ public class UserController {
     @PutMapping("/update")
     @PreAuthorize("@permission.hasPermission('system:user:update')")
     public MutationResponse update(@RequestBody JsonNode request) {
-        return MutationResponse.of(userService.updateUser(updateBinder.bind(JsonObjectPatchReader.requireObjectBody(request))));
+        var command = updateBinder.bind(JsonObjectPatchReader.requireObjectBody(request));
+        return MutationResponse.of(userService.updateUser(command));
     }
 
     /** 启用/禁用；禁用即触发吊销全部会话。 */
@@ -72,17 +75,21 @@ public class UserController {
         return MutationResponse.OK;
     }
 
-    /** 查询用户详情，不存在时报错。 */
+    /** 查询用户详情，按明文权限控制 email/mobile 输出。 */
     @GetMapping("/get")
     @PreAuthorize("@permission.hasPermission('system:user:query')")
+    @Masking(MaskingMode.BY_PERMISSION)
     public UserResponse get(@RequestParam("id") String id) {
-        return userService.getUser(HttpIds.parseText(id, "id")).map(UserResponse::from)
+        long targetId = HttpIds.parseText(id, "id");
+        var userView = userService.getUser(targetId)
                 .orElseThrow(() -> new BusinessException(SystemErrorCodes.USER_NOT_FOUND));
+        return UserResponse.from(userView);
     }
 
-    /** 分页查询，可按部门/状态/关键字过滤。 */
+    /** 分页查询，列表强制对 email/mobile 打码输出。 */
     @GetMapping("/page")
     @PreAuthorize("@permission.hasPermission('system:user:query')")
+    @Masking(MaskingMode.ALWAYS_MASKED)
     public UserPageResponse page(UserPageRequest request) {
         var page = userService.getUserPage(request == null ? null : request.toQuery());
         return new UserPageResponse(page.total(), page.items().stream().map(UserResponse::from).toList());
