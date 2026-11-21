@@ -6,6 +6,17 @@ import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerIntercept
 import com.codecodify.crm.core.composition.CrmCoreConfiguration;
 import com.codecodify.crm.core.composition.support.persistence.CrmDataPermissionInterceptor;
 import com.codecodify.crm.core.composition.unselected.UnselectedCompositionConfiguration;
+import com.codecodify.crm.core.modules.customer.CustomerModuleConfiguration;
+import com.codecodify.crm.core.modules.customer.api.ContactApi;
+import com.codecodify.crm.core.modules.customer.api.CustomerApi;
+import com.codecodify.crm.core.modules.customer.profile.application.port.ContactQueryPort;
+import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerQueryPort;
+import com.codecodify.crm.core.modules.customer.profile.domain.repository.ContactRepository;
+import com.codecodify.crm.core.modules.customer.profile.domain.repository.CustomerRepository;
+import com.codecodify.crm.core.modules.customer.profile.infrastructure.persistence.ContactMapper;
+import com.codecodify.crm.core.modules.customer.profile.infrastructure.persistence.ContactPersistenceAdapter;
+import com.codecodify.crm.core.modules.customer.profile.infrastructure.persistence.CustomerMapper;
+import com.codecodify.crm.core.modules.customer.profile.infrastructure.persistence.CustomerPersistenceAdapter;
 import com.codecodify.crm.core.modules.system.SystemModuleConfiguration;
 import com.codecodify.crm.core.modules.system.api.auth.CurrentUserAccessor;
 import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
@@ -70,6 +81,7 @@ class ModuleAssemblyTest {
     void applicationExplicitlyAssemblesCoreWithoutScanningUnselectedPackages() {
         assertThat(context.getBeansOfType(CrmCoreConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(SystemModuleConfiguration.class)).hasSize(1);
+        assertThat(context.getBeansOfType(CustomerModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(DataSource.class)).hasSize(1);
         assertThat(context.containsBean("unselectedMarker")).isFalse();
         assertThat(context.getBeansOfType(MybatisPlusInterceptor.class)).hasSize(1);
@@ -149,7 +161,8 @@ class ModuleAssemblyTest {
         assertThat(context.getBean(SqlSessionFactory.class).getConfiguration().getMapperRegistry().getMappers())
                 .containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class, UserTokenMapper.class,
                         LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class,
-                        RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class);
+                        RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class,
+                        CustomerMapper.class, ContactMapper.class);
         assertThat(context.getBean(HikariDataSource.class).isRunning()).isFalse();
     }
 
@@ -172,6 +185,18 @@ class ModuleAssemblyTest {
         var bizMemberAdapter = context.getBean(BizMemberPersistenceAdapter.class);
         assertThat(context.getBeansOfType(BizMemberPort.class)).containsOnlyKeys("bizMemberPersistenceAdapter");
         assertThat(context.getBean(BizMemberPort.class)).isSameAs(bizMemberAdapter);
+        var customerAdapter = context.getBean(CustomerPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(CustomerRepository.class)).containsOnlyKeys("customerPersistenceAdapter");
+        assertThat(context.getBeansOfType(CustomerQueryPort.class)).containsOnlyKeys("customerPersistenceAdapter");
+        assertThat(context.getBean(CustomerRepository.class)).isSameAs(customerAdapter);
+        assertThat(context.getBean(CustomerQueryPort.class)).isSameAs(customerAdapter);
+        var contactAdapter = context.getBean(ContactPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(ContactRepository.class)).containsOnlyKeys("contactPersistenceAdapter");
+        assertThat(context.getBeansOfType(ContactQueryPort.class)).containsOnlyKeys("contactPersistenceAdapter");
+        assertThat(context.getBean(ContactRepository.class)).isSameAs(contactAdapter);
+        assertThat(context.getBean(ContactQueryPort.class)).isSameAs(contactAdapter);
+        assertThat(context.getBeansOfType(CustomerApi.class)).hasSize(1);
+        assertThat(context.getBeansOfType(ContactApi.class)).hasSize(1);
         assertThat(context.containsBean("permission")).isTrue();
     }
 }

@@ -56,7 +56,7 @@ public final class JsonObjectPatchReader {
             if (!node.isTextual()) {
                 throw new InvalidParameterException(field + " 必须是" + expectedTypeLabel);
             }
-            return parser.apply(node.asText(), field);
+            return parser.apply(node.asString(), field);
         });
     }
 

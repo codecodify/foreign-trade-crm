@@ -18,7 +18,9 @@ import org.apache.ibatis.mapping.SqlCommandType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,7 +42,7 @@ public class DeptDataPermissionHandler implements MultiDataPermissionHandler {
     private final CurrentUserAccessor currentUserAccessor;
     private final DataScopeResolver dataScopeResolver;
 
-    private final ThreadLocal<StatementContext> currentStatement = new ThreadLocal<>();
+    private final ThreadLocal<Deque<StatementContext>> statementStack = new ThreadLocal<>();
 
     public DeptDataPermissionHandler(DataPermissionQueryConfiguration queryConfiguration,
                                      CurrentUserAccessor currentUserAccessor,
@@ -50,26 +52,39 @@ public class DeptDataPermissionHandler implements MultiDataPermissionHandler {
         this.dataScopeResolver = dataScopeResolver;
     }
 
-    /** 开启当前 SQL 语句的数据权限参数收集上下文。 */
+    /** 开启当前 SQL 语句的数据权限参数收集上下文（使用栈结构支持权限解析期间触发的嵌套查询）。 */
     void beginStatement(String mappedStatementId, SqlCommandType sqlCommandType) {
-        currentStatement.set(new StatementContext(mappedStatementId, sqlCommandType));
+        Deque<StatementContext> stack = statementStack.get();
+        if (stack == null) {
+            stack = new ArrayDeque<>();
+            statementStack.set(stack);
+        }
+        stack.push(new StatementContext(mappedStatementId, sqlCommandType));
     }
 
-    /** 取出当前线程已登记的参数并清理上下文。 */
+    /** 弹出当前 SQL 语句已登记的参数并在最外层退出时清理线程上下文。 */
     Map<String, BoundParam> endStatement() {
-        StatementContext ctx = currentStatement.get();
-        currentStatement.remove();
-        return ctx == null ? Map.of() : Map.copyOf(ctx.params);
+        Deque<StatementContext> stack = statementStack.get();
+        if (stack == null || stack.isEmpty()) {
+            statementStack.remove();
+            return Map.of();
+        }
+        StatementContext ctx = stack.pop();
+        if (stack.isEmpty()) {
+            statementStack.remove();
+        }
+        return Map.copyOf(ctx.params);
     }
 
     @Override
     public Expression getSqlSegment(Table table, Expression where, String mappedStatementId) {
-        StatementContext ctx = currentStatement.get();
+        Deque<StatementContext> stack = statementStack.get();
+        StatementContext ctx = (stack == null) ? null : stack.peek();
         if (ctx == null) {
             throw new IllegalStateException("数据权限上下文未初始化：" + mappedStatementId);
         }
         String tableName = DataPermissionQueryConfiguration.normalizeTableName(table.getName());
-        if (queryConfiguration.isExempted(tableName)) {
+        if (queryConfiguration.isExempted(tableName) || queryConfiguration.isStatementExempted(mappedStatementId)) {
             return null;
         }
         TableDataPermissionRule rule = queryConfiguration.findTableRule(tableName)

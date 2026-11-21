@@ -109,12 +109,11 @@ public class DataPermissionApiImpl implements DataPermissionApi {
         if (resource.deptId() != null && scope.deptIds().contains(resource.deptId())) {
             return;
         }
-        Optional<Integer> level = bizMemberService.findPermissionLevel(resource.bizType(), resource.bizId(), user.id());
-        if (level.isPresent()) {
-            int value = level.get();
-            if (value == BizMemberDto.READ_WRITE || (!writeRequired && value == BizMemberDto.READ_ONLY)) {
-                return;
-            }
+        boolean allowedByMember = bizMemberService.findPermissionLevel(resource.bizType(), resource.bizId(), user.id())
+                .filter(level -> level == BizMemberDto.READ_WRITE || (!writeRequired && level == BizMemberDto.READ_ONLY))
+                .isPresent();
+        if (allowedByMember) {
+            return;
         }
         throw new AccessDeniedException(writeRequired ? "无权修改该业务资源" : "无权查看该业务资源");
     }

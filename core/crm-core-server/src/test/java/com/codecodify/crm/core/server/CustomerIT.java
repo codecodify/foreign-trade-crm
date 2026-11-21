@@ -1,0 +1,512 @@
+package com.codecodify.crm.core.server;
+
+import com.codecodify.crm.core.modules.customer.CustomerErrorCodes;
+import com.codecodify.crm.core.modules.customer.api.ContactApi;
+import com.codecodify.crm.core.modules.customer.api.CustomerApi;
+import com.codecodify.crm.core.modules.customer.api.dto.ContactDto;
+import com.codecodify.crm.core.modules.customer.api.dto.CustomerDto;
+import com.codecodify.crm.core.modules.system.api.datapermission.BizMemberAddCommand;
+import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
+import com.jayway.jsonpath.JsonPath;
+import jakarta.servlet.Filter;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * 01 客户与联系人真实 MySQL 集成测试：
+ * 验证 V9–V10 Flyway 迁移、客户与联系人 CRUD、主联系人规则、脱敏与导出，
+ * 以及真实业务表 crm_customer 在 5 种角色数据范围（ALL / CUSTOM_DEPT / DEPT_ONLY / DEPT_AND_CHILD / SELF）、
+ * sys_biz_member 协作成员、4 种视图场景与多角色读写权限隔离下的 MyBatis-Plus 数据权限拦截器 SQL 改写与分页 count 一致性。
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK,
+        properties = "crm.system.security.admin-initial-password=Admin@Init1")
+@ActiveProfiles("local")
+@ContextConfiguration(initializers = CustomerItDatabaseBoundary.class)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class CustomerIT {
+
+    @Autowired
+    private WebApplicationContext context;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private CustomerApi customerApi;
+    @Autowired
+    private ContactApi contactApi;
+    @Autowired
+    private DataPermissionApi dataPermissionApi;
+
+    private MockMvc mvc;
+    private String adminToken;
+
+    @BeforeAll
+    void setUpAdmin() throws Exception {
+        Filter securityChain = context.getBean("springSecurityFilterChain", Filter.class);
+        mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(securityChain).build();
+        String firstToken = login("admin", "Admin@Init1");
+        mvc.perform(put("/admin-api/system/user/update-password")
+                        .header("Authorization", "Bearer " + firstToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"oldPassword\":\"Admin@Init1\",\"newPassword\":\"Admin@Init2\"}"))
+                .andExpect(status().isOk());
+        adminToken = login("admin", "Admin@Init2");
+    }
+
+    @Test
+    void v9AndV10MigrationsCreateTablesAndGrantPresetCustomerMenus() {
+        String db = jdbcTemplate.queryForObject("SELECT DATABASE()", String.class);
+        assertThat(db).startsWith("crm_customer_it_");
+
+        Integer menuCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_menu WHERE id BETWEEN 24 AND 34 AND deleted_millis = 0",
+                Integer.class);
+        assertThat(menuCount).isEqualTo(11);
+
+        List<String> bossPerms = jdbcTemplate.queryForList("""
+                SELECT m.perms FROM sys_role_menu rm
+                JOIN sys_menu m ON m.id = rm.menu_id
+                WHERE rm.role_id = 1 AND rm.deleted_millis = 0 AND m.id BETWEEN 25 AND 34
+                ORDER BY m.id
+                """, String.class);
+        assertThat(bossPerms).containsExactly(
+                "customer:customer:query", "customer:customer:create", "customer:customer:update",
+                "customer:customer:delete", "customer:customer:export",
+                "customer:contact:query", "customer:contact:create", "customer:contact:update",
+                "customer:contact:delete", "customer:contact:plain");
+    }
+
+    @Test
+    void customerAndContactLifecyclePrimarySwitchDeleteProtectionAndApisWorkEndToEnd() throws Exception {
+        // 1. 新建客户并随附首位主联系人
+        String createBody = mvc.perform(post("/admin-api/customer/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Bayern Precision Co., Ltd.",
+                                  "website": "https://www.bayern-precision.de/en",
+                                  "countryCode": "DE",
+                                  "level": "C",
+                                  "stage": "INQUIRY",
+                                  "source": "EXHIBITION",
+                                  "tags": "德国, 机械, 德国",
+                                  "remark": "慕尼黑展会客户",
+                                  "primaryContact": {
+                                    "name": "Klaus Weber",
+                                    "title": "Procurement Lead",
+                                    "email": "Klaus@Bayern-Precision.DE",
+                                    "mobile": "+49 89 12345678",
+                                    "whatsapp": "+49 170 12345678"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long customerId = Long.parseLong(JsonPath.read(createBody, "$.id"));
+
+        // 核对规范化字段落库正确
+        String normName = jdbcTemplate.queryForObject(
+                "SELECT normalized_name FROM crm_customer WHERE id = ?", String.class, customerId);
+        String domain = jdbcTemplate.queryForObject(
+                "SELECT domain FROM crm_customer WHERE id = ?", String.class, customerId);
+        assertThat(normName).isEqualTo("bayern precision");
+        assertThat(domain).isEqualTo("bayern-precision.de");
+
+        // 2. 查看客户详情（admin 具备 customer:contact:plain 权限，展示明文）
+        String detailJson = mvc.perform(get("/admin-api/customer/get")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("id", Long.toString(customerId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Bayern Precision Co., Ltd."))
+                .andExpect(jsonPath("$.domain").value("bayern-precision.de"))
+                .andExpect(jsonPath("$.tags").value("德国,机械"))
+                .andExpect(jsonPath("$.primaryContact.name").value("Klaus Weber"))
+                .andExpect(jsonPath("$.primaryContact.email").value("Klaus@Bayern-Precision.DE"))
+                .andExpect(jsonPath("$.primaryContact.primaryContact").value(true))
+                .andReturn().getResponse().getContentAsString();
+        long contact1Id = Long.parseLong(JsonPath.read(detailJson, "$.primaryContact.id"));
+
+        // 3. 新增第二、第三个联系人（默认非主联系人），并校验公共邮箱不写 email_domain
+        String c2Body = mvc.perform(post("/admin-api/customer/contact/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%d",
+                                  "name": "Anna Schmidt",
+                                  "title": "Engineer",
+                                  "email": "anna.schmidt@gmail.com",
+                                  "mobile": "13911112222"
+                                }
+                                """.formatted(customerId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long contact2Id = Long.parseLong(JsonPath.read(c2Body, "$.id"));
+
+        String c2EmailDomain = jdbcTemplate.queryForObject(
+                "SELECT email_domain FROM crm_contact WHERE id = ?", String.class, contact2Id);
+        assertThat(c2EmailDomain).isNull();
+
+        String c3Body = mvc.perform(post("/admin-api/customer/contact/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%d",
+                                  "name": "Lukas Meyer",
+                                  "email": "lukas@bayern-precision.de",
+                                  "mobile": "13933334444"
+                                }
+                                """.formatted(customerId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long contact3Id = Long.parseLong(JsonPath.read(c3Body, "$.id"));
+
+        // 4. 列表接口强制打码（即使 admin 拥有明文权限）
+        mvc.perform(get("/admin-api/customer/contact/list-by-customer")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("customerId", Long.toString(customerId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].id").value(Long.toString(contact1Id)))
+                .andExpect(jsonPath("$[0].email").value("K***@Bayern-Precision.DE"))
+                .andExpect(jsonPath("$[1].email").value("a***@gmail.com"));
+
+        // 5. 将第三个联系人切换为主联系人，验证原主联系人自动降为普通联系人
+        mvc.perform(put("/admin-api/customer/contact/set-primary")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"contactId": "%d", "customerId": "%d"}
+                                """.formatted(contact3Id, customerId)))
+                .andExpect(status().isOk());
+
+        List<ContactDto> apiContacts = contactApi.getContactsByCustomerId(customerId);
+        assertThat(apiContacts).hasSize(3);
+        assertThat(apiContacts.stream().filter(ContactDto::primaryContact).map(ContactDto::id).toList())
+                .containsExactly(contact3Id);
+        contactApi.validateContactBelongsToCustomer(contact2Id, customerId);
+
+        // 6. 删除当前主联系人 contact3，验证最早创建的剩余联系人 contact1 自动递补为主联系人
+        mvc.perform(delete("/admin-api/customer/contact/delete")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("id", Long.toString(contact3Id)))
+                .andExpect(status().isOk());
+
+        assertThat(contactApi.getContact(contact1Id).orElseThrow().primaryContact()).isTrue();
+
+        // 7. 客户下存在未删除联系人时禁止删除客户
+        mvc.perform(delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("id", Long.toString(customerId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_HAS_CONTACTS.code()));
+
+        // 8. 拒绝包含 '*' 遮罩值的更新回写
+        mvc.perform(put("/admin-api/customer/contact/update")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d", "email": "K***@Bayern-Precision.DE"}
+                                """.formatted(contact1Id)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CONTACT_MASKED_VALUE_REJECTED.code()));
+
+        // 9. 验证 CustomerApi：跟进时间回写与成交标记（C 级自动升 B 级），且成交客户禁止删除
+        Instant followUp = Instant.parse("2026-11-21T12:00:00Z");
+        Instant nextContact = Instant.parse("2026-11-28T12:00:00Z");
+        customerApi.recordCustomerFollowUp(customerId, followUp, nextContact);
+        customerApi.markCustomerDealt(customerId);
+
+        CustomerDto dealtDto = customerApi.getCustomer(customerId).orElseThrow();
+        assertThat(dealtDto.dealStatus()).isTrue();
+        assertThat(dealtDto.level()).isEqualTo("B");
+        assertThat(dealtDto.contactLastTime()).isEqualTo(followUp);
+        assertThat(dealtDto.contactNextTime()).isEqualTo(nextContact);
+
+        // 清理剩余联系人后，已成交客户仍被禁止删除
+        mvc.perform(delete("/admin-api/customer/contact/delete")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("id", Long.toString(contact1Id)))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/admin-api/customer/contact/delete")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("id", Long.toString(contact2Id)))
+                .andExpect(status().isOk());
+
+        mvc.perform(delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("id", Long.toString(customerId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_DEAL_DELETE_FORBIDDEN.code()));
+    }
+
+    @Test
+    void realDatabaseSqlRewritingEnforcesFiveDataScopesBizMembersSceneTypesAndRoleIsolation() throws Exception {
+        // 清理前序用例创建的客户数据，确保分页 count 精确断言
+        jdbcTemplate.update("DELETE FROM crm_contact");
+        jdbcTemplate.update("DELETE FROM crm_customer");
+        jdbcTemplate.update("DELETE FROM sys_biz_member");
+
+        // 1. 建立部门树：总公司(100) -> deptParent (销售大区) -> deptChild (外贸一部)，以及独立平级部门 deptOther (外贸二部)
+        long deptParent = createDept("销售大区", 100L);
+        long deptChild = createDept("外贸一部", deptParent);
+        long deptOther = createDept("外贸二部", 100L);
+
+        // 2. 创建不同角色与部门范围的员工：
+        // - managerUser (挂靠 deptParent，授予 SALES_MANAGER 角色 id=2 [DEPT_AND_CHILD = 4])
+        // - deptOnlyUser (挂靠 deptParent，授予自定义 DEPT_ONLY = 3 角色)
+        // - customDeptUser (挂靠 deptParent，授予自定义 CUSTOM_DEPT = 2 [仅勾选 deptOther] 角色)
+        // - salesChildUser (挂靠 deptChild，授予 SALES 角色 id=3 [SELF = 5])
+        // - salesOtherUser (挂靠 deptOther，授予 SALES 角色 id=3 [SELF = 5])
+        // - financeSalesUser (挂靠 deptChild，同时拥有 FINANCE 角色 id=5 [ALL 只读] 与 SALES 角色 id=3 [SELF 读写])
+        StaffAccount manager = createStaff("it_mgr", "大区主管", deptParent, List.of(2L));
+        long deptOnlyRoleId = createCustomRoleWithScope("IT_DEPT_ONLY", "仅本部门角色", 3, List.of(),
+                List.of("25", "27", "29", "30"));
+        StaffAccount deptOnlyStaff = createStaff("it_dept_only", "本部专员", deptParent, List.of(deptOnlyRoleId));
+
+        long customDeptRoleId = createCustomRoleWithScope("IT_CUSTOM_DEPT", "自定义二部角色", 2, List.of(deptOther),
+                List.of("25", "27", "29", "30"));
+        StaffAccount customDeptStaff = createStaff("it_custom_dept", "跨部督导", deptParent, List.of(customDeptRoleId));
+
+        StaffAccount salesChild = createStaff("it_sales_child", "一部业务员", deptChild, List.of(3L));
+        StaffAccount salesOther = createStaff("it_sales_other", "二部业务员", deptOther, List.of(3L));
+        StaffAccount financeAndSales = createStaff("it_fin_sales", "兼职财务业务", deptChild, List.of(3L, 5L));
+
+        // 3. 在各部门员工名下分别创建客户：
+        // - custParent: 归属 manager (deptParent)
+        // - custChild:  归属 salesChild (deptChild)
+        // - custOther:  归属 salesOther (deptOther)，并附带主联系人供导出脱敏验证
+        long custParent = createCustomerByAdmin("Parent Dept Corp", manager.id());
+        long custChild = createCustomerByAdmin("Child Dept Corp", salesChild.id());
+        long custOther = createCustomerWithContactByAdmin(
+                "Other Dept Corp", salesOther.id(), "other@corp.com", "13899998888");
+
+        // 4. 验证 5 种角色 data_scope 的分页查询 SQL 改写与 total count 一致性：
+        // (a) ALL (data_scope = 1, admin): 看到全部 3 条私海客户
+        assertPageCustomerIds(adminToken, null, List.of(custParent, custChild, custOther));
+
+        // (b) DEPT_AND_CHILD (data_scope = 4, manager in deptParent): 看到 deptParent + deptChild 的 2 条
+        assertPageCustomerIds(manager.token(), null, List.of(custParent, custChild));
+
+        // (c) DEPT_ONLY (data_scope = 3, deptOnlyStaff in deptParent): 仅看到 deptParent 的 1 条
+        assertPageCustomerIds(deptOnlyStaff.token(), null, List.of(custParent));
+
+        // (d) CUSTOM_DEPT (data_scope = 2, customDeptStaff 勾选 deptOther): 看到本人(无) + deptOther 的 1 条
+        assertPageCustomerIds(customDeptStaff.token(), null, List.of(custOther));
+
+        // (e) SELF (data_scope = 5, salesChild): 仅看到本人负责的 custChild 1 条
+        assertPageCustomerIds(salesChild.token(), null, List.of(custChild));
+
+        // 5. 验证 sys_biz_member 协作成员叠加与读写级别控制：
+        // 将 salesChild 添加为 custOther 的只读协作成员（permission_level = 20）
+        dataPermissionApi.addMember(new BizMemberAddCommand("customer", custOther, salesChild.id(), 20));
+
+        // salesChild 现在在 ALL 视图下能查到本人负责的 custChild + 协作参与的 custOther（共 2 条）
+        assertPageCustomerIds(salesChild.token(), "ALL", List.of(custChild, custOther));
+        // OWNED_BY_ME 视图仅返回 custChild
+        assertPageCustomerIds(salesChild.token(), "OWNED_BY_ME", List.of(custChild));
+        // PARTICIPATED_BY_ME 视图仅返回 custOther
+        assertPageCustomerIds(salesChild.token(), "PARTICIPATED_BY_ME", List.of(custOther));
+        // manager 的 SUBORDINATE（下属负责的）视图仅返回下属的 custChild，排除 manager 本人的 custParent
+        assertPageCustomerIds(manager.token(), "SUBORDINATE", List.of(custChild));
+
+        // salesChild 作为只读成员（20）可以查看 custOther 详情（myPermissionLevel = 20），但编辑时被拒绝（403）
+        mvc.perform(get("/admin-api/customer/get")
+                        .header("Authorization", "Bearer " + salesChild.token())
+                        .param("id", Long.toString(custOther)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myPermissionLevel").value(20));
+
+        mvc.perform(put("/admin-api/customer/update")
+                        .header("Authorization", "Bearer " + salesChild.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"remark\":\"只读成员企图篡改\"}".formatted(custOther)))
+                .andExpect(status().isForbidden());
+
+        // 升级 salesChild 为读写协作成员（permission_level = 10），此时编辑 custOther 成功（同时通过应用层与 UPDATE 拦截器）
+        dataPermissionApi.addMember(new BizMemberAddCommand("customer", custOther, salesChild.id(), 10));
+        mvc.perform(put("/admin-api/customer/update")
+                        .header("Authorization", "Bearer " + salesChild.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"remark\":\"读写协作成员合法更新\"}".formatted(custOther)))
+                .andExpect(status().isOk());
+
+        // 6. 验证多角色读写权限隔离：
+        // financeAndSales 拥有 FINANCE（ALL 范围，但仅有 customer:customer:query）和 SALES（SELF 范围，有 customer:customer:update）
+        // 查看列表时合并持有 query 的角色为 ALL（3 条），但编辑他人客户 custOther 时仅合并持有 update 的角色（SELF），必须被 403 拒绝！
+        assertPageCustomerIds(financeAndSales.token(), null, List.of(custParent, custChild, custOther));
+        mvc.perform(put("/admin-api/customer/update")
+                        .header("Authorization", "Bearer " + financeAndSales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"remark\":\"借财务只读越权编辑\"}".formatted(custOther)))
+                .andExpect(status().isForbidden());
+
+        // 7. 验证 customDeptStaff 导出 CSV：只导出其 CUSTOM_DEPT 范围内的 custOther，且主联系人邮箱与电话强制打码
+        byte[] csvBytes = mvc.perform(get("/admin-api/customer/export")
+                        .header("Authorization", "Bearer " + customDeptStaff.token()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        String csv = new String(csvBytes, StandardCharsets.UTF_8);
+        assertThat(csv).contains("Other Dept Corp");
+        assertThat(csv).doesNotContain("Parent Dept Corp", "Child Dept Corp");
+        assertThat(csv).contains("o***@corp.com", "138****8888");
+        assertThat(csv).doesNotContain("other@corp.com", "13899998888");
+    }
+
+    private void assertPageCustomerIds(String token, String sceneType, List<Long> expectedIds) throws Exception {
+        var req = get("/admin-api/customer/page")
+                .header("Authorization", "Bearer " + token)
+                .param("pageNo", "1")
+                .param("pageSize", "20");
+        if (sceneType != null) {
+            req.param("sceneType", sceneType);
+        }
+        String body = mvc.perform(req)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(expectedIds.size()))
+                .andExpect(jsonPath("$.list.length()").value(expectedIds.size()))
+                .andReturn().getResponse().getContentAsString();
+        List<String> actualIds = JsonPath.read(body, "$.list[*].id");
+        assertThat(actualIds).containsExactlyElementsOf(
+                expectedIds.stream().map(id -> Long.toString(id)).toList());
+    }
+
+    private long createDept(String name, long parentId) throws Exception {
+        String body = mvc.perform(post("/admin-api/system/dept/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"name\":\"%s\",\"parentId\":\"%d\",\"sort\":1,\"status\":0}".formatted(name, parentId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return Long.parseLong(JsonPath.read(body, "$.id"));
+    }
+
+    private long createCustomRoleWithScope(String code, String name, int dataScope,
+                                           List<Long> customDeptIds, List<String> menuIds) throws Exception {
+        String roleJson = mvc.perform(post("/admin-api/system/role/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"code\":\"%s\",\"name\":\"%s\",\"sort\":1}".formatted(code, name)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long roleId = Long.parseLong(JsonPath.read(roleJson, "$.id"));
+
+        String menusJson = String.join(",", menuIds.stream().map(id -> "\"" + id + "\"").toList());
+        mvc.perform(put("/admin-api/system/role/assign-menu")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"roleId\":\"%d\",\"expectedMenuIds\":[],\"menuIds\":[%s]}".formatted(roleId, menusJson)))
+                .andExpect(status().isOk());
+
+        String deptsJson = String.join(",", customDeptIds.stream().map(id -> "\"" + id + "\"").toList());
+        mvc.perform(put("/admin-api/system/role/assign-data-scope-dept")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"roleId\":\"%d\",\"dataScope\":%d,\"deptIds\":[%s]}".formatted(roleId, dataScope, deptsJson)))
+                .andExpect(status().isOk());
+        return roleId;
+    }
+
+    private StaffAccount createStaff(String username, String nickname, long deptId, List<Long> roleIds) throws Exception {
+        String created = mvc.perform(post("/admin-api/system/user/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "username": "%s",
+                                  "password": "Staff@123",
+                                  "nickname": "%s",
+                                  "deptId": "%d"
+                                }
+                                """.formatted(username, nickname, deptId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long userId = Long.parseLong(JsonPath.read(created, "$.id"));
+        String rolesJson = String.join(",", roleIds.stream().map(id -> "\"" + id + "\"").toList());
+        mvc.perform(put("/admin-api/system/permission/assign-user-role")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"userId\":\"%d\",\"expectedRoleIds\":[],\"roleIds\":[%s]}".formatted(userId, rolesJson)))
+                .andExpect(status().isOk());
+
+        String firstToken = login(username, "Staff@123");
+        mvc.perform(put("/admin-api/system/user/update-password")
+                        .header("Authorization", "Bearer " + firstToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"oldPassword\":\"Staff@123\",\"newPassword\":\"Staff@456\"}"))
+                .andExpect(status().isOk());
+        String activeToken = login(username, "Staff@456");
+        return new StaffAccount(userId, activeToken);
+    }
+
+    private long createCustomerByAdmin(String name, long ownerUserId) throws Exception {
+        String body = mvc.perform(post("/admin-api/customer/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "%s",
+                                  "ownerUserId": "%d"
+                                }
+                                """.formatted(name, ownerUserId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return Long.parseLong(JsonPath.read(body, "$.id"));
+    }
+
+    private long createCustomerWithContactByAdmin(String name, long ownerUserId,
+                                                  String email, String mobile) throws Exception {
+        String body = mvc.perform(post("/admin-api/customer/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "%s",
+                                  "ownerUserId": "%d",
+                                  "primaryContact": {
+                                    "name": "Contact of %s",
+                                    "email": "%s",
+                                    "mobile": "%s"
+                                  }
+                                }
+                                """.formatted(name, ownerUserId, name, email, mobile)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return Long.parseLong(JsonPath.read(body, "$.id"));
+    }
+
+    private String login(String username, String password) throws Exception {
+        String body = mvc.perform(post("/admin-api/system/auth/login")
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.token");
+    }
+
+    private record StaffAccount(long id, String token) {
+    }
+}

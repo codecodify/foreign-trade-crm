@@ -12,9 +12,9 @@ final class HttpIntegers {
     }
 
     static int parse(JsonNode node, String field) {
-        if (node != null && node.isIntegralNumber() && node.canConvertToInt()) {
-            return node.asInt();
-        }
-        throw new InvalidParameterException(field + " 必须是整数");
+        return switch (node) {
+            case JsonNode n when n.isIntegralNumber() && n.canConvertToInt() -> n.asInt();
+            case null, default -> throw new InvalidParameterException(field + " 必须是整数");
+        };
     }
 }

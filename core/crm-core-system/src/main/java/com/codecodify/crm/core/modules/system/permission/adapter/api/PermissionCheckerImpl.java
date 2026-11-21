@@ -21,7 +21,7 @@ public class PermissionCheckerImpl implements PermissionChecker {
 
     @Override
     public boolean hasPermission(String permission) {
-        return currentSnapshot()
+        return activeLoginUser()
                 .map(user -> user.permissions().contains(permission))
                 .orElse(false);
     }
@@ -31,14 +31,14 @@ public class PermissionCheckerImpl implements PermissionChecker {
         if (permissions == null || permissions.length == 0) {
             return false;
         }
-        return currentSnapshot()
+        return activeLoginUser()
                 .map(user -> Arrays.stream(permissions).anyMatch(user.permissions()::contains))
                 .orElse(false);
     }
 
     @Override
     public boolean hasRole(String roleCode) {
-        return currentSnapshot()
+        return activeLoginUser()
                 .map(user -> user.roleCodes().contains(roleCode))
                 .orElse(false);
     }
@@ -48,13 +48,13 @@ public class PermissionCheckerImpl implements PermissionChecker {
         if (roleCodes == null || roleCodes.length == 0) {
             return false;
         }
-        return currentSnapshot()
+        return activeLoginUser()
                 .map(user -> Arrays.stream(roleCodes).anyMatch(user.roleCodes()::contains))
                 .orElse(false);
     }
 
     /** 读取当前真实登录用户（匿名或待强制改密账号视为无权限）。 */
-    private Optional<LoginUser> currentSnapshot() {
+    private Optional<LoginUser> activeLoginUser() {
         return currentUserAccessor.getCurrentUser()
                 .filter(user -> !user.passwordChangeRequired());
     }

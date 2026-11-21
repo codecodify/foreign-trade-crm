@@ -12,12 +12,18 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 public final class WebPackageRules {
     public static final String SUPPORT_BINDING =
             "com.codecodify.crm.core.modules.system.support.web.binding";
+    public static final String CUSTOMER_SUPPORT_BINDING =
+            "com.codecodify.crm.core.modules.customer.support.web.binding";
     public static final String STRICT_INTEGER_DESERIALIZER =
             SUPPORT_BINDING + ".StrictIntegerDeserializer";
+    public static final String STRICT_CUSTOMER_ID_DESERIALIZER =
+            CUSTOMER_SUPPORT_BINDING + ".StrictCustomerIdDeserializer";
     private static final Set<String> REQUEST_JSON_TYPES = Set.of(
             "tools.jackson.databind.KeyDeserializer$None",
             "tools.jackson.databind.ValueDeserializer$None",
-            "tools.jackson.databind.util.Converter$None", STRICT_INTEGER_DESERIALIZER);
+            "tools.jackson.databind.util.Converter$None",
+            STRICT_INTEGER_DESERIALIZER,
+            STRICT_CUSTOMER_ID_DESERIALIZER);
 
     private WebPackageRules() {
     }
@@ -51,19 +57,21 @@ public final class WebPackageRules {
         classes().that().resideInAPackage(webRoot + ".request..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".common", webRoot + ".request", webRoot + ".binding",
-                                SUPPORT_BINDING, dtoRoot, "jakarta.validation",
+                                SUPPORT_BINDING, CUSTOMER_SUPPORT_BINDING, dtoRoot, "jakarta.validation",
                                 "tools.jackson.databind.annotation"), REQUEST_JSON_TYPES))
                 .allowEmptyShould(true).check(production);
         classes().that().resideInAPackage(webRoot + ".response..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
-                        Set.of("java", webRoot + ".response", SUPPORT_BINDING, dtoRoot), additionalResponseTypes))
+                        Set.of("java", webRoot + ".response", SUPPORT_BINDING, CUSTOMER_SUPPORT_BINDING, dtoRoot),
+                        additionalResponseTypes))
                 .allowEmptyShould(true).check(production);
     }
 
     public static void checkBinding(JavaClasses production, String webRoot, String dtoRoot) {
         classes().that().resideInAPackage(webRoot + ".binding..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
-                        Set.of("java", ROOT + ".common", webRoot + ".binding", SUPPORT_BINDING, dtoRoot,
+                        Set.of("java", ROOT + ".common", webRoot + ".binding", SUPPORT_BINDING,
+                                CUSTOMER_SUPPORT_BINDING, dtoRoot,
                                 "org.springframework.stereotype", "tools.jackson"), Set.of()))
                 .allowEmptyShould(true).check(production);
     }

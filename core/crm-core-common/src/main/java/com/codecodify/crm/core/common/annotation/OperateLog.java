@@ -21,6 +21,9 @@ public @interface OperateLog {
     /** 操作类型或动作描述。 */
     String type() default "";
 
+    /** 操作动作标识（如 export）。 */
+    String action() default "";
+
     /** 操作说明。 */
     String description() default "";
 }

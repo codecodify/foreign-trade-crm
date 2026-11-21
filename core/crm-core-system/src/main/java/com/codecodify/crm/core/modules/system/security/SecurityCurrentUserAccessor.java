@@ -2,7 +2,6 @@ package com.codecodify.crm.core.modules.system.security;
 
 import com.codecodify.crm.core.modules.system.api.auth.CurrentUserAccessor;
 import com.codecodify.crm.core.modules.system.api.auth.LoginUser;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
@@ -18,11 +17,10 @@ public class SecurityCurrentUserAccessor implements CurrentUserAccessor {
 
     @Override
     public Optional<LoginUser> getCurrentUser() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication instanceof TokenAuthentication tokenAuthentication) {
-            return Optional.of((LoginUser) tokenAuthentication.getPrincipal());
-        }
-        return Optional.empty();
+        return switch (SecurityContextHolder.getContext().getAuthentication()) {
+            case TokenAuthentication token when token.getPrincipal() instanceof LoginUser user -> Optional.of(user);
+            case null, default -> Optional.empty();
+        };
     }
 
     @Override

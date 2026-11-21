@@ -13,13 +13,11 @@ public final class HttpIds {
 
     /** 解析 JSON 节点（整数或十进制字符串）为非负 long，保留包内可见性避免误用。 */
     static long parse(JsonNode node, String field) {
-        if (node != null && node.isIntegralNumber() && node.canConvertToLong() && node.asLong() >= 0) {
-            return node.asLong();
-        }
-        if (node != null && node.isTextual()) {
-            return parseText(node.asText(), field);
-        }
-        throw invalid(field);
+        return switch (node) {
+            case JsonNode n when n.isIntegralNumber() && n.canConvertToLong() && n.asLong() >= 0 -> n.asLong();
+            case JsonNode n when n.isTextual() -> parseText(n.asString(), field);
+            case null, default -> throw invalid(field);
+        };
     }
 
     /** 解析十进制字符串为正 long，拒绝 0、负数、前导零和溢出。 */

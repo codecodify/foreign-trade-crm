@@ -53,10 +53,8 @@ public class DataScopeResolver {
         if (grants.isEmpty()) {
             return ResolvedDataScope.denied(user.id());
         }
-        for (RoleScopeGrant grant : grants) {
-            if (grant.dataScope() == SCOPE_ALL) {
-                return new ResolvedDataScope(true, true, Set.of(), user.id());
-            }
+        if (grants.stream().anyMatch(grant -> grant.dataScope() == SCOPE_ALL)) {
+            return new ResolvedDataScope(true, true, Set.of(), user.id());
         }
 
         Set<Long> customRoleIds = new LinkedHashSet<>();

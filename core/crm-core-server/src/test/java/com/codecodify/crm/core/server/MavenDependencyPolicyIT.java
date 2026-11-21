@@ -22,7 +22,7 @@ class MavenDependencyPolicyIT {
 
     private static final String NAMESPACE = "http://maven.apache.org/POM/4.0.0";
     private static final List<String> MODULES = List.of("crm-core-common", "crm-core-system-api", "crm-core-system",
-            "crm-core-composition", "crm-core-server");
+            "crm-core-customer-api", "crm-core-customer", "crm-core-composition", "crm-core-server");
 
     @TempDir
     Path temporaryDirectory;
@@ -45,6 +45,13 @@ class MavenDependencyPolicyIT {
         Path fixture = copyPomModels();
         addSpringDependency(fixture.resolve("crm-core-system-api/pom.xml"), "runtime");
         assertBanned(validate(fixture), "System API 的非 test 依赖仅允许 Common");
+    }
+
+    @Test
+    void customerApiRejectsUnusedFrameworkDependency() throws Exception {
+        Path fixture = copyPomModels();
+        addSpringDependency(fixture.resolve("crm-core-customer-api/pom.xml"), "runtime");
+        assertBanned(validate(fixture), "Customer API 的非 test 依赖仅允许 Common");
     }
 
     @Test
@@ -93,7 +100,7 @@ class MavenDependencyPolicyIT {
         if (windows) command.addAll(List.of("cmd.exe", "/d", "/c"));
         command.addAll(List.of(executable.toString(), "--offline", "--batch-mode", "--no-transfer-progress",
                 "-Dmaven.repo.local=" + System.getProperty("crm.local-repository"),
-                "-pl", "crm-core-common,crm-core-system-api", "-am", "validate"));
+                "-pl", "crm-core-common,crm-core-system-api,crm-core-customer-api", "-am", "validate"));
         Path log = fixture.resolve("validation.log");
         var process = new ProcessBuilder(command).directory(fixture.toFile())
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();

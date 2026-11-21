@@ -1,0 +1,67 @@
+-- 01 客户与联系人：客户公司档案表（crm_customer）与客户联系人表（crm_contact）。
+-- 只增版本，不改历史迁移；不建物理外键；主键统一雪花 ID，时间戳统一 UTC DATETIME(3)。
+
+CREATE TABLE crm_customer (
+    id                 BIGINT        NOT NULL                              COMMENT '主键，雪花 ID',
+    name               VARCHAR(128)  NOT NULL                              COMMENT '客户公司名称',
+    normalized_name    VARCHAR(128)  NOT NULL                              COMMENT '规范化公司名（去后缀/标点/小写，供查重索引）',
+    website            VARCHAR(255)      NULL                              COMMENT '公司网址',
+    domain             VARCHAR(128)      NULL                              COMMENT '规范化主域名（可空，供查重索引）',
+    country_code       VARCHAR(16)       NULL                              COMMENT '国家/地区代码（如 US、DE）',
+    level              VARCHAR(16)   NOT NULL DEFAULT 'C'                  COMMENT '客户等级：A / B / C / D / E',
+    stage              VARCHAR(32)   NOT NULL DEFAULT 'POTENTIAL'          COMMENT '客户阶段：POTENTIAL / INQUIRY / SAMPLE / DEAL / REPURCHASE',
+    source             VARCHAR(64)       NULL                              COMMENT '客户来源（如 WEBSITE、EMAIL、EXHIBITION、ALIBABA）',
+    tags               VARCHAR(500)      NULL                              COMMENT '标签（逗号分隔，去重去空白）',
+    owner_user_id      BIGINT            NULL                              COMMENT '当前负责人 ID（NULL 表示在公海）',
+    dept_id            BIGINT            NULL                              COMMENT '负责人所属部门 ID（公海或未分配部门时为 NULL）',
+    owner_time         DATETIME(3)       NULL                              COMMENT '本次归属/领取时刻（UTC）',
+    pre_owner_user_id  BIGINT            NULL                              COMMENT '上一任负责人 ID（供公海领取冷却期校验）',
+    pool_entered_time  DATETIME(3)       NULL                              COMMENT '最近进入公海时刻（UTC）',
+    pool_reason        VARCHAR(255)      NULL                              COMMENT '最近进入公海原因',
+    pool_group_id      BIGINT        NOT NULL DEFAULT 0                    COMMENT '公海分组 ID（Core 固定 0 公共公海，预留 Pro）',
+    deal_status        BOOLEAN       NOT NULL DEFAULT FALSE                COMMENT '是否已成交',
+    lock_status        BOOLEAN       NOT NULL DEFAULT FALSE                COMMENT '是否已锁定（锁定后免自动回收、禁止手动退回公海）',
+    contact_last_time  DATETIME(3)       NULL                              COMMENT '最近跟进时刻（UTC）',
+    contact_next_time  DATETIME(3)       NULL                              COMMENT '下次联系时刻（UTC）',
+    remark             VARCHAR(1000)     NULL                              COMMENT '备注',
+    creator            BIGINT            NULL                              COMMENT '创建人 ID',
+    create_time        DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间（UTC）',
+    updater            BIGINT            NULL                              COMMENT '更新人 ID',
+    update_time        DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '更新时间（UTC）',
+    deleted_millis     BIGINT        NOT NULL DEFAULT 0                    COMMENT '逻辑删除标记：0 未删除，非 0 为删除时刻 UTC 毫秒',
+    PRIMARY KEY (id),
+    KEY idx_crm_customer_owner (owner_user_id, deleted_millis),
+    KEY idx_crm_customer_dept (dept_id, deleted_millis),
+    KEY idx_crm_customer_norm_name (normalized_name, deleted_millis),
+    KEY idx_crm_customer_domain (domain, deleted_millis),
+    KEY idx_crm_customer_pool (owner_user_id, pool_group_id, deleted_millis)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='客户公司档案表；owner_user_id 非空为私海，为空为公海';
+
+CREATE TABLE crm_contact (
+    id                  BIGINT       NOT NULL                              COMMENT '主键，雪花 ID',
+    customer_id         BIGINT       NOT NULL                              COMMENT '所属客户 ID，逻辑关联 crm_customer.id',
+    name                VARCHAR(64)  NOT NULL                              COMMENT '联系人姓名',
+    title               VARCHAR(64)      NULL                              COMMENT '职位',
+    email               VARCHAR(128)     NULL                              COMMENT '邮箱（响应按 @Sensitive 脱敏）',
+    normalized_email    VARCHAR(128)     NULL                              COMMENT '小写规范化邮箱',
+    email_domain        VARCHAR(128)     NULL                              COMMENT '企业邮箱域名（公共邮箱此列存 NULL，不参与域名撞单）',
+    mobile              VARCHAR(32)      NULL                              COMMENT '电话（响应按 @Sensitive 脱敏）',
+    normalized_mobile   VARCHAR(32)      NULL                              COMMENT 'E.164/纯数字规范化电话',
+    whatsapp            VARCHAR(32)      NULL                              COMMENT 'WhatsApp 号码（响应按 @Sensitive 脱敏）',
+    normalized_whatsapp VARCHAR(32)      NULL                              COMMENT 'E.164/纯数字规范化 WhatsApp',
+    primary_contact     BOOLEAN      NOT NULL DEFAULT FALSE                COMMENT '是否主联系人',
+    remark              VARCHAR(500)     NULL                              COMMENT '备注',
+    creator             BIGINT           NULL                              COMMENT '创建人 ID',
+    create_time         DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间（UTC）',
+    updater             BIGINT           NULL                              COMMENT '更新人 ID',
+    update_time         DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '更新时间（UTC）',
+    deleted_millis      BIGINT       NOT NULL DEFAULT 0                    COMMENT '逻辑删除标记：0 未删除，非 0 为删除时刻 UTC 毫秒',
+    PRIMARY KEY (id),
+    KEY idx_crm_contact_customer (customer_id, deleted_millis),
+    KEY idx_crm_contact_norm_email (normalized_email, deleted_millis),
+    KEY idx_crm_contact_email_domain (email_domain, deleted_millis),
+    KEY idx_crm_contact_norm_mobile (normalized_mobile, deleted_millis),
+    KEY idx_crm_contact_norm_whatsapp (normalized_whatsapp, deleted_millis)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='客户联系人表；同一客户下最多 1 个未删除主联系人';

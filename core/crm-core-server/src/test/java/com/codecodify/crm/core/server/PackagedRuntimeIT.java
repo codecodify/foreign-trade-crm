@@ -34,7 +34,7 @@ class PackagedRuntimeIT {
         Path root = Path.of(System.getProperty("crm.project-root")).toRealPath();
         String version = System.getProperty("crm.project-version");
         try (var archive = new ZipFile(applicationJar.toFile())) {
-            for (String module : List.of("common", "system-api", "system", "composition")) {
+            for (String module : List.of("common", "system-api", "system", "customer-api", "customer", "composition")) {
                 String name = "crm-core-" + module + "-" + version + ".jar";
                 var entry = archive.getEntry("BOOT-INF/lib/" + name);
                 assertThat(entry).as("必须包含普通库 %s", name).isNotNull();
@@ -116,7 +116,7 @@ class PackagedRuntimeIT {
                         .anyMatch(name -> name.startsWith("BOOT-INF/lib/" + library));
             }
             for (String library : List.of("crm-core-common", "crm-core-system-api", "crm-core-system",
-                    "crm-core-composition")) {
+                    "crm-core-customer-api", "crm-core-customer", "crm-core-composition")) {
                 String name = "BOOT-INF/lib/" + library + "-" + System.getProperty("crm.project-version") + ".jar";
                 var entry = archive.getEntry(name);
                 assertThat(entry).as("必须包含普通库 %s", name).isNotNull();

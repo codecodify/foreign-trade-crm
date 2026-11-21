@@ -45,7 +45,7 @@ final class CoreItDatabaseBoundary implements ApplicationContextInitializer<Conf
      */
     static void dropDatabaseWhenJvmExits(String adminUrl, String username, String password, String database,
                                          String serverId) {
-        if (!database.matches("crm_(dept|role)_it_[a-z0-9_]{1,52}")) {
+        if (!database.matches("crm_(dept|role|customer)_it_[a-z0-9_]{1,52}")) {
             throw new IllegalArgumentException("只能删除本次 IT 使用的专用测试库：" + database);
         }
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {

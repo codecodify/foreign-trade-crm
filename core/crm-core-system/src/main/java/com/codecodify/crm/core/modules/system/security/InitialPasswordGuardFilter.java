@@ -36,12 +36,12 @@ public final class InitialPasswordGuardFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication instanceof TokenAuthentication tokenAuthentication) {
-            LoginUser user = (LoginUser) tokenAuthentication.getPrincipal();
-            if (user.passwordChangeRequired() && !isAllowed(request)) {
-                SecurityErrorResponses.write(response, HttpServletResponse.SC_FORBIDDEN, "请先修改初始密码", objectMapper);
-                return;
-            }
+        if (authentication instanceof TokenAuthentication tokenAuthentication
+                && tokenAuthentication.getPrincipal() instanceof LoginUser user
+                && user.passwordChangeRequired()
+                && !isAllowed(request)) {
+            SecurityErrorResponses.write(response, HttpServletResponse.SC_FORBIDDEN, "请先修改初始密码", objectMapper);
+            return;
         }
         chain.doFilter(request, response);
     }

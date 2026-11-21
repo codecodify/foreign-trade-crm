@@ -1,0 +1,62 @@
+package com.codecodify.crm.core.modules.customer.api;
+
+import com.codecodify.crm.core.modules.customer.api.dto.CustomerDto;
+
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * 跨模块客户查询与状态回写接口。
+ * 查询方法仅返回未删除的客户档案；返回列表统一为不可变集合。
+ */
+public interface CustomerApi {
+
+    /** 查询单个未删除客户；不存在或已删除时返回空。 */
+    Optional<CustomerDto> getCustomer(long id);
+
+    /**
+     * 批量查询未删除客户；入参为 null 或空集合时返回空列表，不存在或已删除的记录会被跳过。
+     */
+    List<CustomerDto> getCustomers(Collection<Long> ids);
+
+    /**
+     * 校验指定客户存在且未删除。
+     *
+     * @throws com.codecodify.crm.core.common.error.BusinessException 客户不存在或已删除
+     */
+    void validateCustomerExists(long id);
+
+    /**
+     * 将客户标记为已成交（首次订单审批通过或首笔回款确认时调用）；
+     * 若客户当前等级低于 B（即 C、D、E），同事务自动升级为 B。
+     *
+     * @throws com.codecodify.crm.core.common.error.BusinessException 客户不存在或已删除
+     */
+    void markCustomerDealt(long customerId);
+
+    /**
+     * 记录客户跟进时刻与下次联系时刻（供跟进或邮件模块回写）。
+     *
+     * @param customerId      客户 ID
+     * @param followUpTime    本次跟进时刻（必填）
+     * @param nextContactTime 下次联系时刻（可为 null，为 null 时不覆盖原下次联系时刻）
+     */
+    void recordCustomerFollowUp(long customerId, Instant followUpTime, Instant nextContactTime);
+
+    /**
+     * 记录客户跟进时刻，保持原下次联系时刻不变。
+     */
+    default void recordCustomerFollowUp(long customerId, Instant followUpTime) {
+        recordCustomerFollowUp(customerId, followUpTime, null);
+    }
+
+    /**
+     * 批量自动回收超期未跟进或未成交的私海客户进入公海。
+     *
+     * @param batchSize 单批最大处理条数（须大于 0）
+     * @return 本批实际回收进入公海的客户数量
+     */
+    int recycleExpiredCustomers(int batchSize);
+}

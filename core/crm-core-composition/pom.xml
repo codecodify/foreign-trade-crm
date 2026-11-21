@@ -17,6 +17,14 @@
             <artifactId>crm-core-system</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.codecodify.crm</groupId>
+            <artifactId>crm-core-customer-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.codecodify.crm</groupId>
+            <artifactId>crm-core-customer</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-context</artifactId>
         </dependency>

@@ -21,6 +21,7 @@ public class DataPermissionQueryConfiguration {
     private final Map<String, TableDataPermissionRule> tableRules = new ConcurrentHashMap<>();
     private final Map<String, StatementPermissionRule> statementRules = new ConcurrentHashMap<>();
     private final Map<String, String> exemptedTables = new ConcurrentHashMap<>();
+    private final Map<String, String> exemptedStatements = new ConcurrentHashMap<>();
 
     public DataPermissionQueryConfiguration() {
         registerDefaultSystemExemptions();
@@ -59,7 +60,37 @@ public class DataPermissionQueryConfiguration {
         if (permission == null || permission.isBlank()) {
             throw new InvalidParameterException("覆盖权限串不能为空");
         }
-        statementRules.put(mappedStatementId.trim(), new StatementPermissionRule(permission.trim(), writeMode));
+        String normalizedId = mappedStatementId.trim();
+        if (exemptedStatements.containsKey(normalizedId)) {
+            throw new IllegalStateException("MappedStatement " + normalizedId + " 已登记豁免，不能重复登记权限规则");
+        }
+        statementRules.put(normalizedId, new StatementPermissionRule(permission.trim(), writeMode));
+    }
+
+    /**
+     * 为特定 MyBatis MappedStatement 显式登记语句级豁免原因（如按主键单条读取后由应用层调用 DataPermissionApi 校验，
+     * 或跨模块 API 按主键精确读取）。
+     */
+    public void exemptStatement(String mappedStatementId, String reason) {
+        if (mappedStatementId == null || mappedStatementId.isBlank()) {
+            throw new InvalidParameterException("mappedStatementId 不能为空");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new InvalidParameterException("豁免语句数据权限必须写明理由");
+        }
+        String normalizedId = mappedStatementId.trim();
+        if (statementRules.containsKey(normalizedId)) {
+            throw new IllegalStateException("MappedStatement " + normalizedId + " 已登记权限规则，禁止再改为豁免");
+        }
+        exemptedStatements.put(normalizedId, reason.trim());
+    }
+
+    /** 判断指定 MappedStatement 是否在显式语句豁免清单中。 */
+    public boolean isStatementExempted(String mappedStatementId) {
+        if (mappedStatementId == null || mappedStatementId.isBlank()) {
+            return false;
+        }
+        return exemptedStatements.containsKey(mappedStatementId.trim());
     }
 
     /** 显式登记豁免原因；若表已作为业务表登记则拒绝覆盖豁免，防止绕过约束。 */
