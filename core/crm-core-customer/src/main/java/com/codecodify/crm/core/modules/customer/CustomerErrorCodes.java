@@ -21,6 +21,15 @@ public enum CustomerErrorCodes implements ErrorCode {
     CONTACT_CUSTOMER_MISMATCH(1_003_001_008, "联系人不属于指定客户"),
     CUSTOMER_REFERENCED_BY_BIZ(1_003_001_009, "客户存在关联业务单据，无法删除"),
 
+    // 1003002xxx 查重与黑名单
+    CUSTOMER_BLACKLISTED(1_003_002_001, "客户或联系方式命中建档黑名单，禁止建档"),
+    CUSTOMER_DUPLICATE_IN_PRIVATE(1_003_002_002, "客户已存在并由他人跟进（撞单），禁止重复建档"),
+    CUSTOMER_DUPLICATE_IN_POOL(1_003_002_003, "客户已在公海中存在，请直接前往公海领取"),
+    BLACKLIST_NOT_FOUND(1_003_002_004, "黑名单记录不存在"),
+    BLACKLIST_ALREADY_EXISTS(1_003_002_005, "该黑名单条目已存在"),
+    BLACKLIST_PUBLIC_DOMAIN_FORBIDDEN(1_003_002_006, "公共邮箱域名不允许加入域名黑名单"),
+    DEDUP_INPUT_EMPTY(1_003_002_007, "查重条件不能全部为空"),
+
     // 1003003xxx 公海与负责人校验
     CUSTOMER_TARGET_OWNER_INVALID(1_003_003_011, "目标负责人不存在、已停用或未分配启用部门");
 

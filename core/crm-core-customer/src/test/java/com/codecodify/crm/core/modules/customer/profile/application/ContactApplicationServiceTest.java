@@ -70,7 +70,7 @@ class ContactApplicationServiceTest {
                 customerRepository, userApi, deptApi, permissionChecker, dataPermissionApi, operatorResolver);
         service = new ContactApplicationService(
                 accessAuthorizer, customerQueries, contactRepository, contactQueries,
-                operatorResolver, validator, new CustomerWriteTransactions(tm), clock);
+                Optional.empty(), operatorResolver, validator, new CustomerWriteTransactions(tm), clock);
 
         Customer privateCustomer = Customer.restore(
                 1001L, "Acme", "acme", null, null, "DE",

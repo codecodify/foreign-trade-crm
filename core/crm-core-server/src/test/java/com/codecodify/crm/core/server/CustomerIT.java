@@ -24,6 +24,10 @@ import org.springframework.web.context.WebApplicationContext;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
@@ -374,6 +378,175 @@ class CustomerIT {
         assertThat(csv).doesNotContain("Parent Dept Corp", "Child Dept Corp");
         assertThat(csv).contains("o***@corp.com", "138****8888");
         assertThat(csv).doesNotContain("other@corp.com", "13899998888");
+    }
+
+    @Test
+    void dedupBlacklistPublicEmailExclusionAndConcurrentCreateProtectionWorkInRealDatabase() throws Exception {
+        jdbcTemplate.update("DELETE FROM crm_contact");
+        jdbcTemplate.update("DELETE FROM crm_customer");
+        jdbcTemplate.update("DELETE FROM crm_customer_blacklist");
+
+        // 1. 建档黑名单：拒绝公共邮箱域名作为 DOMAIN 黑名单；新增企业域名黑名单并验证启用/停用与建档拦截
+        mvc.perform(post("/admin-api/customer/blacklist/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"matchType": 2, "matchValue": "gmail.com", "reason": "误封公共邮箱"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.BLACKLIST_PUBLIC_DOMAIN_FORBIDDEN.code()));
+
+        String blJson = mvc.perform(post("/admin-api/customer/blacklist/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"matchType": 2, "matchValue": "https://www.Banned-Rival.de/shop", "reason": "恶意同行"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long blacklistId = Long.parseLong(JsonPath.read(blJson, "$.id"));
+
+        // 命中启用黑名单时，建档直接被阻止
+        mvc.perform(post("/admin-api/customer/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Normal Name Co",
+                                  "primaryContact": {
+                                    "name": "Spy",
+                                    "email": "spy@banned-rival.de"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_BLACKLISTED.code()));
+
+        Long adminUserId = jdbcTemplate.queryForObject(
+                "SELECT id FROM sys_user WHERE username = 'admin' AND deleted_millis = 0", Long.class);
+
+        // 2. 公共邮箱后缀排除：两个不同客户分别使用 buyer1@gmail.com 与 buyer2@gmail.com，不应误判为企业域名撞单
+        long gmailCust1 = createCustomerWithContactByAdmin(
+                "Nordic Outdoor AS", adminUserId, "buyer1@gmail.com", "+47 90011111");
+        long gmailCust2 = createCustomerWithContactByAdmin(
+                "Baltic Marine OÜ", adminUserId, "buyer2@gmail.com", "+372 50022222");
+        assertThat(gmailCust1).isNotEqualTo(gmailCust2);
+
+        // 但若使用完全相同的公共邮箱地址 buyer1@gmail.com，则按完整邮箱精确拦截
+        mvc.perform(post("/admin-api/customer/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Third Company",
+                                  "primaryContact": {
+                                    "name": "Dup Email",
+                                    "email": "BUYER1@GMAIL.COM"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_DUPLICATE_IN_PRIVATE.code()));
+
+        // 3. 企业专属邮箱后缀判重：客户 A 拥有 john@rhein-solar.de，新建档客户 B 使用 mary@rhein-solar.de 立即被判撞单
+        long enterpriseCust = createCustomerWithContactByAdmin(
+                "Rhein Solar GmbH", adminUserId, "john@rhein-solar.de", "+49 221 88889999");
+
+        mvc.perform(post("/admin-api/customer/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Another Solar Name",
+                                  "primaryContact": {
+                                    "name": "Mary",
+                                    "email": "mary@rhein-solar.de"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_DUPLICATE_IN_PRIVATE.code()));
+
+        // 但在同一家客户（Rhein Solar GmbH）名下新增第二个同企业域名的联系人 mary@rhein-solar.de 则允许通过
+        mvc.perform(post("/admin-api/customer/contact/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%d",
+                                  "name": "Mary",
+                                  "email": "mary@rhein-solar.de"
+                                }
+                                """.formatted(enterpriseCust)))
+                .andExpect(status().isOk());
+
+        // 4. 主动查重接口 /admin-api/customer/dedup/check 验证：同时返回黑名单命中、精确匹配（含脱敏）与模糊匹配
+        mvc.perform(post("/admin-api/customer/dedup/check")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "companyName": "Rhein",
+                                  "website": "https://www.banned-rival.de",
+                                  "email": "john@rhein-solar.de"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.blocked").value(true))
+                .andExpect(jsonPath("$.blacklistHits.length()").value(1))
+                .andExpect(jsonPath("$.exactMatches[0].customerId").value(Long.toString(enterpriseCust)))
+                .andExpect(jsonPath("$.exactMatches[0].ownershipState").value("PRIVATE"))
+                .andExpect(jsonPath("$.exactMatches[0].maskedMatchedValue").value("j***@rhein-solar.de"));
+
+        // 停用并删除黑名单条目
+        mvc.perform(put("/admin-api/customer/blacklist/update-status")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"status\":1}".formatted(blacklistId)))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/admin-api/customer/blacklist/delete")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("id", Long.toString(blacklistId)))
+                .andExpect(status().isOk());
+
+        // 5. 多线程并发建档同名客户（不同后缀变体 Co., Ltd. vs LIMITED）：严格只有 1 人成功，另 1 人被拦截
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger successCount = new AtomicInteger();
+        AtomicInteger duplicateBlockedCount = new AtomicInteger();
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            String[] variants = {"Concurrent Precision Co., Ltd.", "CONCURRENT PRECISION LIMITED"};
+            for (String variant : variants) {
+                pool.submit(() -> {
+                    ready.countDown();
+                    try {
+                        start.await(5, TimeUnit.SECONDS);
+                        var res = mvc.perform(post("/admin-api/customer/create")
+                                        .header("Authorization", "Bearer " + adminToken)
+                                        .contentType(APPLICATION_JSON)
+                                        .content("{\"name\":\"%s\"}".formatted(variant)))
+                                .andReturn().getResponse();
+                        if (res.getStatus() == 200) {
+                            successCount.incrementAndGet();
+                        } else if (res.getStatus() == 400
+                                && res.getContentAsString().contains(
+                                        Integer.toString(CustomerErrorCodes.CUSTOMER_DUPLICATE_IN_PRIVATE.code()))) {
+                            duplicateBlockedCount.incrementAndGet();
+                        }
+                    } catch (Exception _) {
+                        // 交由下方计数断言统一核对
+                    }
+                });
+            }
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            pool.shutdown();
+            assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
+
+        assertThat(successCount.get()).isEqualTo(1);
+        assertThat(duplicateBlockedCount.get()).isEqualTo(1);
     }
 
     private void assertPageCustomerIds(String token, String sceneType, List<Long> expectedIds) throws Exception {

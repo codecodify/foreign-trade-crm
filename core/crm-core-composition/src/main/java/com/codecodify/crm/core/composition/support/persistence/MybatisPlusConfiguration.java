@@ -3,6 +3,7 @@ package com.codecodify.crm.core.composition.support.persistence;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
+import com.codecodify.crm.core.modules.customer.dedup.infrastructure.persistence.CustomerBlacklistMapper;
 import com.codecodify.crm.core.modules.customer.profile.infrastructure.persistence.CustomerMapper;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration.TableDataPermissionRule;
@@ -59,5 +60,25 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 customerMapper + ".logicalDeleteWithAudit",
                 "按主键逻辑删除单条客户，调用前已由应用层加行锁并完成 DataPermissionApi 写权限与关联引用校验");
+
+        queryConfiguration.exemptTable(
+                "crm_customer_blacklist",
+                "客户建档黑名单全局规则表，由功能权限统一控制维护与全公司建档拦截");
+        String blacklistMapper = CustomerBlacklistMapper.class.getName();
+        queryConfiguration.exemptStatement(
+                blacklistMapper + ".selectCustomerExactMatches",
+                "全公司客户跨权限精确查重只读查询，仅返回脱敏摘要所需的客户 ID、名称与归属负责人");
+        queryConfiguration.exemptStatement(
+                blacklistMapper + ".selectCustomerExactMatchesForUpdate",
+                "建档与编辑写事务内全公司客户精确查重加锁查询，防止并发撞单建档");
+        queryConfiguration.exemptStatement(
+                blacklistMapper + ".selectContactExactMatches",
+                "全公司联系人跨权限精确查重只读查询，匹配值在应用层强制按 ALWAYS_MASKED 打码输出");
+        queryConfiguration.exemptStatement(
+                blacklistMapper + ".selectContactExactMatchesForUpdate",
+                "建档与编辑写事务内全公司联系人精确查重加锁查询，防止并发撞单");
+        queryConfiguration.exemptStatement(
+                blacklistMapper + ".selectFuzzyCompanyMatches",
+                "全公司客户名称模糊相似查重只读查询，仅返回脱敏摘要");
     }
 }

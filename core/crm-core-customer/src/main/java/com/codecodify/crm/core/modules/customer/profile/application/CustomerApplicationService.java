@@ -10,6 +10,7 @@ import com.codecodify.crm.core.modules.customer.profile.application.dto.Customer
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerUpdateCommand;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerView;
 import com.codecodify.crm.core.modules.customer.profile.application.port.ContactQueryPort;
+import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerDedupGuard;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.Contact;
@@ -51,6 +52,7 @@ public class CustomerApplicationService {
     private final ContactRepository contactRepository;
     private final ContactQueryPort contactQueries;
     private final List<CustomerReferenceDeleteGuard> deleteGuards;
+    private final Optional<CustomerDedupGuard> dedupGuard;
     private final CurrentUserAccessor currentUserAccessor;
     private final DataPermissionApi dataPermissionApi;
     private final CustomerAuditOperatorResolver operatorResolver;
@@ -83,6 +85,12 @@ public class CustomerApplicationService {
         var assignment = accessAuthorizer.resolveAndValidateOwner(command.ownerUserId());
 
         return writeTransactions.required(() -> {
+            dedupGuard.ifPresent(guard -> guard.validateBeforeCustomerCreate(
+                    command.name(),
+                    command.website(),
+                    initialContact == null ? null : initialContact.email(),
+                    initialContact == null ? null : initialContact.mobile(),
+                    initialContact == null ? null : initialContact.whatsapp()));
             Instant now = clock.instant();
             long operator = operatorResolver.resolve();
             Customer customer = Customer.createPrivate(
@@ -125,6 +133,12 @@ public class CustomerApplicationService {
 
         return writeTransactions.required(() -> {
             Customer customer = accessAuthorizer.lockWritablePrivateCustomer(command.id());
+            if (command.name().supplied() || command.website().supplied()) {
+                dedupGuard.ifPresent(guard -> guard.validateBeforeCustomerUpdate(
+                        command.id(),
+                        command.name().orElseNull(),
+                        command.website().orElseNull()));
+            }
             customer.updateProfile(
                     command.name(), command.website(), command.countryCode(),
                     command.level(), command.stage(), command.source(),

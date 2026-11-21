@@ -2,24 +2,32 @@ package com.codecodify.crm.core.modules.customer.profile.adapter.api;
 
 import com.codecodify.crm.core.modules.customer.api.CustomerApi;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDto;
+import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupCheckQuery;
+import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupMatchDto;
+import com.codecodify.crm.core.modules.customer.dedup.application.CustomerDedupService;
+import com.codecodify.crm.core.modules.customer.dedup.application.dto.DedupCheckQuery;
+import com.codecodify.crm.core.modules.customer.dedup.application.dto.DedupCheckResult;
+import com.codecodify.crm.core.modules.customer.dedup.application.dto.DedupMatchItem;
 import com.codecodify.crm.core.modules.customer.profile.application.CustomerApplicationService;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * Customer 对外公开 Java 接口实现，仅调用本域应用服务与 DTO。
+ * Customer 对外公开 Java 接口实现，仅调用本模块应用服务与 DTO。
  */
 @Service
 @RequiredArgsConstructor
 public class CustomerApiImpl implements CustomerApi {
 
     private final CustomerApplicationService customerService;
+    private final CustomerDedupService dedupService;
 
     @Override
     public Optional<CustomerDto> getCustomer(long id) {
@@ -54,6 +62,43 @@ public class CustomerApiImpl implements CustomerApi {
     @Override
     public int recycleExpiredCustomers(int batchSize) {
         return customerService.recycleExpiredCustomers(batchSize);
+    }
+
+    @Override
+    public List<CustomerDupMatchDto> checkDuplicates(CustomerDupCheckQuery query) {
+        if (query == null) {
+            return List.of();
+        }
+        DedupCheckResult result = dedupService.check(new DedupCheckQuery(
+                query.companyName(),
+                query.website(),
+                query.email(),
+                query.mobile(),
+                query.whatsapp(),
+                query.excludeCustomerId(),
+                null));
+        List<CustomerDupMatchDto> matches = new ArrayList<>(
+                result.exactMatches().size() + result.fuzzyMatches().size());
+        for (DedupMatchItem item : result.exactMatches()) {
+            matches.add(toDupDto(item, true));
+        }
+        for (DedupMatchItem item : result.fuzzyMatches()) {
+            matches.add(toDupDto(item, false));
+        }
+        return List.copyOf(matches);
+    }
+
+    private static CustomerDupMatchDto toDupDto(DedupMatchItem item, boolean exact) {
+        return new CustomerDupMatchDto(
+                item.customerId(),
+                item.customerName(),
+                item.ownershipState(),
+                item.ownerUserId(),
+                item.ownerNickname(),
+                item.deptName(),
+                item.matchedDimension(),
+                item.maskedMatchedValue(),
+                exact);
     }
 
     private static CustomerDto toDto(CustomerView view) {

@@ -1,5 +1,6 @@
 package com.codecodify.crm.core.modules.customer;
 
+import com.codecodify.crm.core.modules.customer.dedup.infrastructure.persistence.CustomerBlacklistMapper;
 import com.codecodify.crm.core.modules.customer.profile.infrastructure.persistence.ContactMapper;
 import com.codecodify.crm.core.modules.customer.profile.infrastructure.persistence.CustomerMapper;
 import org.apache.ibatis.annotations.Mapper;
@@ -16,7 +17,7 @@ import org.springframework.context.annotation.FilterType;
 @Configuration(proxyBeanMethods = false)
 @ComponentScan(basePackageClasses = CustomerModuleConfiguration.class,
         excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))
-@MapperScan(basePackageClasses = {CustomerMapper.class, ContactMapper.class},
+@MapperScan(basePackageClasses = {CustomerMapper.class, ContactMapper.class, CustomerBlacklistMapper.class},
         annotationClass = Mapper.class)
 public class CustomerModuleConfiguration {
 }

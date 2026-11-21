@@ -11,6 +11,10 @@ import com.codecodify.crm.core.composition.support.web.WebErrorResponseHandler;
 import com.codecodify.crm.core.modules.customer.CustomerModuleConfiguration;
 import com.codecodify.crm.core.modules.customer.api.ContactApi;
 import com.codecodify.crm.core.modules.customer.api.CustomerApi;
+import com.codecodify.crm.core.modules.customer.dedup.application.port.CustomerBlacklistPort;
+import com.codecodify.crm.core.modules.customer.dedup.application.port.CustomerDedupQueryPort;
+import com.codecodify.crm.core.modules.customer.dedup.domain.repository.CustomerBlacklistRepository;
+import com.codecodify.crm.core.modules.customer.dedup.infrastructure.persistence.CustomerBlacklistMapper;
 import com.codecodify.crm.core.modules.customer.profile.application.port.ContactQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.domain.repository.ContactRepository;
@@ -109,7 +113,7 @@ public final class RuntimeApplicationProbe {
                             .equals(Set.of(DeptMapper.class, UserMapper.class, UserTokenMapper.class,
                                     LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class,
                                     RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class,
-                                    CustomerMapper.class, ContactMapper.class)),
+                                    CustomerMapper.class, ContactMapper.class, CustomerBlacklistMapper.class)),
                     "正式包只注册各子域持久化 Mapper，不将领域仓储或应用端口当作 Mapper");
             require(!context.containsBean("deptRepository") && !context.containsBean("deptQueryPort"),
                     "正式包不得额外注册纯接口 Bean");
@@ -146,6 +150,10 @@ public final class RuntimeApplicationProbe {
             require(context.getBeansOfType(ContactRepository.class).keySet().equals(Set.of("contactPersistenceAdapter"))
                     && context.getBeansOfType(ContactQueryPort.class).keySet().equals(Set.of("contactPersistenceAdapter")),
                     "正式包必须只注册一个联系人仓储与查询端口实现");
+            require(context.getBeansOfType(CustomerBlacklistRepository.class).keySet().equals(Set.of("customerBlacklistPersistenceAdapter"))
+                    && context.getBeansOfType(CustomerBlacklistPort.class).keySet().equals(Set.of("customerBlacklistPersistenceAdapter"))
+                    && context.getBeansOfType(CustomerDedupQueryPort.class).keySet().equals(Set.of("customerBlacklistPersistenceAdapter")),
+                    "正式包必须只注册一个黑名单与查重持久化端口实现");
             require(context.getBeansOfType(CustomerApi.class).size() == 1, "CustomerApi 必须唯一");
             require(context.getBeansOfType(ContactApi.class).size() == 1, "ContactApi 必须唯一");
             require(context.containsBean("permission"), "必须注册名为 permission 的表达式 Bean");
@@ -182,7 +190,7 @@ public final class RuntimeApplicationProbe {
         MapperScan customerMappers = CustomerModuleConfiguration.class.getAnnotation(MapperScan.class);
         require(customerMappers != null && customerMappers.value().length == 0 && customerMappers.basePackages().length == 0
                         && Arrays.equals(customerMappers.basePackageClasses(),
-                                new Class<?>[]{CustomerMapper.class, ContactMapper.class})
+                                new Class<?>[]{CustomerMapper.class, ContactMapper.class, CustomerBlacklistMapper.class})
                         && customerMappers.annotationClass() == Mapper.class && customerMappers.markerInterface() == Class.class,
                 "Customer Mapper 扫描必须仅锚定持久化包并按 Mapper 注解过滤");
 

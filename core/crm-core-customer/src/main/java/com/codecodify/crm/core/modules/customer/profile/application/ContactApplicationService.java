@@ -8,6 +8,7 @@ import com.codecodify.crm.core.modules.customer.profile.application.dto.ContactU
 import com.codecodify.crm.core.modules.customer.profile.application.dto.ContactView;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerView;
 import com.codecodify.crm.core.modules.customer.profile.application.port.ContactQueryPort;
+import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerDedupGuard;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.Contact;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.CustomerContacts;
@@ -37,6 +38,7 @@ public class ContactApplicationService {
     private final CustomerQueryPort customerQueries;
     private final ContactRepository contactRepository;
     private final ContactQueryPort contactQueries;
+    private final Optional<CustomerDedupGuard> dedupGuard;
     private final CustomerAuditOperatorResolver operatorResolver;
     private final CustomerProfileValidator profileValidator;
     private final CustomerWriteTransactions writeTransactions;
@@ -56,6 +58,8 @@ public class ContactApplicationService {
 
         return writeTransactions.required(() -> {
             accessAuthorizer.lockWritablePrivateCustomer(command.customerId());
+            dedupGuard.ifPresent(guard -> guard.validateBeforeContactWrite(
+                    command.customerId(), null, command.email(), command.mobile(), command.whatsapp()));
             CustomerContacts roster = CustomerContacts.of(
                     command.customerId(),
                     contactRepository.lockActiveByCustomerId(command.customerId()));
@@ -93,6 +97,14 @@ public class ContactApplicationService {
             ContactView view = contactQueries.getContact(command.id())
                     .orElseThrow(() -> new BusinessException(CustomerErrorCodes.CONTACT_NOT_FOUND));
             accessAuthorizer.lockWritablePrivateCustomer(view.customerId());
+            if (command.email().supplied() || command.mobile().supplied() || command.whatsapp().supplied()) {
+                dedupGuard.ifPresent(guard -> guard.validateBeforeContactWrite(
+                        view.customerId(),
+                        command.id(),
+                        command.email().orElseNull(),
+                        command.mobile().orElseNull(),
+                        command.whatsapp().orElseNull()));
+            }
             Contact contact = contactRepository.lockById(command.id())
                     .orElseThrow(() -> new BusinessException(CustomerErrorCodes.CONTACT_NOT_FOUND));
             contact.updateProfile(

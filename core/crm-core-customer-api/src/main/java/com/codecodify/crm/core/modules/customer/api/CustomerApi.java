@@ -1,6 +1,8 @@
 package com.codecodify.crm.core.modules.customer.api;
 
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDto;
+import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupCheckQuery;
+import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupMatchDto;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -59,4 +61,14 @@ public interface CustomerApi {
      * @return 本批实际回收进入公海的客户数量
      */
     int recycleExpiredCustomers(int batchSize);
+
+    /**
+     * 执行多字段查重（公司名、域名、邮箱、企业邮箱域名、电话、WhatsApp），返回精确与模糊命中摘要列表。
+     *
+     * @param query 查重条件
+     * @return 命中的脱敏客户摘要列表（不可变集合）
+     */
+    default List<CustomerDupMatchDto> checkDuplicates(CustomerDupCheckQuery query) {
+        return List.of();
+    }
 }

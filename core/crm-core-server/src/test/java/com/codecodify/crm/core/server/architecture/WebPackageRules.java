@@ -18,12 +18,15 @@ public final class WebPackageRules {
             SUPPORT_BINDING + ".StrictIntegerDeserializer";
     public static final String STRICT_CUSTOMER_ID_DESERIALIZER =
             CUSTOMER_SUPPORT_BINDING + ".StrictCustomerIdDeserializer";
+    public static final String STRICT_CUSTOMER_INTEGER_DESERIALIZER =
+            CUSTOMER_SUPPORT_BINDING + ".StrictCustomerIntegerDeserializer";
     private static final Set<String> REQUEST_JSON_TYPES = Set.of(
             "tools.jackson.databind.KeyDeserializer$None",
             "tools.jackson.databind.ValueDeserializer$None",
             "tools.jackson.databind.util.Converter$None",
             STRICT_INTEGER_DESERIALIZER,
-            STRICT_CUSTOMER_ID_DESERIALIZER);
+            STRICT_CUSTOMER_ID_DESERIALIZER,
+            STRICT_CUSTOMER_INTEGER_DESERIALIZER);
 
     private WebPackageRules() {
     }

@@ -59,6 +59,7 @@ class CustomerArchitectureTest {
                                 ROOT + ".modules.system.api.sensitive",
                                 PROFILE + ".adapter",
                                 PROFILE + ".application.dto",
+                                ROOT + ".modules.customer.dedup.application.dto",
                                 ROOT + ".modules.customer.support.web.binding",
                                 ROOT + ".modules.customer.support.web.response",
                                 "org.springframework.stereotype",
@@ -69,7 +70,8 @@ class CustomerArchitectureTest {
                                 "tools.jackson", "lombok"),
                         Set.of(CUSTOMER_ERRORS,
                                 PROFILE + ".application.CustomerApplicationService",
-                                PROFILE + ".application.ContactApplicationService"))).check(PRODUCTION);
+                                PROFILE + ".application.ContactApplicationService",
+                                ROOT + ".modules.customer.dedup.application.CustomerDedupService"))).check(PRODUCTION);
     }
 
     @Test
@@ -77,9 +79,12 @@ class CustomerArchitectureTest {
         classes().that().resideInAPackage(PROFILE + ".adapter.api..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".modules.customer.api", PROFILE + ".adapter.api",
-                                PROFILE + ".application.dto", "org.springframework.stereotype", "lombok"),
+                                PROFILE + ".application.dto",
+                                ROOT + ".modules.customer.dedup.application.dto",
+                                "org.springframework.stereotype", "lombok"),
                         Set.of(PROFILE + ".application.CustomerApplicationService",
-                                PROFILE + ".application.ContactApplicationService")))
+                                PROFILE + ".application.ContactApplicationService",
+                                ROOT + ".modules.customer.dedup.application.CustomerDedupService")))
                 .check(PRODUCTION);
     }
 

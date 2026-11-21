@@ -9,6 +9,11 @@ import com.codecodify.crm.core.composition.unselected.UnselectedCompositionConfi
 import com.codecodify.crm.core.modules.customer.CustomerModuleConfiguration;
 import com.codecodify.crm.core.modules.customer.api.ContactApi;
 import com.codecodify.crm.core.modules.customer.api.CustomerApi;
+import com.codecodify.crm.core.modules.customer.dedup.application.port.CustomerBlacklistPort;
+import com.codecodify.crm.core.modules.customer.dedup.application.port.CustomerDedupQueryPort;
+import com.codecodify.crm.core.modules.customer.dedup.domain.repository.CustomerBlacklistRepository;
+import com.codecodify.crm.core.modules.customer.dedup.infrastructure.persistence.CustomerBlacklistMapper;
+import com.codecodify.crm.core.modules.customer.dedup.infrastructure.persistence.CustomerBlacklistPersistenceAdapter;
 import com.codecodify.crm.core.modules.customer.profile.application.port.ContactQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.domain.repository.ContactRepository;
@@ -162,7 +167,7 @@ class ModuleAssemblyTest {
                 .containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class, UserTokenMapper.class,
                         LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class,
                         RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class,
-                        CustomerMapper.class, ContactMapper.class);
+                        CustomerMapper.class, ContactMapper.class, CustomerBlacklistMapper.class);
         assertThat(context.getBean(HikariDataSource.class).isRunning()).isFalse();
     }
 
@@ -195,6 +200,16 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(ContactQueryPort.class)).containsOnlyKeys("contactPersistenceAdapter");
         assertThat(context.getBean(ContactRepository.class)).isSameAs(contactAdapter);
         assertThat(context.getBean(ContactQueryPort.class)).isSameAs(contactAdapter);
+        var blacklistAdapter = context.getBean(CustomerBlacklistPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(CustomerBlacklistRepository.class))
+                .containsOnlyKeys("customerBlacklistPersistenceAdapter");
+        assertThat(context.getBeansOfType(CustomerBlacklistPort.class))
+                .containsOnlyKeys("customerBlacklistPersistenceAdapter");
+        assertThat(context.getBeansOfType(CustomerDedupQueryPort.class))
+                .containsOnlyKeys("customerBlacklistPersistenceAdapter");
+        assertThat(context.getBean(CustomerBlacklistRepository.class)).isSameAs(blacklistAdapter);
+        assertThat(context.getBean(CustomerBlacklistPort.class)).isSameAs(blacklistAdapter);
+        assertThat(context.getBean(CustomerDedupQueryPort.class)).isSameAs(blacklistAdapter);
         assertThat(context.getBeansOfType(CustomerApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(ContactApi.class)).hasSize(1);
         assertThat(context.containsBean("permission")).isTrue();
