@@ -3,6 +3,8 @@ package com.codecodify.crm.core.server;
 import com.codecodify.crm.core.modules.activity.followup.infrastructure.persistence.FollowUpPersistenceAdapter;
 import com.codecodify.crm.core.modules.activity.task.infrastructure.persistence.ActivityTaskPersistenceAdapter;
 import com.codecodify.crm.core.modules.customer.CustomerErrorCodes;
+import com.codecodify.crm.core.modules.product.catalog.infrastructure.persistence.ProductPersistenceAdapter;
+import com.codecodify.crm.core.modules.product.category.infrastructure.persistence.ProductCategoryPersistenceAdapter;
 import com.codecodify.crm.core.modules.customer.dedup.infrastructure.persistence.CustomerBlacklistPersistenceAdapter;
 import com.codecodify.crm.core.modules.customer.pool.infrastructure.persistence.CustomerPoolPersistenceAdapter;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.ContactView;
@@ -119,6 +121,10 @@ class CustomerMaskingWebMvcTest {
     FollowUpPersistenceAdapter followUpPersistence;
     @MockitoBean
     ActivityTaskPersistenceAdapter activityTaskPersistence;
+    @MockitoBean
+    ProductCategoryPersistenceAdapter productCategoryPersistence;
+    @MockitoBean
+    ProductPersistenceAdapter productPersistence;
     @MockitoBean
     DataPermissionApi dataPermissionApi;
     @MockitoBean

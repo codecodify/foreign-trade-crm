@@ -17,6 +17,16 @@ import com.codecodify.crm.core.modules.activity.task.application.port.ActivityTa
 import com.codecodify.crm.core.modules.activity.task.domain.repository.ActivityTaskRepository;
 import com.codecodify.crm.core.modules.activity.task.infrastructure.persistence.ActivityTaskMapper;
 import com.codecodify.crm.core.modules.customer.CustomerModuleConfiguration;
+import com.codecodify.crm.core.modules.product.ProductModuleConfiguration;
+import com.codecodify.crm.core.modules.product.api.ProductApi;
+import com.codecodify.crm.core.modules.product.catalog.application.port.ProductQueryPort;
+import com.codecodify.crm.core.modules.product.catalog.domain.repository.ProductRepository;
+import com.codecodify.crm.core.modules.product.catalog.infrastructure.persistence.ProductMapper;
+import com.codecodify.crm.core.modules.product.catalog.infrastructure.persistence.ProductPriceTierMapper;
+import com.codecodify.crm.core.modules.product.category.application.port.CategoryProductReferencePort;
+import com.codecodify.crm.core.modules.product.category.application.port.ProductCategoryQueryPort;
+import com.codecodify.crm.core.modules.product.category.domain.repository.ProductCategoryRepository;
+import com.codecodify.crm.core.modules.product.category.infrastructure.persistence.ProductCategoryMapper;
 import com.codecodify.crm.core.modules.customer.api.ContactApi;
 import com.codecodify.crm.core.modules.customer.api.CustomerApi;
 import com.codecodify.crm.core.modules.customer.dedup.application.port.CustomerBlacklistPort;
@@ -130,7 +140,8 @@ public final class RuntimeApplicationProbe {
                                     RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class,
                                     CustomerMapper.class, ContactMapper.class, CustomerBlacklistMapper.class,
                                     CustomerPoolConfigMapper.class, CustomerOwnerRecordMapper.class,
-                                    CustomerClaimLogMapper.class, FollowUpMapper.class, ActivityTaskMapper.class)),
+                                    CustomerClaimLogMapper.class, FollowUpMapper.class, ActivityTaskMapper.class,
+                                    ProductCategoryMapper.class, ProductMapper.class, ProductPriceTierMapper.class)),
                     "正式包只注册各子域持久化 Mapper，不将领域仓储或应用端口当作 Mapper");
             require(!context.containsBean("deptRepository") && !context.containsBean("deptQueryPort"),
                     "正式包不得额外注册纯接口 Bean");
@@ -182,9 +193,17 @@ public final class RuntimeApplicationProbe {
             require(context.getBeansOfType(ActivityTaskRepository.class).keySet().equals(Set.of("activityTaskPersistenceAdapter"))
                     && context.getBeansOfType(ActivityTaskQueryPort.class).keySet().equals(Set.of("activityTaskPersistenceAdapter")),
                     "正式包必须只注册一个待办任务仓储与查询端口实现");
+            require(context.getBeansOfType(ProductCategoryRepository.class).keySet().equals(Set.of("productCategoryPersistenceAdapter"))
+                    && context.getBeansOfType(ProductCategoryQueryPort.class).keySet().equals(Set.of("productCategoryPersistenceAdapter")),
+                    "正式包必须只注册一个产品分类仓储与查询端口实现");
+            require(context.getBeansOfType(ProductRepository.class).keySet().equals(Set.of("productPersistenceAdapter"))
+                    && context.getBeansOfType(ProductQueryPort.class).keySet().equals(Set.of("productPersistenceAdapter"))
+                    && context.getBeansOfType(CategoryProductReferencePort.class).keySet().equals(Set.of("productPersistenceAdapter")),
+                    "正式包必须只注册一个产品档案仓储与查询端口实现");
             require(context.getBeansOfType(CustomerApi.class).size() == 1, "CustomerApi 必须唯一");
             require(context.getBeansOfType(ContactApi.class).size() == 1, "ContactApi 必须唯一");
             require(context.getBeansOfType(ActivityApi.class).size() == 1, "ActivityApi 必须唯一");
+            require(context.getBeansOfType(ProductApi.class).size() == 1, "ProductApi 必须唯一");
             require(context.containsBean("permission"), "必须注册名为 permission 的表达式 Bean");
             require(configuration.isMapUnderscoreToCamelCase(), "必须读取 application.yaml 的映射配置");
             require(configuration.isArgNameBasedConstructorAutoMapping(), "必须读取 record 构造映射配置");
@@ -207,7 +226,8 @@ public final class RuntimeApplicationProbe {
         require(AnnotatedElementUtils.getMergedRepeatableAnnotations(CrmCoreConfiguration.class, ComponentScan.class)
                 .isEmpty(), "Composition 必须显式导入，不能通过组件扫描发现配置");
         requireImports(CrmCoreConfiguration.class,
-                Set.of(SystemModuleConfiguration.class, CustomerModuleConfiguration.class, ActivityModuleConfiguration.class,
+                Set.of(SystemModuleConfiguration.class, CustomerModuleConfiguration.class,
+                        ActivityModuleConfiguration.class, ProductModuleConfiguration.class,
                         MybatisPlusConfiguration.class, WebErrorResponseHandler.class, MaskingResponseAdvice.class,
                         SecurityConfiguration.class));
 
@@ -244,6 +264,23 @@ public final class RuntimeApplicationProbe {
                         && activityMappers.annotationClass() == Mapper.class && activityMappers.markerInterface() == Class.class,
                 "Activity Mapper 扫描必须仅锚定持久化包并按 Mapper 注解过滤");
 
+        ComponentScan product = onlyComponentScan(ProductModuleConfiguration.class);
+        require(product.value().length == 0 && product.basePackages().length == 0
+                        && Arrays.equals(product.basePackageClasses(), new Class<?>[]{ProductModuleConfiguration.class})
+                        && product.useDefaultFilters() && product.includeFilters().length == 0,
+                "Product 组件扫描必须仅锚定 ProductModuleConfiguration 所在包");
+        require(hasTestExcludeFilter(product), "Product 必须保留 TypeExcludeFilter");
+        MapperScan productMappers = ProductModuleConfiguration.class.getAnnotation(MapperScan.class);
+        require(productMappers != null && productMappers.value().length == 0 && productMappers.basePackages().length == 0
+                        && Arrays.equals(productMappers.basePackageClasses(),
+                                new Class<?>[]{
+                                        ProductCategoryMapper.class,
+                                        ProductMapper.class,
+                                        ProductPriceTierMapper.class
+                                })
+                        && productMappers.annotationClass() == Mapper.class && productMappers.markerInterface() == Class.class,
+                "Product Mapper 扫描必须仅锚定持久化包并按 Mapper 注解过滤");
+
         ComponentScan system = onlyComponentScan(SystemModuleConfiguration.class);
         require(system.value().length == 0 && system.basePackages().length == 0
                         && Arrays.equals(system.basePackageClasses(), new Class<?>[]{SystemModuleConfiguration.class})
@@ -259,7 +296,7 @@ public final class RuntimeApplicationProbe {
                         && mappers.annotationClass() == Mapper.class && mappers.markerInterface() == Class.class,
                 "System Mapper 扫描必须仅锚定各子域持久化包并按 Mapper 注解过滤");
         for (Class<?> type : Set.of(CrmCoreConfiguration.class, SystemModuleConfiguration.class,
-                CustomerModuleConfiguration.class, ActivityModuleConfiguration.class)) {
+                CustomerModuleConfiguration.class, ActivityModuleConfiguration.class, ProductModuleConfiguration.class)) {
             Configuration configuration = type.getAnnotation(Configuration.class);
             require(configuration != null && !configuration.proxyBeanMethods(), "模块配置不应代理 Bean 方法：" + type);
         }

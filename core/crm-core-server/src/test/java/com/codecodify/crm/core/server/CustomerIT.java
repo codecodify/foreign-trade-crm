@@ -3,6 +3,8 @@ package com.codecodify.crm.core.server;
 import com.codecodify.crm.core.modules.activity.ActivityErrorCodes;
 import com.codecodify.crm.core.modules.activity.api.ActivityApi;
 import com.codecodify.crm.core.modules.customer.CustomerErrorCodes;
+import com.codecodify.crm.core.modules.product.ProductErrorCodes;
+import com.codecodify.crm.core.modules.product.api.ProductApi;
 import com.codecodify.crm.core.modules.customer.api.ContactApi;
 import com.codecodify.crm.core.modules.customer.api.CustomerApi;
 import com.codecodify.crm.core.modules.customer.api.dto.ContactDto;
@@ -63,6 +65,8 @@ class CustomerIT {
     private ContactApi contactApi;
     @Autowired
     private ActivityApi activityApi;
+    @Autowired
+    private ProductApi productApi;
     @Autowired
     private DataPermissionApi dataPermissionApi;
 
@@ -1355,6 +1359,160 @@ class CustomerIT {
 
         assertThat(activityApi.listFollowUpsByBiz("customer", cust1)).hasSize(4);
         assertThat(activityApi.countFollowUpsByOwner(sales2.id(), null, null)).isEqualTo(3L);
+    }
+
+    @Test
+    void productCategoryTreePriceTiersCostIsolationAndPriceEvaluationWorkInRealDatabase() throws Exception {
+        jdbcTemplate.update("DELETE FROM crm_product_price_tier");
+        jdbcTemplate.update("DELETE FROM crm_product");
+        jdbcTemplate.update("DELETE FROM crm_product_category");
+
+        // 1. 验证 V17 迁移菜单与按钮权限种子（id = 58..67）
+        Integer v17Menus = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_menu WHERE id BETWEEN 58 AND 67 AND deleted_millis = 0",
+                Integer.class);
+        assertThat(v17Menus).isEqualTo(10);
+
+        long prodDept = createDept("产品中心事业部", 100L);
+        StaffAccount manager = createStaff("prod_mgr", "产品主管", prodDept, List.of(2L));
+        StaffAccount sales = createStaff("prod_sales", "产品业务员", prodDept, List.of(3L));
+        StaffAccount finance = createStaff("prod_fin", "产品财务", prodDept, List.of(5L));
+
+        // 2. 创建两级产品分类树：新能源大类（绑定产品线默认负责人 sales） -> 单晶光伏板子类（未单独绑定负责人，自动继承父分类负责人）
+        String rootCatJson = mvc.perform(post("/admin-api/product/category/create")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "parentId": "0",
+                                  "name": "新能源产品线",
+                                  "code": "new-energy",
+                                  "ownerUserId": "%d",
+                                  "sort": 1
+                                }
+                                """.formatted(sales.id())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long rootCatId = Long.parseLong(JsonPath.read(rootCatJson, "$.id"));
+
+        String childCatJson = mvc.perform(post("/admin-api/product/category/create")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "parentId": "%d",
+                                  "name": "单晶光伏组件",
+                                  "code": "mono-solar",
+                                  "sort": 1
+                                }
+                                """.formatted(rootCatId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long childCatId = Long.parseLong(JsonPath.read(childCatJson, "$.id"));
+
+        mvc.perform(get("/admin-api/product/category/tree")
+                        .header("Authorization", "Bearer " + sales.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].code").value("NEW-ENERGY"))
+                .andExpect(jsonPath("$[0].ownerUserName").value("产品业务员"))
+                .andExpect(jsonPath("$[0].children[0].code").value("MONO-SOLAR"));
+
+        // 验证 ProductApi.resolveCategoryOwnerUserId 沿父分类链向上回溯产品线默认负责人
+        assertThat(productApi.resolveCategoryOwnerUserId(childCatId)).contains(sales.id());
+
+        // 存在子分类时禁止直接删除父分类（1005001006）
+        mvc.perform(delete("/admin-api/product/category/delete")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .param("id", Long.toString(rootCatId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ProductErrorCodes.CATEGORY_HAS_CHILDREN.code()));
+
+        // 3. 主管创建带三级价格与两档数量阶梯的外贸产品
+        String prodJson = mvc.perform(post("/admin-api/product/create")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sku": "sp-550w-pro",
+                                  "name": "550W 双玻单晶光伏板",
+                                  "nameEn": "550W Bifacial Mono Solar Panel",
+                                  "categoryId": "%d",
+                                  "unit": "pcs",
+                                  "moq": 50,
+                                  "spec": "2278x1134x30mm",
+                                  "hsCode": "8541430000",
+                                  "currency": "usd",
+                                  "basePrice": 70.00,
+                                  "floorPrice": 60.00,
+                                  "costPrice": 52.50,
+                                  "priceTiers": [
+                                    {"minQuantity": 50, "maxQuantity": 199, "unitPrice": 66.00},
+                                    {"minQuantity": 200, "maxQuantity": null, "unitPrice": 62.00}
+                                  ]
+                                }
+                                """.formatted(childCatId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long productId = Long.parseLong(JsonPath.read(prodJson, "$.id"));
+
+        // 分类下存在关联产品时禁止删除该子分类（1005001007）
+        mvc.perform(delete("/admin-api/product/category/delete")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .param("id", Long.toString(childCatId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ProductErrorCodes.CATEGORY_HAS_PRODUCTS.code()));
+
+        // 4. 底价与成本价角色权限隔离验证（对齐业务规则手册 §4）：
+        // - 财务（FINANCE）与主管（SALES_MANAGER）拥有 product:price:view-cost，查看详情与分页列表均返回 floorPrice 与 costPrice
+        // - 业务员（SALES）无 product:price:view-cost，查看详情与分页列表时 floorPrice 与 costPrice 固定隐藏为 null，但仍可看 basePrice 与阶梯价
+        mvc.perform(get("/admin-api/product/get")
+                        .header("Authorization", "Bearer " + finance.token())
+                        .param("id", Long.toString(productId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sku").value("SP-550W-PRO"))
+                .andExpect(jsonPath("$.basePrice").value(70.0))
+                .andExpect(jsonPath("$.floorPrice").value(60.0))
+                .andExpect(jsonPath("$.costPrice").value(52.5))
+                .andExpect(jsonPath("$.priceTiers.length()").value(2));
+
+        mvc.perform(get("/admin-api/product/get")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(productId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sku").value("SP-550W-PRO"))
+                .andExpect(jsonPath("$.basePrice").value(70.0))
+                .andExpect(jsonPath("$.floorPrice").doesNotExist())
+                .andExpect(jsonPath("$.costPrice").doesNotExist())
+                .andExpect(jsonPath("$.priceTiers.length()").value(2));
+
+        // 按父分类 rootCatId 分页查询产品时，自动包含其子分类 childCatId 下的产品
+        mvc.perform(get("/admin-api/product/page")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("categoryId", Long.toString(rootCatId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.list[0].id").value(Long.toString(productId)))
+                .andExpect(jsonPath("$.list[0].floorPrice").doesNotExist());
+
+        // 5. 业务员调用报价单价试算接口 /admin-api/product/evaluate-price：
+        // 在不暴露底价具体金额的前提下，判断阶梯建议单价、是否低于 MOQ、是否低于底价
+        mvc.perform(post("/admin-api/product/evaluate-price")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "productId": "%d",
+                                  "quantity": 100,
+                                  "quotedUnitPrice": 59.50
+                                }
+                                """.formatted(productId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.belowMoq").value(false))
+                .andExpect(jsonPath("$.recommendedUnitPrice").value(66.0))
+                .andExpect(jsonPath("$.belowFloorPrice").value(true));
+
+        assertThat(productApi.getProductBySku("sp-550w-pro")).isPresent();
     }
 
     private void assertPageCustomerIds(String token, String sceneType, List<Long> expectedIds) throws Exception {

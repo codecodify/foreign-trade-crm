@@ -16,17 +16,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ModuleArchitectureTest {
     private static final JavaClasses PRODUCTION = productionClasses();
 
-    private static final Map<String, Set<String>> ALLOWED_DEPENDENCIES = Map.of(
-            "common", Set.of(),
-            "system-api", Set.of("common"),
-            "system", Set.of("system-api", "common"),
-            "customer-api", Set.of("common"),
-            "customer", Set.of("customer-api", "system-api", "common"),
-            "activity-api", Set.of("common"),
-            "activity", Set.of("activity-api", "customer-api", "system-api", "common"),
-            "composition", Set.of("system", "system-api", "customer", "customer-api",
-                    "activity", "activity-api", "common"),
-            "server", Set.of("composition"));
+    private static final Map<String, Set<String>> ALLOWED_DEPENDENCIES = Map.ofEntries(
+            Map.entry("common", Set.of()),
+            Map.entry("system-api", Set.of("common")),
+            Map.entry("system", Set.of("system-api", "common")),
+            Map.entry("customer-api", Set.of("common")),
+            Map.entry("customer", Set.of("customer-api", "system-api", "common")),
+            Map.entry("activity-api", Set.of("common")),
+            Map.entry("activity", Set.of("activity-api", "customer-api", "system-api", "common")),
+            Map.entry("product-api", Set.of("common")),
+            Map.entry("product", Set.of("product-api", "system-api", "common")),
+            Map.entry("composition", Set.of("system", "system-api", "customer", "customer-api",
+                    "activity", "activity-api", "product", "product-api", "common")),
+            Map.entry("server", Set.of("composition")));
 
     @Test
     void productionDependenciesFollowModuleDirection() {
@@ -67,6 +69,10 @@ class ModuleArchitectureTest {
                 .should().onlyDependOnClassesThat()
                 .resideInAnyPackage("java..", ROOT + ".common..", ROOT + ".modules.activity.api..")
                 .allowEmptyShould(true).check(PRODUCTION);
+        classes().that().resideInAPackage(ROOT + ".modules.product.api..")
+                .should().onlyDependOnClassesThat()
+                .resideInAnyPackage("java..", ROOT + ".common..", ROOT + ".modules.product.api..")
+                .allowEmptyShould(true).check(PRODUCTION);
     }
 
     private static String moduleOf(JavaClass type) {
@@ -77,6 +83,8 @@ class ModuleArchitectureTest {
         if (isInPackage(type, ROOT + ".modules.customer")) return "customer";
         if (isInPackage(type, ROOT + ".modules.activity.api")) return "activity-api";
         if (isInPackage(type, ROOT + ".modules.activity")) return "activity";
+        if (isInPackage(type, ROOT + ".modules.product.api")) return "product-api";
+        if (isInPackage(type, ROOT + ".modules.product")) return "product";
         if (isInPackage(type, ROOT + ".composition")) return "composition";
         if (isInPackage(type, ROOT + ".server")) return "server";
         throw new AssertionError("生产类型缺少模块归属：" + type.getName());

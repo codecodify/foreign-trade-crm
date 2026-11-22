@@ -23,7 +23,7 @@ class MavenDependencyPolicyIT {
     private static final String NAMESPACE = "http://maven.apache.org/POM/4.0.0";
     private static final List<String> MODULES = List.of("crm-core-common", "crm-core-system-api", "crm-core-system",
             "crm-core-customer-api", "crm-core-customer", "crm-core-activity-api", "crm-core-activity",
-            "crm-core-composition", "crm-core-server");
+            "crm-core-product-api", "crm-core-product", "crm-core-composition", "crm-core-server");
 
     @TempDir
     Path temporaryDirectory;
@@ -101,7 +101,7 @@ class MavenDependencyPolicyIT {
         if (windows) command.addAll(List.of("cmd.exe", "/d", "/c"));
         command.addAll(List.of(executable.toString(), "--offline", "--batch-mode", "--no-transfer-progress",
                 "-Dmaven.repo.local=" + System.getProperty("crm.local-repository"),
-                "-pl", "crm-core-common,crm-core-system-api,crm-core-customer-api,crm-core-activity-api", "-am", "validate"));
+                "-pl", "crm-core-common,crm-core-system-api,crm-core-customer-api,crm-core-activity-api,crm-core-product-api", "-am", "validate"));
         Path log = fixture.resolve("validation.log");
         var process = new ProcessBuilder(command).directory(fixture.toFile())
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();

@@ -162,5 +162,15 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 taskMapper + ".selectPendingByAssigneeAndDueWindow",
                 "按明确执行人 ID 分页查询本人今日待办或逾期未完成待办明细，仅供提醒中心查询当前登录用户本人提醒使用");
+
+        queryConfiguration.exemptTable(
+                "crm_product_category",
+                "产品分类全局主数据表，由 product:category:* 功能权限统一控制访问与维护");
+        queryConfiguration.exemptTable(
+                "crm_product",
+                "外贸产品档案全局主数据表，由 product:product:* 功能权限控制，底价与成本价由 product:price:view-cost 权限隔离");
+        queryConfiguration.exemptTable(
+                "crm_product_price_tier",
+                "产品数量价格阶梯主数据子表，随所属产品档案统一由 product:product:* 功能权限控制");
     }
 }
