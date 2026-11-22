@@ -71,4 +71,18 @@ public interface CustomerApi {
     default List<CustomerDupMatchDto> checkDuplicates(CustomerDupCheckQuery query) {
         return List.of();
     }
+
+    /**
+     * 查询指定负责人名下全部未删除的私海客户（供提醒中心计算今日待联系与分配后从未跟进客户）。
+     */
+    default List<CustomerDto> listOwnedCustomersForReminder(long ownerUserId) {
+        return List.of();
+    }
+
+    /**
+     * 查询当前登录用户数据权限范围内即将自动回收进公海的预警私海客户列表（供提醒中心汇总展示）。
+     */
+    default List<CustomerDto> listExpiringPoolCustomersForReminder() {
+        return List.of();
+    }
 }

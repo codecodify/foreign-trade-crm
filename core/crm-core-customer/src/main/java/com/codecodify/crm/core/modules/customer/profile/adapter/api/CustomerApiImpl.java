@@ -88,6 +88,23 @@ public class CustomerApiImpl implements CustomerApi {
         return List.copyOf(matches);
     }
 
+    @Override
+    public List<CustomerDto> listOwnedCustomersForReminder(long ownerUserId) {
+        if (ownerUserId <= 0L) {
+            return List.of();
+        }
+        return List.copyOf(customerService.listOwnedCustomersForReminder(ownerUserId).stream()
+                .map(CustomerApiImpl::toDto)
+                .toList());
+    }
+
+    @Override
+    public List<CustomerDto> listExpiringPoolCustomersForReminder() {
+        return List.copyOf(customerService.listExpiringPoolCustomersForReminder().stream()
+                .map(CustomerApiImpl::toDto)
+                .toList());
+    }
+
     private static CustomerDupMatchDto toDupDto(DedupMatchItem item, boolean exact) {
         return new CustomerDupMatchDto(
                 item.customerId(),

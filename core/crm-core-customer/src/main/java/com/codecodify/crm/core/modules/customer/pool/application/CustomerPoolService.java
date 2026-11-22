@@ -306,7 +306,7 @@ public class CustomerPoolService implements CustomerPoolLifecyclePort {
     /** 分页查询即将自动回收进公海的预警私海客户列表（受当前用户数据权限过滤）。 */
     public CustomerPageView getExpiringCustomerPage(CustomerPageQuery query) {
         CustomerPageQuery effective = query == null ? CustomerPageQuery.defaultQuery() : query;
-        CustomerPoolPolicy policy = quotaValidator.lockPolicy();
+        CustomerPoolPolicy policy = quotaValidator.getPolicy();
         if (!policy.enabled()) {
             return new CustomerPageView(0L, List.of());
         }
@@ -325,6 +325,20 @@ public class CustomerPoolService implements CustomerPoolLifecyclePort {
         int toIndex = Math.min(matching.size(), fromIndex + effective.pageSize());
         List<CustomerView> pageSlice = matching.subList(fromIndex, toIndex);
         return new CustomerPageView(total, enrichPrimaryContacts(pageSlice));
+    }
+
+    @Override
+    public List<CustomerView> listExpiringCustomers() {
+        CustomerPoolPolicy policy = quotaValidator.getPolicy();
+        if (!policy.enabled()) {
+            return List.of();
+        }
+        Instant now = clock.instant();
+        return customerQueries.listVisibleUnlockedPrivateCustomers()
+                .stream()
+                .filter(c -> policy.isExpiringSoon(
+                        c.level(), c.dealStatus(), c.lockStatus(), c.ownerTime(), c.contactLastTime(), now))
+                .toList();
     }
 
     @Override

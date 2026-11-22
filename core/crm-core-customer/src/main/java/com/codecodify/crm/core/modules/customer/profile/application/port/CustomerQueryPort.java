@@ -33,4 +33,7 @@ public interface CustomerQueryPort {
 
     /** 跨全公司扫描未成交且未锁定的私海客户候选列表（供后台自动回收任务使用）。 */
     List<CustomerView> listRecycleCandidates(int maxCandidates);
+
+    /** 查询指定负责人名下全部未删除私海客户列表（按 ID 升序，供提醒中心计算今日待联系与从未跟进客户）。 */
+    List<CustomerView> listActivePrivateByOwner(long ownerUserId);
 }

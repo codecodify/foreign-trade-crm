@@ -22,7 +22,10 @@ class ModuleArchitectureTest {
             "system", Set.of("system-api", "common"),
             "customer-api", Set.of("common"),
             "customer", Set.of("customer-api", "system-api", "common"),
-            "composition", Set.of("system", "system-api", "customer", "customer-api", "common"),
+            "activity-api", Set.of("common"),
+            "activity", Set.of("activity-api", "customer-api", "system-api", "common"),
+            "composition", Set.of("system", "system-api", "customer", "customer-api",
+                    "activity", "activity-api", "common"),
             "server", Set.of("composition"));
 
     @Test
@@ -60,6 +63,10 @@ class ModuleArchitectureTest {
                 .should().onlyDependOnClassesThat()
                 .resideInAnyPackage("java..", ROOT + ".common..", ROOT + ".modules.customer.api..")
                 .allowEmptyShould(true).check(PRODUCTION);
+        classes().that().resideInAPackage(ROOT + ".modules.activity.api..")
+                .should().onlyDependOnClassesThat()
+                .resideInAnyPackage("java..", ROOT + ".common..", ROOT + ".modules.activity.api..")
+                .allowEmptyShould(true).check(PRODUCTION);
     }
 
     private static String moduleOf(JavaClass type) {
@@ -68,6 +75,8 @@ class ModuleArchitectureTest {
         if (isInPackage(type, ROOT + ".modules.system")) return "system";
         if (isInPackage(type, ROOT + ".modules.customer.api")) return "customer-api";
         if (isInPackage(type, ROOT + ".modules.customer")) return "customer";
+        if (isInPackage(type, ROOT + ".modules.activity.api")) return "activity-api";
+        if (isInPackage(type, ROOT + ".modules.activity")) return "activity";
         if (isInPackage(type, ROOT + ".composition")) return "composition";
         if (isInPackage(type, ROOT + ".server")) return "server";
         throw new AssertionError("生产类型缺少模块归属：" + type.getName());

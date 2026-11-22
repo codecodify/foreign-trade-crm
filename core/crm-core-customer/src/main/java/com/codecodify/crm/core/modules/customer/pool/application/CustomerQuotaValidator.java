@@ -64,6 +64,11 @@ class CustomerQuotaValidator {
         return new OwnerAssignment(user.id(), deptId);
     }
 
+    /** 只读读取当前公海与额度策略。 */
+    CustomerPoolPolicy getPolicy() {
+        return poolConfigRepository.getPolicy();
+    }
+
     /** 加行锁读取当前公海与额度策略。 */
     CustomerPoolPolicy lockPolicy() {
         return poolConfigRepository.lockPolicy();

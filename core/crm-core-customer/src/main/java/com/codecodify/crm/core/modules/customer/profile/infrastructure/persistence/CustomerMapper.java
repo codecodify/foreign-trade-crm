@@ -231,6 +231,16 @@ public interface CustomerMapper extends BaseMapper<CustomerPO> {
             """)
     List<CustomerPO> selectRecycleCandidates(@Param("maxCandidates") int maxCandidates);
 
+    /** 查询指定负责人名下全部未删除私海客户（供提醒中心统计本人名下待联系与未跟进客户）。 */
+    @Select("""
+            SELECT *
+            FROM crm_customer
+            WHERE owner_user_id = #{ownerUserId}
+              AND deleted_millis = 0
+            ORDER BY id ASC
+            """)
+    List<CustomerPO> selectActivePrivateByOwner(@Param("ownerUserId") long ownerUserId);
+
     /** 私海客户转移负责人并自动解除锁定（调用方已持有该客户行锁）。 */
     @Update("""
             UPDATE crm_customer

@@ -1,5 +1,7 @@
 package com.codecodify.crm.core.server;
 
+import com.codecodify.crm.core.modules.activity.ActivityErrorCodes;
+import com.codecodify.crm.core.modules.activity.api.ActivityApi;
 import com.codecodify.crm.core.modules.customer.CustomerErrorCodes;
 import com.codecodify.crm.core.modules.customer.api.ContactApi;
 import com.codecodify.crm.core.modules.customer.api.CustomerApi;
@@ -59,6 +61,8 @@ class CustomerIT {
     private CustomerApi customerApi;
     @Autowired
     private ContactApi contactApi;
+    @Autowired
+    private ActivityApi activityApi;
     @Autowired
     private DataPermissionApi dataPermissionApi;
 
@@ -1093,6 +1097,264 @@ class CustomerIT {
                 .andExpect(jsonPath("$[0].reason").value("主管合并同集团重复档案"))
                 .andExpect(jsonPath("$[1].actionType").value(6))
                 .andExpect(jsonPath("$[1].reason").value("区域客户调整交接"));
+    }
+
+    @Test
+    void activityFollowUpTaskDataPermissionHandoverAndReminderCenterWorkInRealDatabase() throws Exception {
+        jdbcTemplate.update("DELETE FROM crm_activity_task");
+        jdbcTemplate.update("DELETE FROM crm_follow_up");
+        jdbcTemplate.update("DELETE FROM crm_customer_claim_log");
+        jdbcTemplate.update("DELETE FROM crm_customer_owner_record");
+        jdbcTemplate.update("DELETE FROM crm_contact");
+        jdbcTemplate.update("DELETE FROM crm_customer");
+        jdbcTemplate.update("DELETE FROM sys_biz_member");
+
+        // 1. 验证 V15 迁移菜单与按钮权限种子（id = 48..57）
+        Integer v15Menus = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_menu WHERE id BETWEEN 48 AND 57 AND deleted_millis = 0",
+                Integer.class);
+        assertThat(v15Menus).isEqualTo(10);
+
+        long actDeptParent = createDept("活动测试大区", 100L);
+        long actDeptChild = createDept("活动测试一部", actDeptParent);
+        StaffAccount manager = createStaff("act_mgr", "活动主管", actDeptParent, List.of(2L));
+        StaffAccount sales1 = createStaff("act_sales1", "活动业务一", actDeptChild, List.of(3L));
+        StaffAccount sales2 = createStaff("act_sales2", "活动业务二", actDeptChild, List.of(3L));
+
+        long cust1 = createCustomerWithContactByAdmin(
+                "Bavaria Photonics GmbH", sales1.id(), "sales@bavaria-photonics.de", "+49 89 7778881");
+
+        // 将 cust1 的 owner_time 回拨至 13 天前（C 级 15 天回收，提前 3 天进入预警），此时尚未写过跟进记录
+        jdbcTemplate.update(
+                "UPDATE crm_customer SET owner_time = DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 13 DAY) WHERE id = ?",
+                cust1);
+
+        // 2. 写跟进前查询提醒中心：sales1 看到 NEVER_FOLLOWED_CUSTOMER = 1 且 POOL_EXPIRING_CUSTOMER = 1
+        mvc.perform(get("/admin-api/activity/reminder/summary")
+                        .header("Authorization", "Bearer " + sales1.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countsByType.NEVER_FOLLOWED_CUSTOMER").value(1))
+                .andExpect(jsonPath("$.countsByType.POOL_EXPIRING_CUSTOMER").value(1))
+                .andExpect(jsonPath("$.countsByType.TODAY_TASK").value(0));
+
+        // 3. sales1 新增跟进记录，同时设置下次联系时间为 10 分钟后（落在今日内）且 createNextTask = true
+        Instant nowDb = customerApi.getCustomer(cust1).orElseThrow().createTime();
+        Instant nextContactToday = nowDb.plusSeconds(600);
+
+        String createFollowUpBody = mvc.perform(post("/admin-api/activity/follow-up/create")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "bizType": "customer",
+                                  "bizId": "%d",
+                                  "followUpWay": "WHATSAPP",
+                                  "content": "与德方工程师确认光模块波长参数，约定今日稍后发送正式报价",
+                                  "followUpTime": "%s",
+                                  "nextContactTime": "%s",
+                                  "createNextTask": true
+                                }
+                                """.formatted(cust1, nowDb.toString(), nextContactToday.toString())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long followUpId = Long.parseLong(JsonPath.read(createFollowUpBody, "$.id"));
+
+        // 写跟进后：
+        // - cust1.contact_last_time 与 contact_next_time 已自动推进
+        // - cust1 立即脱离 NEVER_FOLLOWED_CUSTOMER (0) 与 POOL_EXPIRING_CUSTOMER (0)，进入 TODAY_CONTACT_CUSTOMER (1)
+        // - 自动派生的待办任务进入 TODAY_TASK (1)
+        CustomerDto updatedCust1 = customerApi.getCustomer(cust1).orElseThrow();
+        assertThat(updatedCust1.contactLastTime()).isNotNull();
+        assertThat(updatedCust1.contactNextTime()).isNotNull();
+
+        mvc.perform(get("/admin-api/activity/reminder/summary")
+                        .header("Authorization", "Bearer " + sales1.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countsByType.NEVER_FOLLOWED_CUSTOMER").value(0))
+                .andExpect(jsonPath("$.countsByType.POOL_EXPIRING_CUSTOMER").value(0))
+                .andExpect(jsonPath("$.countsByType.TODAY_CONTACT_CUSTOMER").value(1))
+                .andExpect(jsonPath("$.countsByType.TODAY_TASK").value(1));
+
+        mvc.perform(get("/admin-api/activity/reminder/page")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("type", "TODAY_TASK"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.list[0].customerId").value(Long.toString(cust1)))
+                .andExpect(jsonPath("$.list[0].title").value("跟进客户：Bavaria Photonics GmbH"));
+
+        // 4. 协作成员写跟进与防篡改校验：把 sales2 设为 cust1 的 10（读写协作成员）
+        // sales2 可以新增自己的跟进记录，但企图修改或删除 sales1 撰写的跟进记录时被 1004001004 拦截
+        mvc.perform(post("/admin-api/customer/team/add")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"customerId": "%d", "userId": "%d", "permissionLevel": 10}
+                                """.formatted(cust1, sales2.id())))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/activity/follow-up/create")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "bizType": "customer",
+                                  "bizId": "%d",
+                                  "followUpWay": "EMAIL",
+                                  "content": "协作成员补充产品 CE 认证证书邮件"
+                                }
+                                """.formatted(cust1)))
+                .andExpect(status().isOk());
+
+        mvc.perform(put("/admin-api/activity/follow-up/update")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d", "content": "企图篡改他人跟进纪要"}
+                                """.formatted(followUpId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ActivityErrorCodes.FOLLOW_UP_MODIFY_FORBIDDEN.code()));
+
+        // 作者本人 sales1 修改自己的跟进记录成功
+        mvc.perform(put("/admin-api/activity/follow-up/update")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d", "content": "与德方工程师确认光模块波长参数（已补充规格书）"}
+                                """.formatted(followUpId)))
+                .andExpect(status().isOk());
+
+        // 5. 待办任务生命周期、逾期提醒与数据权限隔离验证
+        Instant overdueDueTime = nowDb.minusSeconds(7_200);
+        String overdueTaskJson = mvc.perform(post("/admin-api/activity/task/create")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "寄送光模块测试样机",
+                                  "content": "DHL 寄往慕尼黑实验室",
+                                  "taskType": "SAMPLE",
+                                  "priority": 4,
+                                  "dueTime": "%s",
+                                  "customerId": "%d"
+                                }
+                                """.formatted(overdueDueTime.toString(), cust1)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long overdueTaskId = Long.parseLong(JsonPath.read(overdueTaskJson, "$.id"));
+
+        // sales1 查询 OVERDUE_TASK 提醒为 1；sales2（SELF 数据范围）在任务分页中看不到 sales1 的任务，而主管 manager 可看到全部 2 条任务
+        mvc.perform(get("/admin-api/activity/reminder/summary")
+                        .header("Authorization", "Bearer " + sales1.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countsByType.OVERDUE_TASK").value(1));
+
+        mvc.perform(get("/admin-api/activity/task/page")
+                        .header("Authorization", "Bearer " + sales2.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+
+        mvc.perform(get("/admin-api/activity/task/page")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .param("sceneType", "SUBORDINATE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2));
+
+        // sales1 完成逾期任务 overdueTaskId，重复完成报 1004002002
+        mvc.perform(put("/admin-api/activity/task/complete")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(overdueTaskId)))
+                .andExpect(status().isOk());
+
+        mvc.perform(put("/admin-api/activity/task/complete")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(overdueTaskId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ActivityErrorCodes.TASK_ALREADY_COMPLETED.code()));
+
+        // 6. 客户转移勾选 cascadeBizTypes = ["activity"]：
+        // cust1 名下未完成的待办任务自动转交给新负责人 sales2，而已完成的 overdueTaskId 保留原执行人 sales1 不变
+        mvc.perform(post("/admin-api/customer/transfer")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerIds": ["%d"],
+                                  "targetOwnerUserId": "%d",
+                                  "oldOwnerPermissionStrategy": "READ_ONLY",
+                                  "cascadeBizTypes": ["activity"],
+                                  "reason": "客户与未完成待办一并交接"
+                                }
+                                """.formatted(cust1, sales2.id())))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/admin-api/activity/task/page")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .param("sceneType", "OWNED_BY_ME"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.list[0].status").value(0))
+                .andExpect(jsonPath("$.list[0].assigneeUserId").value(Long.toString(sales2.id())));
+
+        mvc.perform(get("/admin-api/activity/task/get")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(overdueTaskId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(1))
+                .andExpect(jsonPath("$.assigneeUserId").value(Long.toString(sales1.id())));
+
+        // 7. 主管合并客户与 ActivityApi 线索转化跟进迁移：
+        // 新建较晚的重复客户 custDup 并附带 1 条跟进记录与 1 条待办任务，合并入 cust1 后全部归并到 cust1 名下
+        long custDup = createCustomerByAdmin("Bavaria Photonics Branch", sales2.id());
+        mvc.perform(post("/admin-api/activity/follow-up/create")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "bizType": "customer",
+                                  "bizId": "%d",
+                                  "followUpWay": "PHONE",
+                                  "content": "分部电话确认合并意向"
+                                }
+                                """.formatted(custDup)))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/customer/merge")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"sourceCustomerId": "%d", "targetCustomerId": "%d"}
+                                """.formatted(custDup, cust1)))
+                .andExpect(status().isOk());
+
+        // 再模拟一条线索（bizType = "lead", bizId = 900001）转化为客户 cust1 时迁移线索阶段跟进记录
+        mvc.perform(post("/admin-api/activity/follow-up/create")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "bizType": "lead",
+                                  "bizId": "900001",
+                                  "followUpWay": "EXHIBITION",
+                                  "content": "慕尼黑光电展现场首次接洽名片"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        int migrated = activityApi.migrateFollowUps("lead", 900001L, "customer", cust1, cust1);
+        assertThat(migrated).isEqualTo(1);
+
+        // 此时 cust1 名下共汇聚了 4 条完整跟进时间轴（sales1 首条 + sales2 协作补充 + custDup 合并归并 + lead 转化迁移）
+        mvc.perform(get("/admin-api/activity/follow-up/page")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .param("customerId", Long.toString(cust1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(4));
+
+        assertThat(activityApi.listFollowUpsByBiz("customer", cust1)).hasSize(4);
+        assertThat(activityApi.countFollowUpsByOwner(sales2.id(), null, null)).isEqualTo(3L);
     }
 
     private void assertPageCustomerIds(String token, String sceneType, List<Long> expectedIds) throws Exception {

@@ -241,6 +241,11 @@ public class CustomerPersistenceAdapter implements CustomerRepository, CustomerQ
         return mapper.selectRecycleCandidates(maxCandidates).stream().map(CustomerPO::toView).toList();
     }
 
+    @Override
+    public List<CustomerView> listActivePrivateByOwner(long ownerUserId) {
+        return mapper.selectActivePrivateByOwner(ownerUserId).stream().map(CustomerPO::toView).toList();
+    }
+
     private static LambdaQueryWrapper<CustomerPO> buildPrivateCustomerQuery(
             CustomerPageQuery query, Long currentUserId) {
         var condition = Wrappers.<CustomerPO>lambdaQuery()

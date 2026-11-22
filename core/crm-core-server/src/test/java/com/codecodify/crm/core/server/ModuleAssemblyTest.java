@@ -6,6 +6,16 @@ import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerIntercept
 import com.codecodify.crm.core.composition.CrmCoreConfiguration;
 import com.codecodify.crm.core.composition.support.persistence.CrmDataPermissionInterceptor;
 import com.codecodify.crm.core.composition.unselected.UnselectedCompositionConfiguration;
+import com.codecodify.crm.core.modules.activity.ActivityModuleConfiguration;
+import com.codecodify.crm.core.modules.activity.api.ActivityApi;
+import com.codecodify.crm.core.modules.activity.followup.application.port.FollowUpQueryPort;
+import com.codecodify.crm.core.modules.activity.followup.domain.repository.FollowUpRepository;
+import com.codecodify.crm.core.modules.activity.followup.infrastructure.persistence.FollowUpMapper;
+import com.codecodify.crm.core.modules.activity.followup.infrastructure.persistence.FollowUpPersistenceAdapter;
+import com.codecodify.crm.core.modules.activity.task.application.port.ActivityTaskQueryPort;
+import com.codecodify.crm.core.modules.activity.task.domain.repository.ActivityTaskRepository;
+import com.codecodify.crm.core.modules.activity.task.infrastructure.persistence.ActivityTaskMapper;
+import com.codecodify.crm.core.modules.activity.task.infrastructure.persistence.ActivityTaskPersistenceAdapter;
 import com.codecodify.crm.core.modules.customer.CustomerModuleConfiguration;
 import com.codecodify.crm.core.modules.customer.api.ContactApi;
 import com.codecodify.crm.core.modules.customer.api.CustomerApi;
@@ -95,6 +105,7 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(CrmCoreConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(SystemModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(CustomerModuleConfiguration.class)).hasSize(1);
+        assertThat(context.getBeansOfType(ActivityModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(DataSource.class)).hasSize(1);
         assertThat(context.containsBean("unselectedMarker")).isFalse();
         assertThat(context.getBeansOfType(MybatisPlusInterceptor.class)).hasSize(1);
@@ -176,7 +187,8 @@ class ModuleAssemblyTest {
                         LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class,
                         RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class,
                         CustomerMapper.class, ContactMapper.class, CustomerBlacklistMapper.class,
-                        CustomerPoolConfigMapper.class, CustomerOwnerRecordMapper.class, CustomerClaimLogMapper.class);
+                        CustomerPoolConfigMapper.class, CustomerOwnerRecordMapper.class, CustomerClaimLogMapper.class,
+                        FollowUpMapper.class, ActivityTaskMapper.class);
         assertThat(context.getBean(HikariDataSource.class).isRunning()).isFalse();
     }
 
@@ -232,8 +244,23 @@ class ModuleAssemblyTest {
         assertThat(context.getBean(CustomerPoolConfigPort.class)).isSameAs(poolAdapter);
         assertThat(context.getBean(CustomerOwnerRecordPort.class)).isSameAs(poolAdapter);
         assertThat(context.getBean(CustomerClaimLogPort.class)).isSameAs(poolAdapter);
+        var followUpAdapter = context.getBean(FollowUpPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(FollowUpRepository.class))
+                .containsOnlyKeys("followUpPersistenceAdapter");
+        assertThat(context.getBeansOfType(FollowUpQueryPort.class))
+                .containsOnlyKeys("followUpPersistenceAdapter");
+        assertThat(context.getBean(FollowUpRepository.class)).isSameAs(followUpAdapter);
+        assertThat(context.getBean(FollowUpQueryPort.class)).isSameAs(followUpAdapter);
+        var taskAdapter = context.getBean(ActivityTaskPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(ActivityTaskRepository.class))
+                .containsOnlyKeys("activityTaskPersistenceAdapter");
+        assertThat(context.getBeansOfType(ActivityTaskQueryPort.class))
+                .containsOnlyKeys("activityTaskPersistenceAdapter");
+        assertThat(context.getBean(ActivityTaskRepository.class)).isSameAs(taskAdapter);
+        assertThat(context.getBean(ActivityTaskQueryPort.class)).isSameAs(taskAdapter);
         assertThat(context.getBeansOfType(CustomerApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(ContactApi.class)).hasSize(1);
+        assertThat(context.getBeansOfType(ActivityApi.class)).hasSize(1);
         assertThat(context.containsBean("permission")).isTrue();
     }
 }

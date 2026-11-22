@@ -3,6 +3,7 @@ package com.codecodify.crm.core.composition.support.persistence;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
+import com.codecodify.crm.core.modules.activity.task.infrastructure.persistence.ActivityTaskMapper;
 import com.codecodify.crm.core.modules.customer.dedup.infrastructure.persistence.CustomerBlacklistMapper;
 import com.codecodify.crm.core.modules.customer.profile.infrastructure.persistence.CustomerMapper;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration;
@@ -85,6 +86,9 @@ public class MybatisPlusConfiguration {
                 customerMapper + ".selectRecycleCandidates",
                 "后台自动回收超期私海客户候选扫描，仅供 CustomerApi.recycleExpiredCustomers 在系统执行上下文中调用");
         queryConfiguration.exemptStatement(
+                customerMapper + ".selectActivePrivateByOwner",
+                "按明确负责人 ID 查询本人名下私海客户，仅供跨模块提醒中心统计当前登录用户本人待联系与从未跟进客户使用");
+        queryConfiguration.exemptStatement(
                 customerMapper + ".transferOwnerById",
                 "私海客户转移负责人，调用前已按 ID 升序加行锁并完成 customer:customer:transfer 负责人或上级主管范围校验");
         queryConfiguration.exemptStatement(
@@ -120,5 +124,43 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 blacklistMapper + ".selectFuzzyCompanyMatches",
                 "全公司客户名称模糊相似查重只读查询，仅返回脱敏摘要");
+
+        queryConfiguration.exemptTable(
+                "crm_follow_up",
+                "销售跟进记录表通过 customer_id 或关联单据归属，由应用层先对所属客户执行读写数据权限或作者/主管权限校验后访问");
+        queryConfiguration.registerTableRule(new TableDataPermissionRule(
+                "crm_activity_task",
+                "activity_task",
+                "id",
+                "dept_id",
+                "assignee_user_id",
+                "activity:task:query"));
+
+        String taskMapper = ActivityTaskMapper.class.getName();
+        queryConfiguration.registerStatementRule(
+                taskMapper + ".update",
+                "activity:task:update",
+                true);
+        queryConfiguration.exemptStatement(
+                taskMapper + ".selectByIdForUpdate",
+                "按主键加行锁读取单条待办任务，由应用层区分不存在与执行人/上级主管写权限校验");
+        queryConfiguration.exemptStatement(
+                taskMapper + ".selectRawById",
+                "按主键读取单条待办任务，由应用层区分不存在与 DataPermissionApi 读权限校验");
+        queryConfiguration.exemptStatement(
+                taskMapper + ".logicalDeleteWithAudit",
+                "按主键逻辑删除单条待办任务，调用前已加行锁并完成执行人或上级主管删除权限校验");
+        queryConfiguration.exemptStatement(
+                taskMapper + ".transferPendingTasksByCustomer",
+                "客户转移事务内级联移交该客户下原负责人的未完成待办任务，调用前已由客户转移服务完成转移权限校验");
+        queryConfiguration.exemptStatement(
+                taskMapper + ".rebindCustomerTasks",
+                "主管客户合并事务内将被合并源客户的待办任务归并至保留主客户，调用前已由客户合并服务完成合并权限校验");
+        queryConfiguration.exemptStatement(
+                taskMapper + ".countPendingByAssigneeAndDueWindow",
+                "按明确执行人 ID 统计本人今日待办或逾期未完成待办数量，仅供提醒中心汇总当前登录用户本人提醒使用");
+        queryConfiguration.exemptStatement(
+                taskMapper + ".selectPendingByAssigneeAndDueWindow",
+                "按明确执行人 ID 分页查询本人今日待办或逾期未完成待办明细，仅供提醒中心查询当前登录用户本人提醒使用");
     }
 }

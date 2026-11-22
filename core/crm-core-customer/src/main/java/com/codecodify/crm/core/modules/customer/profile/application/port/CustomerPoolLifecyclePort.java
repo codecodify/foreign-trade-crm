@@ -1,6 +1,9 @@
 package com.codecodify.crm.core.modules.customer.profile.application.port;
 
+import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerView;
+
 import java.time.Instant;
+import java.util.List;
 
 /**
  * 客户公海与额度生命周期协作端口。
@@ -17,4 +20,9 @@ public interface CustomerPoolLifecyclePort {
 
     /** 扫描并自动回收超期未跟进或未成交的私海客户进入公海。 */
     int recycleExpiredCustomers(int batchSize);
+
+    /** 查询当前登录用户可见范围内即将自动回收进公海的预警私海客户列表。 */
+    default List<CustomerView> listExpiringCustomers() {
+        return List.of();
+    }
 }

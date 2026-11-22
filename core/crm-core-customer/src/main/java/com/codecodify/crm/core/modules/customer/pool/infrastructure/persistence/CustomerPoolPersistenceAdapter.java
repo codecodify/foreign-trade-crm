@@ -28,6 +28,12 @@ public class CustomerPoolPersistenceAdapter
     private final CustomerClaimLogMapper claimLogMapper;
 
     @Override
+    public CustomerPoolPolicy getPolicy() {
+        CustomerPoolConfigPO po = configMapper.selectById(CustomerPoolPolicy.SINGLETON_CONFIG_ID);
+        return po == null ? CustomerPoolPolicy.defaultPolicy() : po.toPolicy();
+    }
+
+    @Override
     public CustomerPoolPolicy lockPolicy() {
         CustomerPoolConfigPO po = configMapper.selectByIdForUpdate(CustomerPoolPolicy.SINGLETON_CONFIG_ID);
         return po == null ? CustomerPoolPolicy.defaultPolicy() : po.toPolicy();

@@ -286,6 +286,21 @@ public class CustomerApplicationService {
         return poolLifecyclePort.map(port -> port.recycleExpiredCustomers(batchSize)).orElse(0);
     }
 
+    /** 供跨模块提醒中心查询指定负责人名下的未删除私海客户。 */
+    @Transactional(readOnly = true)
+    public List<CustomerView> listOwnedCustomersForReminder(long ownerUserId) {
+        if (ownerUserId <= 0L) {
+            return List.of();
+        }
+        return customerQueries.listActivePrivateByOwner(ownerUserId);
+    }
+
+    /** 供跨模块提醒中心查询当前登录用户可见范围内即将进公海的预警客户。 */
+    @Transactional(readOnly = true)
+    public List<CustomerView> listExpiringPoolCustomersForReminder() {
+        return poolLifecyclePort.map(CustomerPoolLifecyclePort::listExpiringCustomers).orElse(List.of());
+    }
+
     private static CustomerPageQuery normalizeAndValidatePageQuery(CustomerPageQuery query) {
         CustomerPageQuery effective = query == null ? CustomerPageQuery.defaultQuery() : query;
         if (effective.level() != null && !effective.level().isBlank()) {
