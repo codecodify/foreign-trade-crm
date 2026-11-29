@@ -161,6 +161,9 @@ public class MybatisPlusConfiguration {
                 taskMapper + ".rebindCustomerTasks",
                 "主管客户合并事务内将被合并源客户的待办任务归并至保留主客户，调用前已由客户合并服务完成合并权限校验");
         queryConfiguration.exemptStatement(
+                taskMapper + ".selectActiveIdByCustomerIdForUpdate",
+                "删除客户前加锁查询该客户名下是否仍有待办任务，须跨行级范围判断，调用前已由应用层持有客户行锁并完成删除权限校验");
+        queryConfiguration.exemptStatement(
                 taskMapper + ".countPendingByAssigneeAndDueWindow",
                 "按明确执行人 ID 统计本人今日待办或逾期未完成待办数量，仅供提醒中心汇总当前登录用户本人提醒使用");
         queryConfiguration.exemptStatement(
@@ -197,6 +200,12 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 leadMapper + ".logicalDeleteWithAudit",
                 "按主键逻辑删除单条未转化线索，调用前已加行锁并由应用层完成 DataPermissionApi 写权限与未转化状态校验");
+        queryConfiguration.exemptStatement(
+                leadMapper + ".selectActiveIdByCustomerForUpdate",
+                "删除客户前加锁查询该客户名下是否仍有线索，须跨行级范围判断，调用前已由应用层持有客户行锁并完成删除权限校验");
+        queryConfiguration.exemptStatement(
+                leadMapper + ".rebindCustomerLeads",
+                "主管客户合并事务内将被合并源客户的线索归并至保留主客户，须跨行级范围更新，调用前已由客户合并服务完成合并权限校验");
 
         queryConfiguration.registerTableRule(new TableDataPermissionRule(
                 "crm_inquiry",
@@ -236,6 +245,12 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 inquiryMapper + ".logicalDeleteWithAudit",
                 "按主键逻辑删除单条未转化询盘，调用前已加行锁并由应用层完成权限与未转化状态校验");
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".selectActiveIdByCustomerForUpdate",
+                "删除客户前加锁查询该客户名下是否仍有询盘，须跨行级范围判断，调用前已由应用层持有客户行锁并完成删除权限校验");
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".rebindCustomerInquiries",
+                "主管客户合并事务内将被合并源客户的询盘归并至保留主客户，须跨行级范围更新，调用前已由客户合并服务完成合并权限校验");
 
         queryConfiguration.registerTableRule(new TableDataPermissionRule(
                 "crm_opportunity",
@@ -272,6 +287,9 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 opportunityMapper + ".logicalDeleteWithAudit",
                 "按主键逻辑删除单条商机，调用前已加行锁并由应用层完成 DataPermissionApi 写权限与下游引用校验");
+        queryConfiguration.exemptStatement(
+                opportunityMapper + ".selectActiveIdByCustomerIdForUpdate",
+                "删除客户前加锁查询该客户名下是否仍有商机，须跨行级范围判断，调用前已由应用层持有客户行锁并完成删除权限校验");
 
         queryConfiguration.registerTableRule(new TableDataPermissionRule(
                 "crm_quotation",
@@ -308,5 +326,11 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 quotationMapper + ".logicalDeleteWithAudit",
                 "按主键逻辑删除单条草稿或已驳回报价单，调用前已加行锁并由应用层完成 DataPermissionApi 写权限与状态校验");
+        queryConfiguration.exemptStatement(
+                quotationMapper + ".selectActiveIdByCustomerIdForUpdate",
+                "删除客户前加锁查询该客户名下是否仍有报价单，须跨行级范围判断，调用前已由应用层持有客户行锁并完成删除权限校验");
+        queryConfiguration.exemptStatement(
+                quotationMapper + ".selectActiveIdByOpportunityIdForUpdate",
+                "删除商机前加锁查询该商机是否仍被报价单引用，须跨行级范围判断，调用前已由应用层持有商机行锁并完成删除权限校验");
     }
 }

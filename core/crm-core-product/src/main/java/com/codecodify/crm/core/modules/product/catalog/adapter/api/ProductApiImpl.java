@@ -16,7 +16,9 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -32,6 +34,14 @@ public class ProductApiImpl implements ProductApi {
     @Override
     public Optional<ProductDto> getProduct(long id) {
         return productService.getProductRaw(id).map(ProductApiImpl::toProductDto);
+    }
+
+    @Override
+    public Map<Long, ProductDto> lockProducts(Collection<Long> productIds) {
+        Map<Long, ProductDto> lockedProducts = new LinkedHashMap<>();
+        productService.lockProductsRaw(productIds)
+                .forEach((productId, view) -> lockedProducts.put(productId, toProductDto(view)));
+        return Map.copyOf(lockedProducts);
     }
 
     @Override

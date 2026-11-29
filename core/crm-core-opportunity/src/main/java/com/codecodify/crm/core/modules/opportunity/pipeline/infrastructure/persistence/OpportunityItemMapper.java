@@ -49,4 +49,15 @@ public interface OpportunityItemMapper extends BaseMapper<OpportunityItemPO> {
             </script>
             """)
     List<OpportunityItemPO> selectByOpportunityIds(@Param("opportunityIds") Collection<Long> opportunityIds);
+
+    /** 加锁查询指定产品是否仍被未删除的商机产品明细引用（供删除产品前的关联检查使用）。 */
+    @Select("""
+            SELECT id
+            FROM crm_opportunity_item
+            WHERE product_id = #{productId} AND deleted_millis = 0
+            ORDER BY id ASC
+            LIMIT 1
+            FOR UPDATE
+            """)
+    Long selectActiveIdByProductIdForUpdate(@Param("productId") long productId);
 }

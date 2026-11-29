@@ -31,6 +31,17 @@ public interface LeadMapper extends BaseMapper<LeadPO> {
             """)
     LeadPO selectByIdForUpdate(@Param("id") long id);
 
+    /** 加锁查询指定客户名下是否存在未删除的线索（供删除客户前的关联检查使用）。 */
+    @Select("""
+            SELECT id
+            FROM crm_lead
+            WHERE customer_id = #{customerId} AND deleted_millis = 0
+            ORDER BY id ASC
+            LIMIT 1
+            FOR UPDATE
+            """)
+    Long selectActiveIdByCustomerForUpdate(@Param("customerId") long customerId);
+
     /** 逻辑删除线索并写入删除审计字段。 */
     @Update("""
             UPDATE crm_lead
@@ -43,4 +54,26 @@ public interface LeadMapper extends BaseMapper<LeadPO> {
                                @Param("operator") long operator,
                                @Param("updateTime") Instant updateTime,
                                @Param("deletedMillis") long deletedMillis);
+
+    /** 重复客户合并时将被合并源客户名下的线索归并到保留主客户名下。 */
+    @Update("""
+            <script>
+            UPDATE crm_lead
+            SET customer_id = #{targetCustomerId},
+                <if test="targetOwnerUserId != null">
+                owner_user_id = #{targetOwnerUserId},
+                dept_id = #{targetDeptId},
+                </if>
+                updater = #{operator},
+                update_time = #{updateTime}
+            WHERE customer_id = #{sourceCustomerId}
+              AND deleted_millis = 0
+            </script>
+            """)
+    int rebindCustomerLeads(@Param("sourceCustomerId") long sourceCustomerId,
+                            @Param("targetCustomerId") long targetCustomerId,
+                            @Param("targetOwnerUserId") Long targetOwnerUserId,
+                            @Param("targetDeptId") Long targetDeptId,
+                            @Param("operator") long operator,
+                            @Param("updateTime") Instant updateTime);
 }

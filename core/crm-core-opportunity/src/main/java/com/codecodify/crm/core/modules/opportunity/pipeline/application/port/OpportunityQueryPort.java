@@ -37,4 +37,10 @@ public interface OpportunityQueryPort {
             Instant stagnantThresholdTime,
             int pageNo,
             int pageSize);
+
+    /** 加锁查询指定客户名下是否仍存在未删除的商机（供删除客户前的关联检查使用）。 */
+    boolean existsActiveByCustomerIdForUpdate(long customerId);
+
+    /** 加锁查询指定产品是否仍被未删除的商机产品明细引用（供删除产品前的关联检查使用）。 */
+    boolean existsActiveItemByProductIdForUpdate(long productId);
 }

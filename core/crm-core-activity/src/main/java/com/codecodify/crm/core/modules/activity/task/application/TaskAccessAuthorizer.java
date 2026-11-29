@@ -26,6 +26,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * 待办任务执行人资格校验与读写权限守卫（包内可见）。
@@ -83,13 +84,26 @@ class TaskAccessAuthorizer {
 
     /** 校验任务关联的客户（及可选联系人）存在且处于私海，并校验当前用户具备该客户的写权限。 */
     void validateCustomerAndContactIfPresent(Long customerId, Long contactId) {
+        validateCustomerAndContact(customerId, contactId, id -> customerApi.getCustomer(id));
+    }
+
+    /**
+     * 新建任务时使用：先在当前写事务内对客户行加排他锁，再做与 {@link #validateCustomerAndContactIfPresent}
+     * 相同的校验，避免客户刚被删除又写入一条指向它的任务。
+     */
+    void lockAndValidateCustomerAndContactIfPresent(Long customerId, Long contactId) {
+        validateCustomerAndContact(customerId, contactId, id -> customerApi.lockCustomer(id));
+    }
+
+    private void validateCustomerAndContact(Long customerId, Long contactId,
+                                            Function<Long, Optional<CustomerDto>> customerLookup) {
         if (customerId == null) {
             if (contactId != null) {
                 throw new com.codecodify.crm.core.common.error.InvalidParameterException("指定联系人时必须同时指定关联客户");
             }
             return;
         }
-        CustomerDto customer = customerApi.getCustomer(customerId)
+        CustomerDto customer = customerLookup.apply(customerId)
                 .orElseThrow(() -> new BusinessException(ActivityErrorCodes.FOLLOW_UP_BIZ_TARGET_NOT_FOUND));
         if (customer.ownerUserId() == null) {
             throw new BusinessException(ActivityErrorCodes.FOLLOW_UP_CUSTOMER_IN_POOL_READ_ONLY);

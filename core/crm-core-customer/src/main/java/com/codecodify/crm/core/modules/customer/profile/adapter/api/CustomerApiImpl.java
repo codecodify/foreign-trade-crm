@@ -37,6 +37,11 @@ public class CustomerApiImpl implements CustomerApi {
     }
 
     @Override
+    public Optional<CustomerDto> lockCustomer(long id) {
+        return customerService.lockCustomerRaw(id).map(CustomerApiImpl::toDto);
+    }
+
+    @Override
     public List<CustomerDto> getCustomers(Collection<Long> ids) {
         if (ids == null || ids.isEmpty()) {
             return List.of();

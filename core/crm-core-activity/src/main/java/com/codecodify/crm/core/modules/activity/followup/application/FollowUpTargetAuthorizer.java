@@ -17,6 +17,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * 跟进记录目标校验与操作权限守卫（包内可见）：
@@ -47,16 +49,30 @@ class FollowUpTargetAuthorizer {
     }
 
     /**
-     * 校验跟进挂载目标（客户及可选联系人）是否存在、客户处于私海且当前登录用户具备该客户的写权限。
+     * 新增跟进时使用：先在当前写事务内对客户行加排他锁，再做与 {@link #validateTargetWritable} 相同的校验，
+     * 避免客户刚被删除又写入一条指向它的跟进记录。
+     *
+     * @return 目标客户名称（无关联客户时返回 null）
+     */
+    String lockAndValidateTargetWritable(FollowUpTarget target) {
+        return validateTarget(target, customerId -> customerApi.lockCustomer(customerId));
+    }
+
+    /**
+     * 修改跟进时使用：跟进所属客户不可改动，且跟进还在时客户本就删不掉，这里只做普通读取。
      *
      * @return 目标客户名称（无关联客户时返回 null）
      */
     String validateTargetWritable(FollowUpTarget target) {
+        return validateTarget(target, customerId -> customerApi.getCustomer(customerId));
+    }
+
+    private String validateTarget(FollowUpTarget target, Function<Long, Optional<CustomerDto>> customerLookup) {
         Long customerId = target.customerId();
         if (customerId == null) {
             return null;
         }
-        CustomerDto customer = customerApi.getCustomer(customerId)
+        CustomerDto customer = customerLookup.apply(customerId)
                 .orElseThrow(() -> new BusinessException(ActivityErrorCodes.FOLLOW_UP_BIZ_TARGET_NOT_FOUND));
         if (customer.ownerUserId() == null) {
             throw new BusinessException(ActivityErrorCodes.FOLLOW_UP_CUSTOMER_IN_POOL_READ_ONLY);

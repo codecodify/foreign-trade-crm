@@ -30,7 +30,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.nio.charset.StandardCharsets;
@@ -38,8 +41,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
@@ -85,6 +92,8 @@ class CustomerIT {
     private QuotationApi quotationApi;
     @Autowired
     private DataPermissionApi dataPermissionApi;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private MockMvc mvc;
     private String adminToken;
@@ -2381,6 +2390,635 @@ class CustomerIT {
                 });
     }
 
+    @Test
+    void customerDeleteIsBlockedWhileOtherOwnersStillReferenceTheCustomer() throws Exception {
+        clearReferencingDocuments();
+        long guardDept = createDept("客户删除保护事业部", 100L);
+        StaffAccount manager = createStaff("guard_cust_mgr", "客户删除保护主管", guardDept, List.of(2L));
+        StaffAccount sales1 = createStaff("guard_cust_s1", "客户删除保护业务一", guardDept, List.of(3L));
+        StaffAccount sales2 = createStaff("guard_cust_s2", "客户删除保护业务二", guardDept, List.of(3L));
+        long productId = createPlainProduct(manager.token());
+        int referenced = CustomerErrorCodes.CUSTOMER_REFERENCED_BY_BIZ.code();
+
+        // 1. 商机：客户归 sales1，商机归 sales2。业务员的数据范围是“仅本人”，
+        //    保护查询必须越过行级范围才看得到 sales2 名下的这条商机
+        long opportunityCustomerId = createCustomerByAdmin("Guard Customer With Opportunity", sales1.id());
+        String opportunityJson = mvc.perform(post("/admin-api/opportunity/create")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"name": "他人名下的商机", "customerId": "%d"}
+                                """.formatted(opportunityCustomerId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long otherOwnersOpportunityId = Long.parseLong(JsonPath.read(opportunityJson, "$.id"));
+
+        mvc.perform(delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(opportunityCustomerId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(referenced));
+
+        // 引用解除后恢复可删，确认保护不会误拦
+        mvc.perform(delete("/admin-api/opportunity/delete")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .param("id", Long.toString(otherOwnersOpportunityId)))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(opportunityCustomerId)))
+                .andExpect(status().isOk());
+
+        // 2. 报价单：客户归 sales1，报价单归 sales2
+        long quotationCustomerId = createCustomerByAdmin("Guard Customer With Quotation", sales1.id());
+        String quotationJson = mvc.perform(post("/admin-api/quotation/create")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "quoteNo": "guard-qt-customer",
+                                  "customerId": "%d",
+                                  "items": [{"productId": "%d", "quantity": 5}]
+                                }
+                                """.formatted(quotationCustomerId, productId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long otherOwnersQuotationId = Long.parseLong(JsonPath.read(quotationJson, "$.id"));
+
+        mvc.perform(delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(quotationCustomerId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(referenced));
+
+        mvc.perform(delete("/admin-api/quotation/delete")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .param("id", Long.toString(otherOwnersQuotationId)))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(quotationCustomerId)))
+                .andExpect(status().isOk());
+
+        // 3. 询盘：sales2 的询盘关联到 sales1 的客户
+        long inquiryCustomerId = createCustomerByAdmin("Guard Customer With Inquiry", sales1.id());
+        String inquiryJson = mvc.perform(post("/admin-api/inquiry/create")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "source": "MANUAL",
+                                  "subject": "他人名下的询盘",
+                                  "content": "Please send your latest catalog",
+                                  "email": "guard-inquiry@buyer.example"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long otherOwnersInquiryId = Long.parseLong(JsonPath.read(inquiryJson, "$.id"));
+        mvc.perform(post("/admin-api/inquiry/link-customer")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d", "customerId": "%d"}
+                                """.formatted(otherOwnersInquiryId, inquiryCustomerId)))
+                .andExpect(status().isOk());
+
+        mvc.perform(delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(inquiryCustomerId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(referenced));
+
+        // 4. 线索：sales2 的线索转化为客户后，把客户转给 sales1，线索仍留在 sales2 名下
+        String leadJson = mvc.perform(post("/admin-api/lead/create")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"name": "Guard Lead To Transform", "source": "EXHIBITION"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long leadId = Long.parseLong(JsonPath.read(leadJson, "$.id"));
+        String transformJson = mvc.perform(post("/admin-api/lead/transform")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"leadId": "%d"}
+                                """.formatted(leadId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long leadCustomerId = Long.parseLong(JsonPath.read(transformJson, "$.customerId"));
+        mvc.perform(post("/admin-api/customer/transfer")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"customerIds": ["%d"], "targetOwnerUserId": "%d", "cascadeBizTypes": []}
+                                """.formatted(leadCustomerId, sales1.id())))
+                .andExpect(status().isOk());
+
+        mvc.perform(delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(leadCustomerId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(referenced));
+
+        // 5. 跟进记录与待办任务：先被跟进记录拦住，删掉跟进后仍被它派生的待办拦住，待办也清掉后才可删
+        long activityCustomerId = createCustomerByAdmin("Guard Customer With Activity", sales1.id());
+        String followUpJson = mvc.perform(post("/admin-api/activity/follow-up/create")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "bizType": "customer",
+                                  "bizId": "%d",
+                                  "customerId": "%d",
+                                  "followUpWay": "PHONE",
+                                  "content": "电话确认采购计划",
+                                  "nextContactTime": "2026-12-20T09:00:00Z",
+                                  "createNextTask": true
+                                }
+                                """.formatted(activityCustomerId, activityCustomerId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long followUpId = Long.parseLong(JsonPath.read(followUpJson, "$.id"));
+        long derivedTaskId = jdbcTemplate.queryForObject(
+                "SELECT id FROM crm_activity_task WHERE customer_id = ? AND deleted_millis = 0",
+                Long.class, activityCustomerId);
+
+        mvc.perform(delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(activityCustomerId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(referenced));
+
+        mvc.perform(delete("/admin-api/activity/follow-up/delete")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(followUpId)))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(activityCustomerId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(referenced));
+
+        mvc.perform(delete("/admin-api/activity/task/delete")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(derivedTaskId)))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(activityCustomerId)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void productDeleteIsBlockedWhileOpportunityOrQuotationItemsStillReferenceTheProduct() throws Exception {
+        clearReferencingDocuments();
+        long guardDept = createDept("产品删除保护事业部", 100L);
+        StaffAccount manager = createStaff("guard_prod_mgr", "产品删除保护主管", guardDept, List.of(2L));
+        StaffAccount sales = createStaff("guard_prod_s1", "产品删除保护业务", guardDept, List.of(3L));
+        long productId = createPlainProduct(manager.token());
+        int referenced = ProductErrorCodes.PRODUCT_REFERENCED_BY_BIZ.code();
+
+        long customerId = createCustomerByAdmin("Guard Customer For Product", sales.id());
+        String opportunityJson = mvc.perform(post("/admin-api/opportunity/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "引用产品商机",
+                                  "customerId": "%d",
+                                  "items": [{"productId": "%d", "quantity": 5}]
+                                }
+                                """.formatted(customerId, productId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long opportunityId = Long.parseLong(JsonPath.read(opportunityJson, "$.id"));
+        String quotationJson = mvc.perform(post("/admin-api/quotation/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "quoteNo": "guard-qt-product",
+                                  "customerId": "%d",
+                                  "opportunityId": "%d",
+                                  "items": [{"productId": "%d", "quantity": 5}]
+                                }
+                                """.formatted(customerId, opportunityId, productId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long quotationId = Long.parseLong(JsonPath.read(quotationJson, "$.id"));
+
+        mvc.perform(delete("/admin-api/product/delete")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .param("id", Long.toString(productId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(referenced));
+
+        // 报价单删掉后，产品仍被商机明细引用，继续拦截
+        mvc.perform(delete("/admin-api/quotation/delete")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(quotationId)))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/admin-api/product/delete")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .param("id", Long.toString(productId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(referenced));
+
+        // 商机也删掉后不再被引用，恢复可删
+        mvc.perform(delete("/admin-api/opportunity/delete")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(opportunityId)))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/admin-api/product/delete")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .param("id", Long.toString(productId)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void opportunityDeleteIsBlockedWhileAQuotationStillReferencesTheOpportunity() throws Exception {
+        clearReferencingDocuments();
+        long guardDept = createDept("商机删除保护事业部", 100L);
+        StaffAccount manager = createStaff("guard_opp_mgr", "商机删除保护主管", guardDept, List.of(2L));
+        StaffAccount sales1 = createStaff("guard_opp_s1", "商机删除保护业务一", guardDept, List.of(3L));
+        StaffAccount sales2 = createStaff("guard_opp_s2", "商机删除保护业务二", guardDept, List.of(3L));
+        long productId = createPlainProduct(manager.token());
+
+        // 商机归 sales2，引用它的报价单归 sales1：sales2 删商机时，保护查询必须越过行级范围才看得到 sales1 的报价单
+        long customerId = createCustomerByAdmin("Guard Customer For Opportunity", sales1.id());
+        String opportunityJson = mvc.perform(post("/admin-api/opportunity/create")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"name": "被他人报价单引用的商机", "customerId": "%d"}
+                                """.formatted(customerId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long opportunityId = Long.parseLong(JsonPath.read(opportunityJson, "$.id"));
+        String quotationJson = mvc.perform(post("/admin-api/quotation/create")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "quoteNo": "guard-qt-opportunity",
+                                  "customerId": "%d",
+                                  "opportunityId": "%d",
+                                  "items": [{"productId": "%d", "quantity": 5}]
+                                }
+                                """.formatted(customerId, opportunityId, productId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long quotationId = Long.parseLong(JsonPath.read(quotationJson, "$.id"));
+
+        mvc.perform(delete("/admin-api/opportunity/delete")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .param("id", Long.toString(opportunityId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(OpportunityErrorCodes.OPPORTUNITY_REFERENCED_BY_BIZ.code()));
+
+        // 报价单删掉后不再被引用，恢复可删
+        mvc.perform(delete("/admin-api/quotation/delete")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(quotationId)))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/admin-api/opportunity/delete")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .param("id", Long.toString(opportunityId)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void customerMergeMovesLeadsAndInquiriesOfTheSourceCustomerToTheTargetCustomer() throws Exception {
+        clearReferencingDocuments();
+        long cascadeDept = createDept("合并级联事业部", 100L);
+        StaffAccount manager = createStaff("cascade_merge_mgr", "合并级联主管", cascadeDept, List.of(2L));
+        StaffAccount targetOwner = createStaff("cascade_target_s", "合并级联目标业务", cascadeDept, List.of(3L));
+        StaffAccount sourceOwner = createStaff("cascade_source_s", "合并级联来源业务", cascadeDept, List.of(3L));
+
+        // 保留主客户必须比来源客户建档早，所以先建主客户
+        long targetCustomerId = createCustomerByAdmin("Cascade Merge Target GmbH", targetOwner.id());
+
+        // 来源客户由 sourceOwner 的线索转化而来，这条线索因此指向来源客户；sourceOwner 的询盘也关联到它
+        TransformedLead source = transformNewLead(sourceOwner.token(), "Cascade Lead Of Source Customer");
+        String inquiryJson = mvc.perform(post("/admin-api/inquiry/create")
+                        .header("Authorization", "Bearer " + sourceOwner.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "source": "MANUAL",
+                                  "subject": "来源客户的询盘",
+                                  "content": "Please send your latest catalog",
+                                  "email": "cascade-inquiry@buyer.example"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long inquiryId = Long.parseLong(JsonPath.read(inquiryJson, "$.id"));
+        mvc.perform(post("/admin-api/inquiry/link-customer")
+                        .header("Authorization", "Bearer " + sourceOwner.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"customerId\":\"%d\"}".formatted(inquiryId, source.customerId())))
+                .andExpect(status().isOk());
+
+        // 合并前：来源客户正被线索与询盘引用，删不掉
+        mvc.perform(delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + sourceOwner.token())
+                        .param("id", Long.toString(source.customerId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_REFERENCED_BY_BIZ.code()));
+
+        // 主管把来源客户合并入保留主客户
+        mvc.perform(post("/admin-api/customer/merge")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"sourceCustomerId": "%d", "targetCustomerId": "%d", "reason": "重复客户合并"}
+                                """.formatted(source.customerId(), targetCustomerId)))
+                .andExpect(status().isOk());
+
+        // 合并后：线索与询盘都改挂到主客户，负责人与部门一并换成主客户负责人的；源客户已删除
+        assertThat(jdbcTemplate.queryForMap(
+                "SELECT customer_id, owner_user_id, dept_id FROM crm_lead WHERE id = ?", source.leadId()))
+                .containsEntry("customer_id", targetCustomerId)
+                .containsEntry("owner_user_id", targetOwner.id())
+                .containsEntry("dept_id", cascadeDept);
+        assertThat(jdbcTemplate.queryForMap(
+                "SELECT customer_id, owner_user_id, dept_id FROM crm_inquiry WHERE id = ?", inquiryId))
+                .containsEntry("customer_id", targetCustomerId)
+                .containsEntry("owner_user_id", targetOwner.id())
+                .containsEntry("dept_id", cascadeDept);
+        assertThat(customerApi.getCustomer(source.customerId())).isEmpty();
+
+        // 主客户现在被这条线索和询盘引用，同样删不掉
+        mvc.perform(delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + targetOwner.token())
+                        .param("id", Long.toString(targetCustomerId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomerErrorCodes.CUSTOMER_REFERENCED_BY_BIZ.code()));
+    }
+
+    @Test
+    void writingFollowUpOrTaskWaitsForConcurrentCustomerDeleteAndThenRejects() throws Exception {
+        clearReferencingDocuments();
+        long lockDept = createDept("先锁客户行事业部", 100L);
+        StaffAccount sales = createStaff("lock_activity_s", "先锁客户行业务", lockDept, List.of(3L));
+
+        long followUpCustomerId = createCustomerByAdmin("Lock First Follow Up Customer", sales.id());
+        ApiResult followUp = raceChildWriteAgainstParentDelete(
+                delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(followUpCustomerId)),
+                post("/admin-api/activity/follow-up/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "bizType": "customer",
+                                  "bizId": "%d",
+                                  "customerId": "%d",
+                                  "followUpWay": "PHONE",
+                                  "content": "客户删除提交前写入的跟进"
+                                }
+                                """.formatted(followUpCustomerId, followUpCustomerId)));
+        assertThat(followUp.code()).isEqualTo(ActivityErrorCodes.FOLLOW_UP_BIZ_TARGET_NOT_FOUND.code());
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM crm_follow_up WHERE customer_id = ?", Long.class, followUpCustomerId)).isZero();
+
+        long taskCustomerId = createCustomerByAdmin("Lock First Task Customer", sales.id());
+        ApiResult task = raceChildWriteAgainstParentDelete(
+                delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(taskCustomerId)),
+                post("/admin-api/activity/task/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "客户删除提交前新建的待办",
+                                  "content": "不应落库",
+                                  "taskType": "SAMPLE",
+                                  "priority": 4,
+                                  "dueTime": "2026-12-20T09:00:00Z",
+                                  "customerId": "%d"
+                                }
+                                """.formatted(taskCustomerId)));
+        assertThat(task.code()).isEqualTo(ActivityErrorCodes.FOLLOW_UP_BIZ_TARGET_NOT_FOUND.code());
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM crm_activity_task WHERE customer_id = ?", Long.class, taskCustomerId)).isZero();
+    }
+
+    @Test
+    void creatingOpportunityWaitsForConcurrentCustomerDeleteAndThenRejects() throws Exception {
+        clearReferencingDocuments();
+        long lockDept = createDept("先锁客户行商机部", 100L);
+        StaffAccount sales = createStaff("lock_opp_s", "先锁客户行商机业务", lockDept, List.of(3L));
+        long customerId = createCustomerByAdmin("Lock First Opportunity Customer", sales.id());
+
+        ApiResult opportunity = raceChildWriteAgainstParentDelete(
+                delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(customerId)),
+                post("/admin-api/opportunity/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"name\": \"客户删除提交前新建的商机\", \"customerId\": \"%d\"}".formatted(customerId)));
+
+        assertThat(opportunity.code()).isEqualTo(OpportunityErrorCodes.OPPORTUNITY_CUSTOMER_IN_POOL_CANNOT_CREATE.code());
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM crm_opportunity WHERE customer_id = ?", Long.class, customerId)).isZero();
+    }
+
+    @Test
+    void creatingQuotationWaitsForConcurrentOpportunityDeleteAndThenRejects() throws Exception {
+        clearReferencingDocuments();
+        long lockDept = createDept("先锁商机行事业部", 100L);
+        StaffAccount manager = createStaff("lock_qt_opp_mgr", "先锁商机行主管", lockDept, List.of(2L));
+        StaffAccount sales = createStaff("lock_qt_opp_s", "先锁商机行业务", lockDept, List.of(3L));
+        long productId = createPlainProduct(manager.token());
+        long customerId = createCustomerByAdmin("Lock First Quotation Customer", sales.id());
+        String opportunityJson = mvc.perform(post("/admin-api/opportunity/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"name\": \"删除提交前被报价单引用的商机\", \"customerId\": \"%d\"}".formatted(customerId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long opportunityId = Long.parseLong(JsonPath.read(opportunityJson, "$.id"));
+
+        ApiResult quotation = raceChildWriteAgainstParentDelete(
+                delete("/admin-api/opportunity/delete")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(opportunityId)),
+                post("/admin-api/quotation/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "quoteNo": "lock-first-qt-opportunity",
+                                  "customerId": "%d",
+                                  "opportunityId": "%d",
+                                  "items": [{"productId": "%d", "quantity": 5}]
+                                }
+                                """.formatted(customerId, opportunityId, productId)));
+
+        assertThat(quotation.code()).isEqualTo(OpportunityErrorCodes.OPPORTUNITY_NOT_FOUND.code());
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM crm_quotation WHERE opportunity_id = ?", Long.class, opportunityId)).isZero();
+    }
+
+    @Test
+    void creatingOpportunityItemsWaitsForConcurrentProductDeleteAndThenRejects() throws Exception {
+        clearReferencingDocuments();
+        long lockDept = createDept("先锁产品行事业部", 100L);
+        StaffAccount manager = createStaff("lock_prod_mgr", "先锁产品行主管", lockDept, List.of(2L));
+        StaffAccount sales = createStaff("lock_prod_s", "先锁产品行业务", lockDept, List.of(3L));
+        long productId = createPlainProduct(manager.token());
+        long customerId = createCustomerByAdmin("Lock First Product Customer", sales.id());
+
+        ApiResult opportunity = raceChildWriteAgainstParentDelete(
+                delete("/admin-api/product/delete")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .param("id", Long.toString(productId)),
+                post("/admin-api/opportunity/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "产品删除提交前引用该产品的商机",
+                                  "customerId": "%d",
+                                  "items": [{"productId": "%d", "quantity": 5}]
+                                }
+                                """.formatted(customerId, productId)));
+
+        assertThat(opportunity.status()).isEqualTo(400);
+        assertThat(opportunity.body()).contains("产品不存在");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM crm_opportunity_item WHERE product_id = ?", Long.class, productId)).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM crm_opportunity WHERE customer_id = ? AND name = ?",
+                Long.class, customerId, "产品删除提交前引用该产品的商机")).isZero();
+    }
+
+    @Test
+    void linkingInquiryToCustomerWaitsForConcurrentCustomerDeleteAndThenRejects() throws Exception {
+        clearReferencingDocuments();
+        long lockDept = createDept("先锁客户行询盘部", 100L);
+        StaffAccount sales = createStaff("lock_inq_s", "先锁客户行询盘业务", lockDept, List.of(3L));
+        long customerId = createCustomerByAdmin("Lock First Inquiry Customer", sales.id());
+        String inquiryJson = mvc.perform(post("/admin-api/inquiry/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "source": "MANUAL",
+                                  "subject": "客户删除提交前关联的询盘",
+                                  "content": "Please send your latest catalog",
+                                  "email": "lock-first-inquiry@buyer.example"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long inquiryId = Long.parseLong(JsonPath.read(inquiryJson, "$.id"));
+
+        ApiResult link = raceChildWriteAgainstParentDelete(
+                delete("/admin-api/customer/delete")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(customerId)),
+                post("/admin-api/inquiry/link-customer")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"customerId\":\"%d\"}".formatted(inquiryId, customerId)));
+
+        assertThat(link.code()).isEqualTo(InquiryErrorCodes.INQUIRY_CUSTOMER_IN_POOL_CANNOT_LINK.code());
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT customer_id FROM crm_inquiry WHERE id = ?", Long.class, inquiryId)).isNull();
+    }
+
+    /**
+     * 模拟“父记录正在被删除、事务还没提交”的窗口：
+     * 先在一个未提交的事务里执行父记录删除请求（删除已做完、行锁一直握着），再从另一个线程发起子单据写入请求，
+     * 等子单据请求发出后才提交删除事务。子单据写入必须等删除提交之后才能继续，这里返回它的响应供各用例断言。
+     */
+    private ApiResult raceChildWriteAgainstParentDelete(
+            MockHttpServletRequestBuilder parentDelete, MockHttpServletRequestBuilder childWrite) throws Exception {
+        CountDownLatch parentDeletedUncommitted = new CountDownLatch(1);
+        CountDownLatch childStarted = new CountDownLatch(1);
+        AtomicLong parentCommitAt = new AtomicLong();
+        AtomicReference<ApiResult> childResult = new AtomicReference<>();
+
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            Future<Long> childFinishedAt = executor.submit(() -> {
+                await(parentDeletedUncommitted, "父记录删除必须先执行完");
+                childStarted.countDown();
+                childResult.set(performUnchecked(childWrite));
+                return System.nanoTime();
+            });
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                ApiResult parentResult = performUnchecked(parentDelete);
+                assertThat(parentResult.status())
+                        .as("父记录删除请求必须成功，响应：%s", parentResult.body())
+                        .isEqualTo(200);
+                parentDeletedUncommitted.countDown();
+                await(childStarted, "子单据写入请求必须及时发出");
+                // 留出时间让子单据请求走到父行锁上等待
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(800));
+                parentCommitAt.set(System.nanoTime());
+            });
+            assertThat(childFinishedAt.get(20, TimeUnit.SECONDS))
+                    .as("子单据写入必须等父记录删除提交后才返回")
+                    .isGreaterThan(parentCommitAt.get());
+        }
+        return childResult.get();
+    }
+
+    private static void await(CountDownLatch latch, String message) {
+        try {
+            assertThat(latch.await(10, TimeUnit.SECONDS)).as(message).isTrue();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private ApiResult performUnchecked(MockHttpServletRequestBuilder request) {
+        try {
+            var response = mvc.perform(request).andReturn().getResponse();
+            return new ApiResult(response.getStatus(), response.getContentAsString());
+        } catch (Exception e) {
+            throw new IllegalStateException("请求执行失败", e);
+        }
+    }
+
+    /** 新建线索并直接转化，返回线索 ID 与转化生成的客户 ID（该客户归线索负责人）。 */
+    private TransformedLead transformNewLead(String token, String leadName) throws Exception {
+        String leadJson = mvc.perform(post("/admin-api/lead/create")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"name\": \"%s\", \"source\": \"EXHIBITION\"}".formatted(leadName)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long leadId = Long.parseLong(JsonPath.read(leadJson, "$.id"));
+        String transformJson = mvc.perform(post("/admin-api/lead/transform")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"leadId\": \"%d\"}".formatted(leadId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return new TransformedLead(leadId, Long.parseLong(JsonPath.read(transformJson, "$.customerId")));
+    }
+
+    private record TransformedLead(long leadId, long customerId) {
+    }
+
+    private record ApiResult(int status, String body) {
+
+        int code() {
+            return ((Number) JsonPath.read(body, "$.code")).intValue();
+        }
+    }
+
     private void assertPageCustomerIds(String token, String sceneType, List<Long> expectedIds) throws Exception {
         var req = get("/admin-api/customer/page")
                 .header("Authorization", "Bearer " + token)
@@ -2480,6 +3118,47 @@ class CustomerIT {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return Long.parseLong(JsonPath.read(body, "$.id"));
+    }
+
+    /** 清空会引用客户、产品、商机的业务表，供删除保护用例使用（每个用例自行重建所需数据）。 */
+    private void clearReferencingDocuments() {
+        for (String table : List.of("crm_quotation_item", "crm_quotation", "crm_opportunity_item", "crm_opportunity",
+                "crm_inquiry", "crm_lead", "crm_follow_up", "crm_activity_task", "crm_product_price_tier",
+                "crm_product", "crm_product_category", "crm_contact", "crm_customer")) {
+            jdbcTemplate.update("DELETE FROM " + table);
+        }
+    }
+
+    /** 新建一个基准价 10、底价 8 的简单产品（调用人需具备产品新建权限），返回产品 ID。 */
+    private long createPlainProduct(String token) throws Exception {
+        String categoryJson = mvc.perform(post("/admin-api/product/category/create")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"parentId": "0", "name": "删除保护测试分类", "code": "GUARD-DELETE", "sort": 1}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long categoryId = Long.parseLong(JsonPath.read(categoryJson, "$.id"));
+        String productJson = mvc.perform(post("/admin-api/product/create")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sku": "guard-delete-sku",
+                                  "name": "删除保护测试产品",
+                                  "categoryId": "%d",
+                                  "unit": "PCS",
+                                  "moq": 1,
+                                  "currency": "USD",
+                                  "basePrice": 10.00,
+                                  "floorPrice": 8.00,
+                                  "costPrice": 5.00
+                                }
+                                """.formatted(categoryId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return Long.parseLong(JsonPath.read(productJson, "$.id"));
     }
 
     private long createCustomerWithContactByAdmin(String name, long ownerUserId,

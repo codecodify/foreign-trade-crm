@@ -24,6 +24,7 @@ import com.codecodify.crm.core.modules.system.api.user.UserDto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
@@ -34,13 +35,17 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -98,11 +103,11 @@ class OpportunityApplicationServiceTest {
 
     @Test
     void createOpportunityResolvesTierRecommendedPriceAndCalculatesExpectedAmountFromItems() {
-        when(customerApi.getCustomer(500L)).thenReturn(Optional.of(new CustomerDto(
+        when(customerApi.lockCustomer(500L)).thenReturn(Optional.of(new CustomerDto(
                 500L, "Nordic Solar ApS", "https://nordicsolar.dk", "nordicsolar.dk",
                 "DK", "B", "INQUIRY", "EXHIBITION", "VIP", 10L, 100L,
                 false, false, NOW, NOW, null, NOW)));
-        when(productApi.getProduct(8001L)).thenReturn(Optional.of(new ProductDto(
+        when(productApi.lockProducts(List.of(8001L))).thenReturn(Map.of(8001L, new ProductDto(
                 8001L, "SP-550W", "550W 单晶光伏组件", "550W Mono Solar Panel",
                 100L, "PCS", 50, null, null, "USD",
                 new BigDecimal("70.0000"), new BigDecimal("60.0000"), new BigDecimal("52.0000"),
@@ -127,7 +132,13 @@ class OpportunityApplicationServiceTest {
                 List.of(new OpportunityItemCommand(8001L, 200, null, "按 200 件阶梯价"))));
 
         assertThat(oppId).isEqualTo(9501L);
+        // 先锁客户行、再按 ID 升序锁产品行，然后才写商机；新建路径不走不带锁的客户查询
+        InOrder lockOrder = inOrder(customerApi, productApi, opportunityRepository);
+        lockOrder.verify(customerApi).lockCustomer(500L);
+        lockOrder.verify(productApi).lockProducts(List.of(8001L));
+        lockOrder.verify(opportunityRepository).create(any(), eq(10L), eq(NOW));
         verify(contactApi).validateContactBelongsToCustomer(600L, 500L);
+        verify(customerApi, never()).getCustomer(anyLong());
 
         ArgumentCaptor<Opportunity> oppCaptor = ArgumentCaptor.forClass(Opportunity.class);
         verify(opportunityRepository).create(oppCaptor.capture(), eq(10L), eq(NOW));

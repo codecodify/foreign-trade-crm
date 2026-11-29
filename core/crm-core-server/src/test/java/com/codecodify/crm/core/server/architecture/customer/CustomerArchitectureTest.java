@@ -36,11 +36,12 @@ class CustomerArchitectureTest {
     }
 
     @Test
-    void customerProfileApplicationDependsOnlyOnDomainPortsAndSystemApi() {
+    void customerProfileApplicationDependsOnlyOnDomainPortsAndApis() {
         classes().that().resideInAPackage(PROFILE + ".application..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".common", PROFILE + ".application", PROFILE + ".domain",
                                 ROOT + ".modules.system.api",
+                                ROOT + ".modules.customer.api",
                                 ROOT + ".modules.customer.support.audit",
                                 ROOT + ".modules.customer.support.transaction",
                                 "org.springframework.stereotype",

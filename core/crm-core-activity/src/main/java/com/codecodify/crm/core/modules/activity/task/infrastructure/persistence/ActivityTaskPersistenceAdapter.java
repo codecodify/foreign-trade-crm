@@ -86,6 +86,11 @@ public class ActivityTaskPersistenceAdapter implements ActivityTaskRepository, A
     }
 
     @Override
+    public boolean existsActiveByCustomerIdForUpdate(long customerId) {
+        return mapper.selectActiveIdByCustomerIdForUpdate(customerId) != null;
+    }
+
+    @Override
     public Optional<ActivityTaskView> getTask(long id) {
         return Optional.ofNullable(mapper.selectRawById(id)).map(ActivityTaskPO::toView);
     }

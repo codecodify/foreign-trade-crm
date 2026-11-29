@@ -11,8 +11,23 @@ if rg -n "$FORBIDDEN_PATTERN" \
     "$CORE_DIR/crm-core-common/src" \
     "$CORE_DIR/crm-core-customer-api/src" \
     "$CORE_DIR/crm-core-customer/src" \
+    "$CORE_DIR/crm-core-product-api/src" \
+    "$CORE_DIR/crm-core-product/src" \
+    "$CORE_DIR/crm-core-lead-api/src" \
+    "$CORE_DIR/crm-core-lead/src" \
+    "$CORE_DIR/crm-core-inquiry-api/src" \
+    "$CORE_DIR/crm-core-inquiry/src" \
+    "$CORE_DIR/crm-core-opportunity-api/src" \
+    "$CORE_DIR/crm-core-opportunity/src" \
+    "$CORE_DIR/crm-core-quotation-api/src" \
+    "$CORE_DIR/crm-core-quotation/src" \
     "$CORE_DIR/crm-core-composition/src" \
     "$CORE_DIR/crm-core-server/src/test/java/com/codecodify/crm/core/server/architecture/customer" \
+    "$CORE_DIR/crm-core-server/src/test/java/com/codecodify/crm/core/server/architecture/product" \
+    "$CORE_DIR/crm-core-server/src/test/java/com/codecodify/crm/core/server/architecture/lead" \
+    "$CORE_DIR/crm-core-server/src/test/java/com/codecodify/crm/core/server/architecture/inquiry" \
+    "$CORE_DIR/crm-core-server/src/test/java/com/codecodify/crm/core/server/architecture/opportunity" \
+    "$CORE_DIR/crm-core-server/src/test/java/com/codecodify/crm/core/server/architecture/quotation" \
     "$CORE_DIR/crm-core-server/src/test/java/com/codecodify/crm/core/server/architecture/CodeStyleAndOodConventionTest.java"; then
     echo "错误：发现 AGENTS.md 禁用的生硬翻译腔或抽象黑话词汇，请改用平实的中文工程师表述。" >&2
     exit 1

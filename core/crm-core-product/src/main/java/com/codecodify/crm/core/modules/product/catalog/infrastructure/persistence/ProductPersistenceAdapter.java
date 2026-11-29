@@ -119,6 +119,11 @@ public class ProductPersistenceAdapter
     }
 
     @Override
+    public Optional<ProductView> lockProduct(long id) {
+        return Optional.ofNullable(productMapper.selectByIdForUpdate(id)).map(ProductPO::toView);
+    }
+
+    @Override
     public List<ProductView> getProducts(Collection<Long> ids) {
         if (ids == null || ids.isEmpty()) {
             return List.of();

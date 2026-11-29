@@ -26,4 +26,7 @@ public interface InquiryQueryPort {
 
     /** 分页查询指定负责人名下距离首次回复 SLA 截止时间已超时或处于预警窗口内的未回复询盘列表。 */
     InquiryPageView getSlaWarningInquiryPage(long ownerUserId, Instant warningThresholdTime, int pageNo, int pageSize);
+
+    /** 加锁查询指定客户名下是否仍存在未删除的询盘（供删除客户前的关联检查使用）。 */
+    boolean existsActiveByCustomerIdForUpdate(long customerId);
 }

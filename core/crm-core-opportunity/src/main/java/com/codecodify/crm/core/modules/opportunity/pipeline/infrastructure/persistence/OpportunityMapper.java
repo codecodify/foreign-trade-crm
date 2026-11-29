@@ -32,6 +32,17 @@ public interface OpportunityMapper extends BaseMapper<OpportunityPO> {
             """)
     OpportunityPO selectByIdForUpdate(@Param("id") long id);
 
+    /** 加锁查询指定客户名下是否存在未删除的商机（供删除客户前的关联检查使用）。 */
+    @Select("""
+            SELECT id
+            FROM crm_opportunity
+            WHERE customer_id = #{customerId} AND deleted_millis = 0
+            ORDER BY id ASC
+            LIMIT 1
+            FOR UPDATE
+            """)
+    Long selectActiveIdByCustomerIdForUpdate(@Param("customerId") long customerId);
+
     /** 客户转移事务内级联移交该客户名下原负责人的进行中商机。 */
     @Update("""
             <script>

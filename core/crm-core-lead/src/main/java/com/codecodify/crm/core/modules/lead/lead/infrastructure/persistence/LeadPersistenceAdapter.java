@@ -120,4 +120,21 @@ public class LeadPersistenceAdapter implements LeadRepository, LeadQueryPort {
                 total,
                 page.getRecords().stream().map(LeadPO::toView).toList());
     }
+
+    @Override
+    public boolean existsActiveByCustomerIdForUpdate(long customerId) {
+        return leadMapper.selectActiveIdByCustomerForUpdate(customerId) != null;
+    }
+
+    @Override
+    public int rebindCustomerLeads(
+            long sourceCustomerId,
+            long targetCustomerId,
+            Long targetOwnerUserId,
+            Long targetDeptId,
+            long operator,
+            Instant now) {
+        return leadMapper.rebindCustomerLeads(
+                sourceCustomerId, targetCustomerId, targetOwnerUserId, targetDeptId, operator, now);
+    }
 }

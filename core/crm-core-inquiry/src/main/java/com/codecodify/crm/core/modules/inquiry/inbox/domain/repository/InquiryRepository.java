@@ -37,4 +37,17 @@ public interface InquiryRepository {
 
     /** 逻辑删除指定询盘并写入审计字段。 */
     boolean delete(long id, long operator, Instant now);
+
+    /**
+     * 重复客户合并时将被合并源客户名下的询盘归并到保留主客户名下，负责人一并改为目标客户负责人。
+     *
+     * @return 实际更新行数
+     */
+    int rebindCustomerInquiries(
+            long sourceCustomerId,
+            long targetCustomerId,
+            Long targetOwnerUserId,
+            Long targetDeptId,
+            long operator,
+            Instant now);
 }

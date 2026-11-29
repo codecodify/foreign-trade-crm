@@ -7,7 +7,7 @@ import java.math.RoundingMode;
 
 /**
  * 商机意向产品明细项不可变值对象：
- * 快照记录产品 ID、SKU、产品名称、计量单位、意向数量、预计单价与自动计算的行小计金额。
+ * 记录建单时的产品 ID、SKU、产品名称、计量单位、意向数量、预计单价与自动计算的行小计金额。
  */
 public record OpportunityItem(
         Long id,

@@ -37,4 +37,7 @@ public interface ActivityTaskRepository {
      * 客户合并时将被合并源客户名下的全部未删除待办任务归并至保留主客户。
      */
     int rebindCustomerTasks(long sourceCustomerId, long targetCustomerId, long operator, Instant now);
+
+    /** 加锁检查指定客户下是否存在未删除的待办任务（供删除客户前的关联检查使用）。 */
+    boolean existsActiveByCustomerIdForUpdate(long customerId);
 }

@@ -79,7 +79,7 @@ public class ActivityTaskApplicationService implements FollowUpTaskCreationPort 
         var assignee = accessAuthorizer.resolveAndValidateAssignee(command.assigneeUserId());
 
         return writeTransactions.required(() -> {
-            accessAuthorizer.validateCustomerAndContactIfPresent(resolvedCustomerId, command.contactId());
+            accessAuthorizer.lockAndValidateCustomerAndContactIfPresent(resolvedCustomerId, command.contactId());
             Instant now = clock.instant();
             long operator = operatorResolver.resolve();
             ActivityTask task = ActivityTask.create(

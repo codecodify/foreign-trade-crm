@@ -81,45 +81,49 @@ public class QuotationApplicationService {
     private final QuotationWriteTransactions writeTransactions;
     private final Clock clock;
 
-    /** 新建外贸报价单草稿（自动试算产品阶梯价、判定是否低于底价红线并保存当时汇率快照）。 */
+    /** 新建外贸报价单草稿（自动试算产品阶梯价、判定是否低于底价红线并锁定建单时的汇率）。 */
     public long createQuotation(QuotationCreateCommand command) {
         Objects.requireNonNull(command, "QuotationCreateCommand 不能为空");
-        accessAuthorizer.validatePrivateCustomerAndRelations(
-                command.customerId(), command.opportunityId(), command.contactId());
-        var owner = accessAuthorizer.resolveAndValidateOwner(command.ownerUserId());
-
-        QuotationItems domainItems = evaluateAndBuildItems(command.items());
-        Instant now = clock.instant();
-        LocalDate effectiveValidUntil = command.validUntil() != null
-                ? command.validUntil()
-                : LocalDate.ofInstant(now, ZoneOffset.UTC).plusDays(DEFAULT_VALIDITY_DAYS);
-        TradeIncoterm incoterm = TradeIncoterm.fromCodeOrDefault(command.incoterm());
-
-        QuotationTermsAndPricing termsAndPricing = calculateTermsAndPricing(
-                command.currency(),
-                command.exchangeRate(),
-                incoterm,
-                effectiveValidUntil,
-                command.discountPercent(),
-                command.freightAmount(),
-                command.insuranceAmount(),
-                domainItems);
-
-        String quoteNo = (command.quoteNo() != null && !command.quoteNo().isBlank())
-                ? Quotation.normalizeQuoteNo(command.quoteNo())
-                : generateDefaultQuoteNo(now);
-
-        Quotation quotation = Quotation.createDraft(
-                quoteNo,
-                command.customerId(),
-                command.opportunityId(),
-                command.contactId(),
-                termsAndPricing,
-                owner.ownerUserId(),
-                owner.deptId(),
-                command.remark());
-
+        // 校验与写入都放在同一个写事务内，按“客户 → 商机 → 产品（ID 升序）”的顺序先锁父记录，最后写报价单，
+        // 使其与客户、商机、产品的删除串行执行
         return writeTransactions.required(() -> {
+            accessAuthorizer.lockPrivateCustomer(command.customerId());
+            accessAuthorizer.lockAndValidateOpportunityIfPresent(
+                    command.customerId(), command.opportunityId());
+            accessAuthorizer.validateContactIfPresent(command.customerId(), command.contactId());
+            var owner = accessAuthorizer.resolveAndValidateOwner(command.ownerUserId());
+
+            QuotationItems domainItems = evaluateAndBuildItems(command.items());
+            Instant now = clock.instant();
+            LocalDate effectiveValidUntil = command.validUntil() != null
+                    ? command.validUntil()
+                    : LocalDate.ofInstant(now, ZoneOffset.UTC).plusDays(DEFAULT_VALIDITY_DAYS);
+            TradeIncoterm incoterm = TradeIncoterm.fromCodeOrDefault(command.incoterm());
+
+            QuotationTermsAndPricing termsAndPricing = calculateTermsAndPricing(
+                    command.currency(),
+                    command.exchangeRate(),
+                    incoterm,
+                    effectiveValidUntil,
+                    command.discountPercent(),
+                    command.freightAmount(),
+                    command.insuranceAmount(),
+                    domainItems);
+
+            String quoteNo = (command.quoteNo() != null && !command.quoteNo().isBlank())
+                    ? Quotation.normalizeQuoteNo(command.quoteNo())
+                    : generateDefaultQuoteNo(now);
+
+            Quotation quotation = Quotation.createDraft(
+                    quoteNo,
+                    command.customerId(),
+                    command.opportunityId(),
+                    command.contactId(),
+                    termsAndPricing,
+                    owner.ownerUserId(),
+                    owner.deptId(),
+                    command.remark());
+
             if (quotationRepository.existsByQuoteNo(quotation.quoteNo(), null)) {
                 throw new BusinessException(QuotationErrorCodes.QUOTATION_NO_DUPLICATE);
             }
@@ -138,17 +142,24 @@ public class QuotationApplicationService {
     /** 修改草稿或已驳回状态的报价单（重算整单金额与底价/折扣审批红线；已批准报价单必须先撤回才允许修改）。 */
     public boolean updateQuotation(QuotationUpdateCommand command) {
         Objects.requireNonNull(command, "QuotationUpdateCommand 不能为空");
-        QuotationItems domainItems = evaluateAndBuildItems(command.items());
         TradeIncoterm incoterm = TradeIncoterm.fromCodeOrDefault(command.incoterm());
 
         return writeTransactions.required(() -> {
+            // 报价单的所属客户不可改动：先用普通读取拿到客户 ID，并提前挡住无权用户，避免为无权请求去锁商机与产品；
+            // 再按“商机 → 产品（ID 升序）→ 报价单自身”的顺序加锁，与其他写入方保持一致的加锁顺序
+            var existing = quotationQueries.getQuotation(command.id())
+                    .orElseThrow(() -> new BusinessException(QuotationErrorCodes.QUOTATION_NOT_FOUND));
+            accessAuthorizer.checkReadable(existing, PERM_QUOTATION_UPDATE);
+            accessAuthorizer.lockAndValidateOpportunityIfPresent(existing.customerId(), command.opportunityId());
+            QuotationItems domainItems = evaluateAndBuildItems(command.items());
+
             Quotation quotation = quotationRepository.lockById(command.id())
                     .orElseThrow(() -> new BusinessException(QuotationErrorCodes.QUOTATION_NOT_FOUND));
             accessAuthorizer.checkWritable(quotation, PERM_QUOTATION_UPDATE);
             quotation.status().assertEditable();
 
-            accessAuthorizer.validatePrivateCustomerAndRelations(
-                    quotation.customerId(), command.opportunityId(), command.contactId());
+            accessAuthorizer.validatePrivateCustomer(quotation.customerId());
+            accessAuthorizer.validateContactIfPresent(quotation.customerId(), command.contactId());
 
             LocalDate effectiveValidUntil = command.validUntil() != null
                     ? command.validUntil()
@@ -361,9 +372,12 @@ public class QuotationApplicationService {
         if (commands == null || commands.isEmpty()) {
             throw new BusinessException(QuotationErrorCodes.QUOTATION_ITEMS_REQUIRED);
         }
+        // 先按产品 ID 升序锁产品行，再组装明细，避免产品刚被删除又写入一条引用它的明细
+        Map<Long, ProductDto> lockedProducts = productApi.lockProducts(
+                commands.stream().map(QuotationItemCommand::productId).toList());
         List<QuotationItem> list = new ArrayList<>(commands.size());
         for (QuotationItemCommand cmd : commands) {
-            ProductDto product = productApi.getProduct(cmd.productId())
+            ProductDto product = Optional.ofNullable(lockedProducts.get(cmd.productId()))
                     .orElseThrow(() -> new InvalidParameterException("产品不存在：" + cmd.productId()));
             BigDecimal priceForEval = cmd.unitPrice() != null ? cmd.unitPrice() : product.basePrice();
             QuotePriceEvaluationDto eval = productApi.evaluateQuotePrice(

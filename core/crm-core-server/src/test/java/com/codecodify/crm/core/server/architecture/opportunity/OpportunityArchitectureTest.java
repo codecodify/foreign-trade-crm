@@ -41,6 +41,7 @@ class OpportunityArchitectureTest {
                         Set.of("java", ROOT + ".common",
                                 PIPELINE + ".application",
                                 PIPELINE + ".domain",
+                                ROOT + ".modules.opportunity.api",
                                 ROOT + ".modules.customer.api",
                                 ROOT + ".modules.product.api",
                                 ROOT + ".modules.activity.api",

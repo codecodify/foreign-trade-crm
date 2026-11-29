@@ -49,4 +49,15 @@ public interface QuotationItemMapper extends BaseMapper<QuotationItemPO> {
             </script>
             """)
     List<QuotationItemPO> selectByQuotationIds(@Param("quotationIds") Collection<Long> quotationIds);
+
+    /** 加锁查询指定产品是否仍被未删除的报价单产品明细引用（供删除产品前的关联检查使用）。 */
+    @Select("""
+            SELECT id
+            FROM crm_quotation_item
+            WHERE product_id = #{productId} AND deleted_millis = 0
+            ORDER BY id ASC
+            LIMIT 1
+            FOR UPDATE
+            """)
+    Long selectActiveIdByProductIdForUpdate(@Param("productId") long productId);
 }

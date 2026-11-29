@@ -7,6 +7,7 @@ import com.codecodify.crm.core.modules.product.api.dto.QuotePriceEvaluationDto;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -36,4 +37,15 @@ public interface ProductApi {
      * 评估指定产品在给定采购数量与拟报单价下的阶梯指导价、MOQ 满足情况与是否低于底价（触发主管审批）。
      */
     QuotePriceEvaluationDto evaluateQuotePrice(long productId, int quantity, BigDecimal quotedUnitPrice);
+
+    /**
+     * 在当前写事务内按产品 ID 升序逐个对产品行加排他锁，返回加锁读到的未删除产品（以产品 ID 为键）；
+     * 不存在或已删除的产品不会出现在结果中，入参为 null 或空时返回空映射。
+     * <p>下游模块在明细里引用产品（商机产品明细、报价单产品明细等）之前调用：先锁产品行、再写明细，
+     * 使其与产品删除串行执行，避免产品刚被删除又写入一条引用它的明细。
+     * 必须在调用方的写事务内调用，事务结束前锁一直持有；加锁顺序约定为客户在前、商机次之、产品最后。
+     */
+    default Map<Long, ProductDto> lockProducts(Collection<Long> productIds) {
+        throw new UnsupportedOperationException("lockProducts 未实现");
+    }
 }

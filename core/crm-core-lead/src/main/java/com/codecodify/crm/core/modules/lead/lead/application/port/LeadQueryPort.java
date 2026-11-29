@@ -16,4 +16,7 @@ public interface LeadQueryPort {
 
     /** 分页查询线索列表（由 MyBatis-Plus 部门数据权限拦截器自动附加行级过滤条件）。 */
     LeadPageView getLeadPage(LeadPageQuery query);
+
+    /** 加锁查询指定客户名下是否仍存在未删除的线索（供删除客户前的关联检查使用）。 */
+    boolean existsActiveByCustomerIdForUpdate(long customerId);
 }

@@ -227,4 +227,19 @@ public class QuotationPersistenceAdapter implements QuotationRepository, Quotati
                 .toList();
         return new QuotationPageView(total, items);
     }
+
+    @Override
+    public boolean existsActiveByCustomerIdForUpdate(long customerId) {
+        return quotationMapper.selectActiveIdByCustomerIdForUpdate(customerId) != null;
+    }
+
+    @Override
+    public boolean existsActiveByOpportunityIdForUpdate(long opportunityId) {
+        return quotationMapper.selectActiveIdByOpportunityIdForUpdate(opportunityId) != null;
+    }
+
+    @Override
+    public boolean existsActiveItemByProductIdForUpdate(long productId) {
+        return itemMapper.selectActiveIdByProductIdForUpdate(productId) != null;
+    }
 }

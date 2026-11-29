@@ -19,6 +19,12 @@ public interface ProductQueryPort {
     /** 按主键查询未删除的产品档案原始视图。 */
     Optional<ProductView> getProduct(long id);
 
+    /**
+     * 在当前事务内对产品行加排他锁并返回未删除产品档案的视图（视图直接取自加锁读到的那一行），
+     * 供下游模块写入引用该产品的明细之前调用。必须在写事务内调用。
+     */
+    Optional<ProductView> lockProduct(long id);
+
     /** 批量按主键查询未删除的产品档案原始视图。 */
     List<ProductView> getProducts(Collection<Long> ids);
 

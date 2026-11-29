@@ -16,6 +16,12 @@ public interface CustomerQueryPort {
     /** 按主键查询单个未删除客户原始视图（供应用层执行读写权限判断与跨模块查询）。 */
     Optional<CustomerView> getCustomer(long id);
 
+    /**
+     * 在当前事务内对客户行加排他锁并返回未删除客户的视图（视图直接取自加锁读到的那一行），
+     * 供下游模块写入关联该客户的记录之前调用。必须在写事务内调用。
+     */
+    Optional<CustomerView> lockCustomer(long id);
+
     /** 批量按主键查询未删除客户视图。 */
     List<CustomerView> getCustomers(Collection<Long> ids);
 

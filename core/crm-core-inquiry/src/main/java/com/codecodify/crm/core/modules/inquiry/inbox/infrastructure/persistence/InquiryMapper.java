@@ -32,6 +32,17 @@ public interface InquiryMapper extends BaseMapper<InquiryPO> {
             """)
     InquiryPO selectByIdForUpdate(@Param("id") long id);
 
+    /** 加锁查询指定客户名下是否存在未删除的询盘（供删除客户前的关联检查使用）。 */
+    @Select("""
+            SELECT id
+            FROM crm_inquiry
+            WHERE customer_id = #{customerId} AND deleted_millis = 0
+            ORDER BY id ASC
+            LIMIT 1
+            FOR UPDATE
+            """)
+    Long selectActiveIdByCustomerForUpdate(@Param("customerId") long customerId);
+
     /**
      * 原子条件更新抢单（仅当询盘处于 status = 2 待分配且 owner_user_id IS NULL 时更新成功）。
      */
@@ -136,4 +147,26 @@ public interface InquiryMapper extends BaseMapper<InquiryPO> {
                                @Param("operator") long operator,
                                @Param("updateTime") Instant updateTime,
                                @Param("deletedMillis") long deletedMillis);
+
+    /** 重复客户合并时将被合并源客户名下的询盘归并到保留主客户名下。 */
+    @Update("""
+            <script>
+            UPDATE crm_inquiry
+            SET customer_id = #{targetCustomerId},
+                <if test="targetOwnerUserId != null">
+                owner_user_id = #{targetOwnerUserId},
+                dept_id = #{targetDeptId},
+                </if>
+                updater = #{operator},
+                update_time = #{updateTime}
+            WHERE customer_id = #{sourceCustomerId}
+              AND deleted_millis = 0
+            </script>
+            """)
+    int rebindCustomerInquiries(@Param("sourceCustomerId") long sourceCustomerId,
+                                @Param("targetCustomerId") long targetCustomerId,
+                                @Param("targetOwnerUserId") Long targetOwnerUserId,
+                                @Param("targetDeptId") Long targetDeptId,
+                                @Param("operator") long operator,
+                                @Param("updateTime") Instant updateTime);
 }

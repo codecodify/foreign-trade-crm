@@ -179,6 +179,11 @@ public class CustomerPersistenceAdapter implements CustomerRepository, CustomerQ
     }
 
     @Override
+    public Optional<CustomerView> lockCustomer(long id) {
+        return Optional.ofNullable(mapper.selectByIdForUpdate(id)).map(CustomerPO::toView);
+    }
+
+    @Override
     public List<CustomerView> getCustomers(Collection<Long> ids) {
         if (ids == null || ids.isEmpty()) {
             return List.of();

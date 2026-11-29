@@ -86,6 +86,17 @@ public interface ActivityTaskMapper extends BaseMapper<ActivityTaskPO> {
                             @Param("operator") long operator,
                             @Param("updateTime") Instant updateTime);
 
+    /** 加锁查询指定客户下是否存在未删除的待办任务（供删除客户前的关联检查使用）。 */
+    @Select("""
+            SELECT id
+            FROM crm_activity_task
+            WHERE customer_id = #{customerId} AND deleted_millis = 0
+            ORDER BY id ASC
+            LIMIT 1
+            FOR UPDATE
+            """)
+    Long selectActiveIdByCustomerIdForUpdate(@Param("customerId") long customerId);
+
     /** 统计指定执行人在 [startInclusive, endExclusive) 时间区间内到期的待处理任务数量（供提醒中心使用）。 */
     @Select("""
             <script>

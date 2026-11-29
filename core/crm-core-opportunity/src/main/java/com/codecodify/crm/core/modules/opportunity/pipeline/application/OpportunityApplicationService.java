@@ -7,6 +7,7 @@ import com.codecodify.crm.core.modules.customer.api.CustomerApi;
 import com.codecodify.crm.core.modules.customer.api.dto.ContactDto;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDto;
 import com.codecodify.crm.core.modules.opportunity.OpportunityErrorCodes;
+import com.codecodify.crm.core.modules.opportunity.api.OpportunityReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityAdvanceStageCommand;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityCreateCommand;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityItemCommand;
@@ -16,7 +17,6 @@ import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.Oppo
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityUpdateCommand;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityView;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.port.OpportunityQueryPort;
-import com.codecodify.crm.core.modules.opportunity.pipeline.application.port.OpportunityReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.opportunity.pipeline.domain.model.Opportunity;
 import com.codecodify.crm.core.modules.opportunity.pipeline.domain.model.OpportunityForecast;
 import com.codecodify.crm.core.modules.opportunity.pipeline.domain.model.OpportunityItem;
@@ -32,6 +32,7 @@ import com.codecodify.crm.core.modules.system.api.user.UserApi;
 import com.codecodify.crm.core.modules.system.api.user.UserDto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -78,35 +79,38 @@ public class OpportunityApplicationService {
     /** 新建外贸商机（可同时附带意向产品明细并自动汇总预计金额）。 */
     public long createOpportunity(OpportunityCreateCommand command) {
         Objects.requireNonNull(command, "OpportunityCreateCommand 不能为空");
-        accessAuthorizer.validatePrivateCustomerAndContact(command.customerId(), command.contactId());
-        var owner = accessAuthorizer.resolveAndValidateOwner(command.ownerUserId());
-        OpportunityStage stage = OpportunityStage.fromCodeOrDefault(command.stage());
-        OpportunityItems domainItems = buildDomainItems(command.items());
-
-        BigDecimal effectiveAmount = command.expectedAmount() != null
-                ? command.expectedAmount()
-                : domainItems.totalAmount();
-        int effectiveWinRate = stage.resolveEffectiveWinRate(command.winRate());
-        OpportunityForecast forecast = new OpportunityForecast(
-                command.currency(),
-                effectiveAmount,
-                effectiveWinRate,
-                command.expectedCloseDate());
-
-        Instant now = clock.instant();
-        Opportunity opportunity = Opportunity.create(
-                command.name(),
-                command.customerId(),
-                command.contactId(),
-                stage,
-                forecast,
-                null,
-                owner.ownerUserId(),
-                owner.deptId(),
-                now,
-                command.remark());
-
+        // 校验与写入都放在同一个写事务内：先锁客户行，再按产品 ID 升序锁产品行，最后写商机与明细，
+        // 使其与客户删除、产品删除串行执行
         return writeTransactions.required(() -> {
+            accessAuthorizer.lockPrivateCustomer(command.customerId());
+            accessAuthorizer.validateContactIfPresent(command.customerId(), command.contactId());
+            var owner = accessAuthorizer.resolveAndValidateOwner(command.ownerUserId());
+            OpportunityStage stage = OpportunityStage.fromCodeOrDefault(command.stage());
+            OpportunityItems domainItems = buildDomainItems(command.items());
+
+            BigDecimal effectiveAmount = command.expectedAmount() != null
+                    ? command.expectedAmount()
+                    : domainItems.totalAmount();
+            int effectiveWinRate = stage.resolveEffectiveWinRate(command.winRate());
+            OpportunityForecast forecast = new OpportunityForecast(
+                    command.currency(),
+                    effectiveAmount,
+                    effectiveWinRate,
+                    command.expectedCloseDate());
+
+            Instant now = clock.instant();
+            Opportunity opportunity = Opportunity.create(
+                    command.name(),
+                    command.customerId(),
+                    command.contactId(),
+                    stage,
+                    forecast,
+                    null,
+                    owner.ownerUserId(),
+                    owner.deptId(),
+                    now,
+                    command.remark());
+
             long operator = operatorResolver.resolve();
             long opportunityId = opportunityRepository.create(opportunity, operator, now);
             if (!domainItems.isEmpty()) {
@@ -124,7 +128,8 @@ public class OpportunityApplicationService {
                     .orElseThrow(() -> new BusinessException(OpportunityErrorCodes.OPPORTUNITY_NOT_FOUND));
             accessAuthorizer.checkWritable(opportunity, PERM_OPPORTUNITY_UPDATE);
             if (command.contactId().supplied() && command.contactId().orElseNull() != null) {
-                accessAuthorizer.validatePrivateCustomerAndContact(
+                accessAuthorizer.validatePrivateCustomer(opportunity.customerId());
+                accessAuthorizer.validateContactIfPresent(
                         opportunity.customerId(), command.contactId().orElseNull());
             }
             Instant now = clock.instant();
@@ -151,11 +156,12 @@ public class OpportunityApplicationService {
         if (opportunityId <= 0L) {
             throw new InvalidParameterException("opportunityId 必须大于 0");
         }
-        OpportunityItems domainItems = buildDomainItems(itemCommands);
         writeTransactions.required(() -> {
+            // 先锁商机行，再按产品 ID 升序锁产品行（加锁顺序：客户 → 商机 → 产品），改明细不涉及客户
             Opportunity opportunity = opportunityRepository.lockById(opportunityId)
                     .orElseThrow(() -> new BusinessException(OpportunityErrorCodes.OPPORTUNITY_NOT_FOUND));
             accessAuthorizer.checkWritable(opportunity, PERM_OPPORTUNITY_UPDATE);
+            OpportunityItems domainItems = buildDomainItems(itemCommands);
             Instant now = clock.instant();
             long operator = operatorResolver.resolve();
             opportunity.syncAmountFromItems(domainItems.totalAmount(), now);
@@ -276,15 +282,18 @@ public class OpportunityApplicationService {
                 .map(v -> enrichViews(List.of(v)).getFirst());
     }
 
-    /** 供跨模块 OpportunityApi 校验商机存在且归属指定客户。 */
-    @Transactional(readOnly = true)
+    /**
+     * 供跨模块 OpportunityApi 在调用方写事务内对商机行加排他锁，并校验商机存在且归属指定客户
+     * （先锁商机行、再写报价单等子记录）。要求调用方已开启写事务，否则加锁没有意义，直接拒绝。
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
     public void validateOpportunityBelongsToCustomer(long opportunityId, long customerId) {
         if (opportunityId <= 0L || customerId <= 0L) {
             throw new InvalidParameterException("opportunityId 与 customerId 必须大于 0");
         }
-        OpportunityView view = opportunityQueries.getOpportunity(opportunityId)
+        Opportunity opportunity = opportunityRepository.lockById(opportunityId)
                 .orElseThrow(() -> new BusinessException(OpportunityErrorCodes.OPPORTUNITY_NOT_FOUND));
-        if (view.customerId() != customerId) {
+        if (opportunity.customerId() != customerId) {
             throw new BusinessException(OpportunityErrorCodes.OPPORTUNITY_CUSTOMER_MISMATCH);
         }
     }
@@ -293,9 +302,12 @@ public class OpportunityApplicationService {
         if (commands == null || commands.isEmpty()) {
             return OpportunityItems.empty();
         }
+        // 先按产品 ID 升序锁产品行，再组装明细，避免产品刚被删除又写入一条引用它的明细
+        Map<Long, ProductDto> lockedProducts = productApi.lockProducts(
+                commands.stream().map(OpportunityItemCommand::productId).toList());
         List<OpportunityItem> domainList = new ArrayList<>(commands.size());
         for (OpportunityItemCommand cmd : commands) {
-            ProductDto product = productApi.getProduct(cmd.productId())
+            ProductDto product = Optional.ofNullable(lockedProducts.get(cmd.productId()))
                     .orElseThrow(() -> new InvalidParameterException("产品不存在：" + cmd.productId()));
             BigDecimal effectivePrice = cmd.unitPrice();
             if (effectivePrice == null) {

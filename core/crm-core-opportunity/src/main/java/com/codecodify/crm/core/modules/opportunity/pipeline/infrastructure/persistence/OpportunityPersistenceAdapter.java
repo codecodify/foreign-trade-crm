@@ -203,4 +203,14 @@ public class OpportunityPersistenceAdapter implements OpportunityRepository, Opp
                 .toList();
         return new OpportunityPageView(total, items);
     }
+
+    @Override
+    public boolean existsActiveByCustomerIdForUpdate(long customerId) {
+        return opportunityMapper.selectActiveIdByCustomerIdForUpdate(customerId) != null;
+    }
+
+    @Override
+    public boolean existsActiveItemByProductIdForUpdate(long productId) {
+        return itemMapper.selectActiveIdByProductIdForUpdate(productId) != null;
+    }
 }

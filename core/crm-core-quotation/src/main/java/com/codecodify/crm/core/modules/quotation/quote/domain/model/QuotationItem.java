@@ -7,7 +7,7 @@ import java.math.RoundingMode;
 
 /**
  * 外贸报价单产品明细项不可变值对象：
- * 快照记录产品 ID、SKU、品名、单位、采购数量、阶梯建议单价、拟报单价、行小计金额、是否低于 MOQ 与是否低于产品底价红线。
+ * 记录建单时的产品 ID、SKU、品名、单位、采购数量、阶梯建议单价、拟报单价、行小计金额、是否低于 MOQ 与是否低于产品底价红线。
  */
 public record QuotationItem(
         Long id,

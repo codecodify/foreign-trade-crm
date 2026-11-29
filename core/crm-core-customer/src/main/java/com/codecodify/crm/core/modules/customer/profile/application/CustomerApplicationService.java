@@ -3,6 +3,7 @@ package com.codecodify.crm.core.modules.customer.profile.application;
 import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.common.error.InvalidParameterException;
 import com.codecodify.crm.core.modules.customer.CustomerErrorCodes;
+import com.codecodify.crm.core.modules.customer.api.CustomerReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.ContactView;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerCreateCommand;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerPageQuery;
@@ -13,7 +14,6 @@ import com.codecodify.crm.core.modules.customer.profile.application.port.Contact
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerDedupGuard;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerPoolLifecyclePort;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerQueryPort;
-import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.Contact;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.Customer;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.CustomerLevel;
@@ -28,6 +28,7 @@ import com.codecodify.crm.core.modules.system.api.datapermission.BizMemberDto;
 import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -234,6 +235,18 @@ public class CustomerApplicationService {
     @Transactional(readOnly = true)
     public Optional<CustomerView> getCustomerRaw(long id) {
         return customerQueries.getCustomer(id);
+    }
+
+    /**
+     * 供跨模块 CustomerApi 在下游模块的写事务内对客户行加排他锁（先锁客户行、再写子记录）。
+     * 要求调用方已开启写事务，否则加锁没有意义，直接拒绝。
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<CustomerView> lockCustomerRaw(long id) {
+        if (id <= 0L) {
+            return Optional.empty();
+        }
+        return customerQueries.lockCustomer(id);
     }
 
     /** 供跨模块 CustomerApi 批量按主键查询未删除客户。 */

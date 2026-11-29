@@ -3,6 +3,7 @@ package com.codecodify.crm.core.modules.product.catalog.application;
 import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.common.error.InvalidParameterException;
 import com.codecodify.crm.core.modules.product.ProductErrorCodes;
+import com.codecodify.crm.core.modules.product.api.ProductReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.product.catalog.application.dto.PriceTierCommand;
 import com.codecodify.crm.core.modules.product.catalog.application.dto.ProductCreateCommand;
 import com.codecodify.crm.core.modules.product.catalog.application.dto.ProductPageQuery;
@@ -12,7 +13,6 @@ import com.codecodify.crm.core.modules.product.catalog.application.dto.ProductPr
 import com.codecodify.crm.core.modules.product.catalog.application.dto.ProductUpdateCommand;
 import com.codecodify.crm.core.modules.product.catalog.application.dto.ProductView;
 import com.codecodify.crm.core.modules.product.catalog.application.port.ProductQueryPort;
-import com.codecodify.crm.core.modules.product.catalog.application.port.ProductReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.product.catalog.domain.model.PriceTier;
 import com.codecodify.crm.core.modules.product.catalog.domain.model.Product;
 import com.codecodify.crm.core.modules.product.catalog.domain.model.ProductPriceTiers;
@@ -26,6 +26,7 @@ import com.codecodify.crm.core.modules.product.support.transaction.ProductWriteT
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -34,6 +35,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -268,6 +270,25 @@ public class ProductApplicationService {
         }
         return productQueries.getProduct(id)
                 .map(v -> enrichAndFilterPrices(List.of(v), true).getFirst());
+    }
+
+    /**
+     * 供跨模块 ProductApi 在下游模块的写事务内按产品 ID 升序逐个对产品行加排他锁（先锁产品行、再写明细）。
+     * 要求调用方已开启写事务，否则加锁没有意义，直接拒绝。
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<Long, ProductView> lockProductsRaw(Collection<Long> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, ProductView> lockedProducts = new LinkedHashMap<>();
+        List<Long> orderedIds = productIds.stream().filter(Objects::nonNull).distinct().sorted().toList();
+        for (Long productId : orderedIds) {
+            productQueries.lockProduct(productId)
+                    .ifPresent(v -> lockedProducts.put(productId,
+                            enrichAndFilterPrices(List.of(v), true).getFirst()));
+        }
+        return Map.copyOf(lockedProducts);
     }
 
     /** 供跨模块 ProductApi 批量查询产品（含价格阶梯）。 */

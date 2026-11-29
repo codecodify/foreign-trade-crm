@@ -172,4 +172,21 @@ public class InquiryPersistenceAdapter implements InquiryRepository, InquiryQuer
                 .toList();
         return new InquiryPageView(total, items);
     }
+
+    @Override
+    public boolean existsActiveByCustomerIdForUpdate(long customerId) {
+        return inquiryMapper.selectActiveIdByCustomerForUpdate(customerId) != null;
+    }
+
+    @Override
+    public int rebindCustomerInquiries(
+            long sourceCustomerId,
+            long targetCustomerId,
+            Long targetOwnerUserId,
+            Long targetDeptId,
+            long operator,
+            Instant now) {
+        return inquiryMapper.rebindCustomerInquiries(
+                sourceCustomerId, targetCustomerId, targetOwnerUserId, targetDeptId, operator, now);
+    }
 }

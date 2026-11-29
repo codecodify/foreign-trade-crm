@@ -77,7 +77,7 @@ public class FollowUpApplicationService {
         var operatorCtx = targetAuthorizer.resolveCurrentOperator();
 
         return writeTransactions.required(() -> {
-            String targetName = targetAuthorizer.validateTargetWritable(target);
+            String targetName = targetAuthorizer.lockAndValidateTargetWritable(target);
             Instant now = clock.instant();
             Instant effectiveFollowUpTime = command.followUpTime() == null ? now : command.followUpTime();
 

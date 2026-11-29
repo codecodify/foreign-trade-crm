@@ -17,6 +17,8 @@ import com.codecodify.crm.core.modules.activity.task.domain.repository.ActivityT
 import com.codecodify.crm.core.modules.activity.task.infrastructure.persistence.ActivityTaskMapper;
 import com.codecodify.crm.core.modules.activity.task.infrastructure.persistence.ActivityTaskPersistenceAdapter;
 import com.codecodify.crm.core.modules.customer.CustomerModuleConfiguration;
+import com.codecodify.crm.core.modules.customer.api.CustomerHandoverParticipant;
+import com.codecodify.crm.core.modules.customer.api.CustomerReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.inquiry.InquiryModuleConfiguration;
 import com.codecodify.crm.core.modules.inquiry.api.InquiryApi;
 import com.codecodify.crm.core.modules.inquiry.api.InquiryClassifier;
@@ -27,6 +29,7 @@ import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.
 import com.codecodify.crm.core.modules.lead.LeadModuleConfiguration;
 import com.codecodify.crm.core.modules.opportunity.OpportunityModuleConfiguration;
 import com.codecodify.crm.core.modules.opportunity.api.OpportunityApi;
+import com.codecodify.crm.core.modules.opportunity.api.OpportunityReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.port.OpportunityQueryPort;
 import com.codecodify.crm.core.modules.opportunity.pipeline.domain.repository.OpportunityRepository;
 import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityItemMapper;
@@ -47,6 +50,7 @@ import com.codecodify.crm.core.modules.lead.lead.infrastructure.persistence.Lead
 import com.codecodify.crm.core.modules.lead.lead.infrastructure.persistence.LeadPersistenceAdapter;
 import com.codecodify.crm.core.modules.product.ProductModuleConfiguration;
 import com.codecodify.crm.core.modules.product.api.ProductApi;
+import com.codecodify.crm.core.modules.product.api.ProductReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.product.catalog.application.port.ProductQueryPort;
 import com.codecodify.crm.core.modules.product.catalog.domain.repository.ProductRepository;
 import com.codecodify.crm.core.modules.product.catalog.infrastructure.persistence.ProductMapper;
@@ -89,6 +93,7 @@ import com.codecodify.crm.core.modules.system.api.sensitive.SensitiveFormatter;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.LoginLogMapper;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.TokenPersistenceAdapter;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.UserTokenMapper;
+import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration;
 import com.codecodify.crm.core.modules.system.datapermission.application.port.BizMemberPort;
 import com.codecodify.crm.core.modules.system.datapermission.infrastructure.persistence.BizMemberMapper;
 import com.codecodify.crm.core.modules.system.datapermission.infrastructure.persistence.BizMemberPersistenceAdapter;
@@ -126,6 +131,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 
 import javax.sql.DataSource;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -363,5 +369,57 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(QuotationApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(PricingCalculator.class)).hasSize(1);
         assertThat(context.containsBean("permission")).isTrue();
+    }
+
+    @Test
+    void referenceDeleteGuardsAreRegisteredByEveryReferencingModuleAndExemptFromRowLevelFiltering() {
+        // 每个在数据里引用客户、产品或商机的模块都要登记自己的删除保护实现；少一个就能删掉仍被引用的数据。
+        // 以后新增下游模块（如 order）时，在这里同步登记它应注册的保护实现。
+        assertThat(context.getBeansOfType(CustomerReferenceDeleteGuard.class))
+                .containsOnlyKeys("activityCustomerReferenceDeleteGuard", "leadCustomerReferenceDeleteGuard",
+                        "inquiryCustomerReferenceDeleteGuard", "opportunityCustomerReferenceDeleteGuard",
+                        "quotationCustomerReferenceDeleteGuard");
+        assertThat(context.getBeansOfType(ProductReferenceDeleteGuard.class))
+                .containsOnlyKeys("opportunityProductReferenceDeleteGuard",
+                        "quotationProductReferenceDeleteGuard");
+        assertThat(context.getBeansOfType(OpportunityReferenceDeleteGuard.class))
+                .containsOnlyKeys("quotationOpportunityReferenceDeleteGuard");
+
+        // 受数据权限保护的表上，保护语句若未登记豁免，会被按当前操作人的行级范围过滤，
+        // 漏掉他人名下的引用后放行删除，所以逐条确认语句存在且已豁免。
+        var queryConfiguration = context.getBean(DataPermissionQueryConfiguration.class);
+        var mappedStatements = context.getBean(SqlSessionFactory.class).getConfiguration();
+        for (String statementId : List.of(
+                ActivityTaskMapper.class.getName() + ".selectActiveIdByCustomerIdForUpdate",
+                LeadMapper.class.getName() + ".selectActiveIdByCustomerForUpdate",
+                InquiryMapper.class.getName() + ".selectActiveIdByCustomerForUpdate",
+                OpportunityMapper.class.getName() + ".selectActiveIdByCustomerIdForUpdate",
+                QuotationMapper.class.getName() + ".selectActiveIdByCustomerIdForUpdate",
+                QuotationMapper.class.getName() + ".selectActiveIdByOpportunityIdForUpdate")) {
+            assertThat(mappedStatements.hasStatement(statementId))
+                    .as("删除保护语句必须存在：%s", statementId).isTrue();
+            assertThat(queryConfiguration.isStatementExempted(statementId))
+                    .as("删除保护语句必须豁免数据权限：%s", statementId).isTrue();
+        }
+    }
+
+    @Test
+    void customerMergeReachesEveryModuleThatReferencesCustomers() {
+        // 合并会删掉源客户，每个在数据里引用客户的模块都必须参与级联，否则它的记录会指向一条已不存在的客户
+        assertThat(context.getBeansOfType(CustomerHandoverParticipant.class))
+                .containsOnlyKeys("activityCustomerHandoverAdapter", "opportunityCustomerHandoverParticipant",
+                        "quotationCustomerHandoverParticipant", "leadCustomerHandoverParticipant",
+                        "inquiryCustomerHandoverParticipant");
+
+        var queryConfiguration = context.getBean(DataPermissionQueryConfiguration.class);
+        var mappedStatements = context.getBean(SqlSessionFactory.class).getConfiguration();
+        for (String statementId : List.of(
+                LeadMapper.class.getName() + ".rebindCustomerLeads",
+                InquiryMapper.class.getName() + ".rebindCustomerInquiries")) {
+            assertThat(mappedStatements.hasStatement(statementId))
+                    .as("客户合并的归并语句必须存在：%s", statementId).isTrue();
+            assertThat(queryConfiguration.isStatementExempted(statementId))
+                    .as("客户合并的归并语句必须豁免数据权限：%s", statementId).isTrue();
+        }
     }
 }

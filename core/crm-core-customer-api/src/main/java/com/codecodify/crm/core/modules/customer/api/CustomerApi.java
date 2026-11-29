@@ -96,4 +96,15 @@ public interface CustomerApi {
     default long createCustomerFromLead(CustomerCreateFromLeadDto command) {
         throw new UnsupportedOperationException("createCustomerFromLead 未实现");
     }
+
+    /**
+     * 在当前写事务内对客户行加排他锁并返回未删除的客户；不存在或已删除时返回空。
+     * <p>下游模块写入关联该客户的记录（跟进、待办、商机、报价单等）之前调用：先锁客户行、再写子记录，
+     * 使其与客户删除、合并、转移串行执行，避免客户刚被删除又写入一条指向它的记录。
+     * 返回的是加锁读到的那一行的数据，调用方自行判断是否在私海等业务条件。
+     * 必须在调用方的写事务内调用，事务结束前锁一直持有；加锁顺序约定为客户在前、商机次之、产品最后。
+     */
+    default Optional<CustomerDto> lockCustomer(long id) {
+        throw new UnsupportedOperationException("lockCustomer 未实现");
+    }
 }

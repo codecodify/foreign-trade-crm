@@ -26,6 +26,7 @@ import com.codecodify.crm.core.modules.system.api.user.UserDto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
@@ -35,18 +36,22 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * {@link QuotationApplicationService} 阶梯计价、底价审批触发与汇率快照单元测试。
+ * {@link QuotationApplicationService} 阶梯计价、底价审批触发与建单时汇率单元测试。
  */
 class QuotationApplicationServiceTest {
 
@@ -101,15 +106,17 @@ class QuotationApplicationServiceTest {
                 new UserDto(10L, "sales1", "张业务", 100L, null, null, 0)));
         when(deptApi.getDept(100L)).thenReturn(Optional.of(
                 new DeptDto(100L, 0L, "欧洲销售部", 10L, 0)));
-        when(customerApi.getCustomer(500L)).thenReturn(Optional.of(new CustomerDto(
-                500L, "SunPower Benelux B.V.", "https://sunpower.nl", "sunpower.nl",
-                "NL", "B", "INQUIRY", "EXHIBITION", "VIP", 10L, 100L,
-                false, false, NOW, NOW, null, NOW)));
-        when(productApi.getProduct(8001L)).thenReturn(Optional.of(new ProductDto(
+        ProductDto product = new ProductDto(
                 8001L, "CS-600W", "600W 光伏板", "600W Solar Panel",
                 100L, "PCS", 50, null, null, "USD",
                 new BigDecimal("70.0000"), new BigDecimal("60.0000"), new BigDecimal("50.0000"),
-                0, null, List.of(), NOW)));
+                0, null, List.of(), NOW);
+        CustomerDto customer = new CustomerDto(
+                500L, "SunPower Benelux B.V.", "https://sunpower.nl", "sunpower.nl",
+                "NL", "B", "INQUIRY", "EXHIBITION", "VIP", 10L, 100L,
+                false, false, NOW, NOW, null, NOW);
+        when(customerApi.lockCustomer(500L)).thenReturn(Optional.of(customer));
+        when(productApi.lockProducts(List.of(8001L))).thenReturn(Map.of(8001L, product));
     }
 
     @Test
@@ -128,8 +135,14 @@ class QuotationApplicationServiceTest {
                 List.of(new QuotationItemCommand(8001L, 100, new BigDecimal("58.00"), null))));
 
         assertThat(quoteId).isEqualTo(9801L);
-        verify(opportunityApi).validateOpportunityBelongsToCustomer(9501L, 500L);
+        // 先锁客户行、再锁商机行、最后锁产品行，然后才写报价单；新建路径不走不带锁的客户查询
+        InOrder lockOrder = inOrder(customerApi, opportunityApi, productApi, quotationRepository);
+        lockOrder.verify(customerApi).lockCustomer(500L);
+        lockOrder.verify(opportunityApi).validateOpportunityBelongsToCustomer(9501L, 500L);
+        lockOrder.verify(productApi).lockProducts(List.of(8001L));
+        lockOrder.verify(quotationRepository).create(any(), eq(10L), eq(NOW));
         verify(contactApi).validateContactBelongsToCustomer(600L, 500L);
+        verify(customerApi, never()).getCustomer(anyLong());
 
         ArgumentCaptor<Quotation> captor = ArgumentCaptor.forClass(Quotation.class);
         verify(quotationRepository).create(captor.capture(), eq(10L), eq(NOW));

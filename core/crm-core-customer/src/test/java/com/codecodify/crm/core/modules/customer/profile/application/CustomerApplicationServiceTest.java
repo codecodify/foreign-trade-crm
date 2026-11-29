@@ -3,6 +3,7 @@ package com.codecodify.crm.core.modules.customer.profile.application;
 import com.codecodify.crm.core.common.change.FieldChange;
 import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.modules.customer.CustomerErrorCodes;
+import com.codecodify.crm.core.modules.customer.api.CustomerReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.ContactView;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerCreateCommand;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerPageQuery;
@@ -10,7 +11,6 @@ import com.codecodify.crm.core.modules.customer.profile.application.dto.Customer
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerView;
 import com.codecodify.crm.core.modules.customer.profile.application.port.ContactQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerQueryPort;
-import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.Contact;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.Customer;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.CustomerLevel;

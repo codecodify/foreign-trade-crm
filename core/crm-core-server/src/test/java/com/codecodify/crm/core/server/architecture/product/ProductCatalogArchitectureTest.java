@@ -36,7 +36,7 @@ class ProductCatalogArchitectureTest {
     }
 
     @Test
-    void catalogApplicationDependsOnlyOnDomainPortsAndSystemApi() {
+    void catalogApplicationDependsOnlyOnDomainPortsAndApis() {
         classes().that().resideInAPackage(CATALOG + ".application..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".common",
@@ -45,6 +45,7 @@ class ProductCatalogArchitectureTest {
                                 CATEGORY + ".domain",
                                 CATEGORY + ".application.dto",
                                 CATEGORY + ".application.port",
+                                ROOT + ".modules.product.api",
                                 ROOT + ".modules.system.api",
                                 ROOT + ".modules.product.support.audit",
                                 ROOT + ".modules.product.support.transaction",

@@ -61,23 +61,43 @@ class QuotationAccessAuthorizer {
         return new OwnerAssignment(user.id(), dept.id());
     }
 
-    /** 校验关联客户存在且处于私海，并在指定了 opportunityId 或 contactId 时校验均归属同一客户。 */
-    CustomerDto validatePrivateCustomerAndRelations(
-            long customerId,
-            Long opportunityId,
-            Long contactId) {
+    /**
+     * 在当前写事务内对客户行加排他锁，并校验客户存在且处于私海（新建报价单时先锁客户行、再写报价单）。
+     * 客户不存在、已删除或在公海时都按“不可挂报价单”处理。
+     */
+    CustomerDto lockPrivateCustomer(long customerId) {
+        CustomerDto customer = customerApi.lockCustomer(customerId)
+                .orElseThrow(() -> new BusinessException(QuotationErrorCodes.QUOTATION_CUSTOMER_IN_POOL));
+        if (customer.ownerUserId() == null) {
+            throw new BusinessException(QuotationErrorCodes.QUOTATION_CUSTOMER_IN_POOL);
+        }
+        return customer;
+    }
+
+    /**
+     * 修改报价单时校验所属客户仍在私海。报价单的所属客户不可改动，且报价单还在时客户本就删不掉，
+     * 所以这里只做普通读取，不加客户行锁。
+     */
+    void validatePrivateCustomer(long customerId) {
         CustomerDto customer = customerApi.getCustomer(customerId)
                 .orElseThrow(() -> new BusinessException(QuotationErrorCodes.QUOTATION_CUSTOMER_IN_POOL));
         if (customer.ownerUserId() == null) {
             throw new BusinessException(QuotationErrorCodes.QUOTATION_CUSTOMER_IN_POOL);
         }
+    }
+
+    /** 指定了商机时加锁校验其归属指定客户（加锁顺序：客户在前、商机在后）。 */
+    void lockAndValidateOpportunityIfPresent(long customerId, Long opportunityId) {
         if (opportunityId != null) {
             opportunityApi.validateOpportunityBelongsToCustomer(opportunityId, customerId);
         }
+    }
+
+    /** 指定了 contactId 时校验该联系人归属指定客户。 */
+    void validateContactIfPresent(long customerId, Long contactId) {
         if (contactId != null) {
             contactApi.validateContactBelongsToCustomer(contactId, customerId);
         }
-        return customer;
     }
 
     void checkReadable(QuotationView quotation, String requiredPermission) {

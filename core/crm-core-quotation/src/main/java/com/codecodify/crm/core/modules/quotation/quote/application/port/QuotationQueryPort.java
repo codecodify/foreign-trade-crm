@@ -37,4 +37,13 @@ public interface QuotationQueryPort {
             LocalDate warningThresholdDate,
             int pageNo,
             int pageSize);
+
+    /** 加锁查询指定客户名下是否仍存在未删除的报价单（供删除客户前的关联检查使用）。 */
+    boolean existsActiveByCustomerIdForUpdate(long customerId);
+
+    /** 加锁查询指定商机是否仍被未删除的报价单引用（供删除商机前的关联检查使用）。 */
+    boolean existsActiveByOpportunityIdForUpdate(long opportunityId);
+
+    /** 加锁查询指定产品是否仍被未删除的报价单产品明细引用（供删除产品前的关联检查使用）。 */
+    boolean existsActiveItemByProductIdForUpdate(long productId);
 }

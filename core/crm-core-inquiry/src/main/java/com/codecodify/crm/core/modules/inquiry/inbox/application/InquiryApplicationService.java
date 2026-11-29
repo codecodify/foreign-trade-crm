@@ -277,16 +277,17 @@ public class InquiryApplicationService {
             throw new InvalidParameterException("customerId 必须大于 0");
         }
         writeTransactions.required(() -> {
-            Inquiry inquiry = inquiryRepository.lockById(id)
-                    .orElseThrow(() -> new BusinessException(InquiryErrorCodes.INQUIRY_NOT_FOUND));
-            accessAuthorizer.checkWritable(inquiry, PERM_INQUIRY_CONVERT);
-            inquiry.status().assertConvertible(inquiry.ownerUserId());
-
-            CustomerDto customer = customerApi.getCustomer(customerId)
+            // 加锁顺序：先锁客户行、再锁询盘行，与客户删除、合并（先锁客户行、再处理其名下询盘）保持一致，避免互相等锁
+            CustomerDto customer = customerApi.lockCustomer(customerId)
                     .orElseThrow(() -> new BusinessException(InquiryErrorCodes.INQUIRY_CUSTOMER_IN_POOL_CANNOT_LINK));
             if (customer.ownerUserId() == null) {
                 throw new BusinessException(InquiryErrorCodes.INQUIRY_CUSTOMER_IN_POOL_CANNOT_LINK);
             }
+
+            Inquiry inquiry = inquiryRepository.lockById(id)
+                    .orElseThrow(() -> new BusinessException(InquiryErrorCodes.INQUIRY_NOT_FOUND));
+            accessAuthorizer.checkWritable(inquiry, PERM_INQUIRY_CONVERT);
+            inquiry.status().assertConvertible(inquiry.ownerUserId());
 
             Instant now = clock.instant();
             customerApi.recordCustomerFollowUp(customerId, now);

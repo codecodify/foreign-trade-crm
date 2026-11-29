@@ -26,6 +26,7 @@ import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.
 import com.codecodify.crm.core.modules.lead.LeadModuleConfiguration;
 import com.codecodify.crm.core.modules.opportunity.OpportunityModuleConfiguration;
 import com.codecodify.crm.core.modules.opportunity.api.OpportunityApi;
+import com.codecodify.crm.core.modules.opportunity.api.OpportunityReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.port.OpportunityQueryPort;
 import com.codecodify.crm.core.modules.opportunity.pipeline.domain.repository.OpportunityRepository;
 import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityItemMapper;
@@ -43,6 +44,7 @@ import com.codecodify.crm.core.modules.lead.lead.domain.repository.LeadRepositor
 import com.codecodify.crm.core.modules.lead.lead.infrastructure.persistence.LeadMapper;
 import com.codecodify.crm.core.modules.product.ProductModuleConfiguration;
 import com.codecodify.crm.core.modules.product.api.ProductApi;
+import com.codecodify.crm.core.modules.product.api.ProductReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.product.catalog.application.port.ProductQueryPort;
 import com.codecodify.crm.core.modules.product.catalog.domain.repository.ProductRepository;
 import com.codecodify.crm.core.modules.product.catalog.infrastructure.persistence.ProductMapper;
@@ -53,6 +55,8 @@ import com.codecodify.crm.core.modules.product.category.domain.repository.Produc
 import com.codecodify.crm.core.modules.product.category.infrastructure.persistence.ProductCategoryMapper;
 import com.codecodify.crm.core.modules.customer.api.ContactApi;
 import com.codecodify.crm.core.modules.customer.api.CustomerApi;
+import com.codecodify.crm.core.modules.customer.api.CustomerHandoverParticipant;
+import com.codecodify.crm.core.modules.customer.api.CustomerReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.customer.dedup.application.port.CustomerBlacklistPort;
 import com.codecodify.crm.core.modules.customer.dedup.application.port.CustomerDedupQueryPort;
 import com.codecodify.crm.core.modules.customer.dedup.domain.repository.CustomerBlacklistRepository;
@@ -249,6 +253,22 @@ public final class RuntimeApplicationProbe {
             require(context.getBeansOfType(OpportunityApi.class).size() == 1, "OpportunityApi 必须唯一");
             require(context.getBeansOfType(QuotationApi.class).size() == 1, "QuotationApi 必须唯一");
             require(context.getBeansOfType(PricingCalculator.class).size() == 1, "PricingCalculator 必须唯一");
+            require(context.getBeansOfType(CustomerReferenceDeleteGuard.class).keySet().equals(Set.of(
+                            "activityCustomerReferenceDeleteGuard", "leadCustomerReferenceDeleteGuard",
+                            "inquiryCustomerReferenceDeleteGuard", "opportunityCustomerReferenceDeleteGuard",
+                            "quotationCustomerReferenceDeleteGuard")),
+                    "正式包必须由各引用方模块注册客户删除保护实现");
+            require(context.getBeansOfType(ProductReferenceDeleteGuard.class).keySet().equals(Set.of(
+                            "opportunityProductReferenceDeleteGuard", "quotationProductReferenceDeleteGuard")),
+                    "正式包必须由各引用方模块注册产品删除保护实现");
+            require(context.getBeansOfType(OpportunityReferenceDeleteGuard.class).keySet()
+                            .equals(Set.of("quotationOpportunityReferenceDeleteGuard")),
+                    "正式包必须由报价单模块注册商机删除保护实现");
+            require(context.getBeansOfType(CustomerHandoverParticipant.class).keySet().equals(Set.of(
+                            "activityCustomerHandoverAdapter", "opportunityCustomerHandoverParticipant",
+                            "quotationCustomerHandoverParticipant", "leadCustomerHandoverParticipant",
+                            "inquiryCustomerHandoverParticipant")),
+                    "正式包必须由各引用客户的模块注册客户合并级联参与者");
             require(context.containsBean("permission"), "必须注册名为 permission 的表达式 Bean");
             require(configuration.isMapUnderscoreToCamelCase(), "必须读取 application.yaml 的映射配置");
             require(configuration.isArgNameBasedConstructorAutoMapping(), "必须读取 record 构造映射配置");

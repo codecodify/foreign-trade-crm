@@ -32,6 +32,7 @@ import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
 import com.codecodify.crm.core.modules.system.api.user.UserApi;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -51,7 +52,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -109,7 +112,7 @@ class ActivityFollowUpTaskAndReminderServiceTest {
                 500L, "Rhine Industrial GmbH", "https://rhine.de", "rhine.de",
                 "DE", "B", "INQUIRY", "EXHIBITION", "VIP", 10L, 100L,
                 false, false, null, null, null, NOW.minus(Duration.ofDays(10)));
-        when(customerApi.getCustomer(500L)).thenReturn(Optional.of(privateCustomer));
+        when(customerApi.lockCustomer(500L)).thenReturn(Optional.of(privateCustomer));
         when(followUpRepository.create(any(), eq(10L), eq(NOW))).thenReturn(9001L);
 
         long id = followUpService.createFollowUp(new FollowUpCreateCommand(
@@ -118,6 +121,11 @@ class ActivityFollowUpTaskAndReminderServiceTest {
                 NOW, nextContact, true, null));
 
         assertThat(id).isEqualTo(9001L);
+        // 新增跟进先锁客户行、再写跟进记录；不走不带锁的客户查询
+        InOrder lockOrder = inOrder(customerApi, followUpRepository);
+        lockOrder.verify(customerApi).lockCustomer(500L);
+        lockOrder.verify(followUpRepository).create(any(), eq(10L), eq(NOW));
+        verify(customerApi, never()).getCustomer(anyLong());
         verify(contactApi).validateContactBelongsToCustomer(600L, 500L);
         verify(customerApi).recordCustomerFollowUp(500L, NOW, nextContact);
         verify(taskCreationPort).createNextFollowUpTask(
@@ -133,7 +141,7 @@ class ActivityFollowUpTaskAndReminderServiceTest {
                 501L, "Pool Customer Co", null, null,
                 "US", "C", "POTENTIAL", null, null, null, null,
                 false, false, null, null, null, NOW.minus(Duration.ofDays(20)));
-        when(customerApi.getCustomer(501L)).thenReturn(Optional.of(poolCustomer));
+        when(customerApi.lockCustomer(501L)).thenReturn(Optional.of(poolCustomer));
 
         assertThatThrownBy(() -> followUpService.createFollowUp(new FollowUpCreateCommand(
                 "customer", 501L, 501L, null, "EMAIL", "公海客户尝试写跟进",

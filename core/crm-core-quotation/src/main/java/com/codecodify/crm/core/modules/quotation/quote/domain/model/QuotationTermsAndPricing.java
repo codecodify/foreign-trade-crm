@@ -10,8 +10,8 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * 报价单商务条款、汇率快照与整单金额不可变值对象：
- * 内聚币种（{@code currency}）、单据汇率快照（{@code exchangeRate}，{@code DECIMAL(18,6)}）、
+ * 报价单商务条款、建单时汇率与整单金额不可变值对象：
+ * 内聚币种（{@code currency}）、单据汇率（{@code exchangeRate}，建单时锁定，{@code DECIMAL(18,6)}）、
  * 贸易术语（{@link TradeIncoterm}）、有效期（{@code validUntil}）、整单折扣百分比（{@code discountPercent}）、
  * 运费（{@code freightAmount}）、保险费（{@code insuranceAmount}）、
  * 产品货值小计（{@code itemsTotalAmount}）、报价总金额（{@code totalAmount}）与是否触发审批红线（{@code approvalRequired}）。
@@ -85,7 +85,7 @@ public record QuotationTermsAndPricing(
         }
         BigDecimal scaled = raw.setScale(RATE_SCALE, RoundingMode.HALF_UP);
         if (scaled.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new InvalidParameterException("exchangeRate 汇率快照必须大于 0");
+            throw new InvalidParameterException("exchangeRate 建单时汇率必须大于 0");
         }
         if (scaled.precision() - scaled.scale() > 12) {
             throw new InvalidParameterException("exchangeRate 整数位超出 DECIMAL(18,6) 上限");
