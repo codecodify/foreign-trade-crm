@@ -30,6 +30,13 @@ import com.codecodify.crm.core.modules.opportunity.pipeline.application.port.Opp
 import com.codecodify.crm.core.modules.opportunity.pipeline.domain.repository.OpportunityRepository;
 import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityItemMapper;
 import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityMapper;
+import com.codecodify.crm.core.modules.quotation.QuotationModuleConfiguration;
+import com.codecodify.crm.core.modules.quotation.api.PricingCalculator;
+import com.codecodify.crm.core.modules.quotation.api.QuotationApi;
+import com.codecodify.crm.core.modules.quotation.quote.application.port.QuotationQueryPort;
+import com.codecodify.crm.core.modules.quotation.quote.domain.repository.QuotationRepository;
+import com.codecodify.crm.core.modules.quotation.quote.infrastructure.persistence.QuotationItemMapper;
+import com.codecodify.crm.core.modules.quotation.quote.infrastructure.persistence.QuotationMapper;
 import com.codecodify.crm.core.modules.lead.api.LeadApi;
 import com.codecodify.crm.core.modules.lead.lead.application.port.LeadQueryPort;
 import com.codecodify.crm.core.modules.lead.lead.domain.repository.LeadRepository;
@@ -160,7 +167,8 @@ public final class RuntimeApplicationProbe {
                                     CustomerClaimLogMapper.class, FollowUpMapper.class, ActivityTaskMapper.class,
                                     ProductCategoryMapper.class, ProductMapper.class, ProductPriceTierMapper.class,
                                     LeadMapper.class, InquiryMapper.class,
-                                    OpportunityMapper.class, OpportunityItemMapper.class)),
+                                    OpportunityMapper.class, OpportunityItemMapper.class,
+                                    QuotationMapper.class, QuotationItemMapper.class)),
                     "正式包只注册各子域持久化 Mapper，不将领域仓储或应用端口当作 Mapper");
             require(!context.containsBean("deptRepository") && !context.containsBean("deptQueryPort"),
                     "正式包不得额外注册纯接口 Bean");
@@ -228,6 +236,9 @@ public final class RuntimeApplicationProbe {
             require(context.getBeansOfType(OpportunityRepository.class).keySet().equals(Set.of("opportunityPersistenceAdapter"))
                     && context.getBeansOfType(OpportunityQueryPort.class).keySet().equals(Set.of("opportunityPersistenceAdapter")),
                     "正式包必须只注册一个商机仓储与查询端口实现");
+            require(context.getBeansOfType(QuotationRepository.class).keySet().equals(Set.of("quotationPersistenceAdapter"))
+                    && context.getBeansOfType(QuotationQueryPort.class).keySet().equals(Set.of("quotationPersistenceAdapter")),
+                    "正式包必须只注册一个报价单仓储与查询端口实现");
             require(context.getBeansOfType(CustomerApi.class).size() == 1, "CustomerApi 必须唯一");
             require(context.getBeansOfType(ContactApi.class).size() == 1, "ContactApi 必须唯一");
             require(context.getBeansOfType(ActivityApi.class).size() == 1, "ActivityApi 必须唯一");
@@ -236,6 +247,8 @@ public final class RuntimeApplicationProbe {
             require(context.getBeansOfType(InquiryApi.class).size() == 1, "InquiryApi 必须唯一");
             require(context.getBeansOfType(InquiryClassifier.class).size() == 1, "InquiryClassifier 必须唯一");
             require(context.getBeansOfType(OpportunityApi.class).size() == 1, "OpportunityApi 必须唯一");
+            require(context.getBeansOfType(QuotationApi.class).size() == 1, "QuotationApi 必须唯一");
+            require(context.getBeansOfType(PricingCalculator.class).size() == 1, "PricingCalculator 必须唯一");
             require(context.containsBean("permission"), "必须注册名为 permission 的表达式 Bean");
             require(configuration.isMapUnderscoreToCamelCase(), "必须读取 application.yaml 的映射配置");
             require(configuration.isArgNameBasedConstructorAutoMapping(), "必须读取 record 构造映射配置");
@@ -261,9 +274,9 @@ public final class RuntimeApplicationProbe {
                 Set.of(SystemModuleConfiguration.class, CustomerModuleConfiguration.class,
                         ActivityModuleConfiguration.class, ProductModuleConfiguration.class,
                         LeadModuleConfiguration.class, InquiryModuleConfiguration.class,
-                        OpportunityModuleConfiguration.class, MybatisPlusConfiguration.class,
-                        WebErrorResponseHandler.class, MaskingResponseAdvice.class,
-                        SecurityConfiguration.class));
+                        OpportunityModuleConfiguration.class, QuotationModuleConfiguration.class,
+                        MybatisPlusConfiguration.class, WebErrorResponseHandler.class,
+                        MaskingResponseAdvice.class, SecurityConfiguration.class));
 
         ComponentScan customer = onlyComponentScan(CustomerModuleConfiguration.class);
         require(customer.value().length == 0 && customer.basePackages().length == 0
@@ -354,6 +367,19 @@ public final class RuntimeApplicationProbe {
                         && opportunityMappers.annotationClass() == Mapper.class && opportunityMappers.markerInterface() == Class.class,
                 "Opportunity Mapper 扫描必须仅锚定持久化包并按 Mapper 注解过滤");
 
+        ComponentScan quotation = onlyComponentScan(QuotationModuleConfiguration.class);
+        require(quotation.value().length == 0 && quotation.basePackages().length == 0
+                        && Arrays.equals(quotation.basePackageClasses(), new Class<?>[]{QuotationModuleConfiguration.class})
+                        && quotation.useDefaultFilters() && quotation.includeFilters().length == 0,
+                "Quotation 组件扫描必须仅锚定 QuotationModuleConfiguration 所在包");
+        require(hasTestExcludeFilter(quotation), "Quotation 必须保留 TypeExcludeFilter");
+        MapperScan quotationMappers = QuotationModuleConfiguration.class.getAnnotation(MapperScan.class);
+        require(quotationMappers != null && quotationMappers.value().length == 0 && quotationMappers.basePackages().length == 0
+                        && Arrays.equals(quotationMappers.basePackageClasses(),
+                                new Class<?>[]{QuotationMapper.class, QuotationItemMapper.class})
+                        && quotationMappers.annotationClass() == Mapper.class && quotationMappers.markerInterface() == Class.class,
+                "Quotation Mapper 扫描必须仅锚定持久化包并按 Mapper 注解过滤");
+
         ComponentScan system = onlyComponentScan(SystemModuleConfiguration.class);
         require(system.value().length == 0 && system.basePackages().length == 0
                         && Arrays.equals(system.basePackageClasses(), new Class<?>[]{SystemModuleConfiguration.class})
@@ -371,7 +397,8 @@ public final class RuntimeApplicationProbe {
         for (Class<?> type : Set.of(CrmCoreConfiguration.class, SystemModuleConfiguration.class,
                 CustomerModuleConfiguration.class, ActivityModuleConfiguration.class,
                 ProductModuleConfiguration.class, LeadModuleConfiguration.class,
-                InquiryModuleConfiguration.class, OpportunityModuleConfiguration.class)) {
+                InquiryModuleConfiguration.class, OpportunityModuleConfiguration.class,
+                QuotationModuleConfiguration.class)) {
             Configuration configuration = type.getAnnotation(Configuration.class);
             require(configuration != null && !configuration.proxyBeanMethods(), "模块配置不应代理 Bean 方法：" + type);
         }

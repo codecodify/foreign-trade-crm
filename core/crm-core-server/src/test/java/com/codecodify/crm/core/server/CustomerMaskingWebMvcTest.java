@@ -7,6 +7,7 @@ import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.
 import com.codecodify.crm.core.modules.lead.lead.infrastructure.persistence.LeadPersistenceAdapter;
 import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityPersistenceAdapter;
 import com.codecodify.crm.core.modules.product.catalog.infrastructure.persistence.ProductPersistenceAdapter;
+import com.codecodify.crm.core.modules.quotation.quote.infrastructure.persistence.QuotationPersistenceAdapter;
 import com.codecodify.crm.core.modules.product.category.infrastructure.persistence.ProductCategoryPersistenceAdapter;
 import com.codecodify.crm.core.modules.customer.dedup.infrastructure.persistence.CustomerBlacklistPersistenceAdapter;
 import com.codecodify.crm.core.modules.customer.pool.infrastructure.persistence.CustomerPoolPersistenceAdapter;
@@ -134,6 +135,8 @@ class CustomerMaskingWebMvcTest {
     InquiryPersistenceAdapter inquiryPersistence;
     @MockitoBean
     OpportunityPersistenceAdapter opportunityPersistence;
+    @MockitoBean
+    QuotationPersistenceAdapter quotationPersistence;
     @MockitoBean
     DataPermissionApi dataPermissionApi;
     @MockitoBean

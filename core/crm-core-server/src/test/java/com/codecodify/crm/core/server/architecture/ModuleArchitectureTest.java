@@ -34,9 +34,13 @@ class ModuleArchitectureTest {
             Map.entry("opportunity-api", Set.of("common")),
             Map.entry("opportunity", Set.of("opportunity-api", "customer-api", "product-api",
                     "activity-api", "system-api", "common")),
+            Map.entry("quotation-api", Set.of("common")),
+            Map.entry("quotation", Set.of("quotation-api", "opportunity-api", "customer-api",
+                    "product-api", "activity-api", "system-api", "common")),
             Map.entry("composition", Set.of("system", "system-api", "customer", "customer-api",
                     "activity", "activity-api", "product", "product-api", "lead", "lead-api",
-                    "inquiry", "inquiry-api", "opportunity", "opportunity-api", "common")),
+                    "inquiry", "inquiry-api", "opportunity", "opportunity-api",
+                    "quotation", "quotation-api", "common")),
             Map.entry("server", Set.of("composition")));
 
     @Test
@@ -94,6 +98,10 @@ class ModuleArchitectureTest {
                 .should().onlyDependOnClassesThat()
                 .resideInAnyPackage("java..", ROOT + ".common..", ROOT + ".modules.opportunity.api..")
                 .allowEmptyShould(true).check(PRODUCTION);
+        classes().that().resideInAPackage(ROOT + ".modules.quotation.api..")
+                .should().onlyDependOnClassesThat()
+                .resideInAnyPackage("java..", ROOT + ".common..", ROOT + ".modules.quotation.api..")
+                .allowEmptyShould(true).check(PRODUCTION);
     }
 
     private static String moduleOf(JavaClass type) {
@@ -112,6 +120,8 @@ class ModuleArchitectureTest {
         if (isInPackage(type, ROOT + ".modules.inquiry")) return "inquiry";
         if (isInPackage(type, ROOT + ".modules.opportunity.api")) return "opportunity-api";
         if (isInPackage(type, ROOT + ".modules.opportunity")) return "opportunity";
+        if (isInPackage(type, ROOT + ".modules.quotation.api")) return "quotation-api";
+        if (isInPackage(type, ROOT + ".modules.quotation")) return "quotation";
         if (isInPackage(type, ROOT + ".composition")) return "composition";
         if (isInPackage(type, ROOT + ".server")) return "server";
         throw new AssertionError("生产类型缺少模块归属：" + type.getName());

@@ -11,6 +11,8 @@ import com.codecodify.crm.core.modules.opportunity.OpportunityErrorCodes;
 import com.codecodify.crm.core.modules.opportunity.api.OpportunityApi;
 import com.codecodify.crm.core.modules.product.ProductErrorCodes;
 import com.codecodify.crm.core.modules.product.api.ProductApi;
+import com.codecodify.crm.core.modules.quotation.QuotationErrorCodes;
+import com.codecodify.crm.core.modules.quotation.api.QuotationApi;
 import com.codecodify.crm.core.modules.customer.api.ContactApi;
 import com.codecodify.crm.core.modules.customer.api.CustomerApi;
 import com.codecodify.crm.core.modules.customer.api.dto.ContactDto;
@@ -79,6 +81,8 @@ class CustomerIT {
     private InquiryApi inquiryApi;
     @Autowired
     private OpportunityApi opportunityApi;
+    @Autowired
+    private QuotationApi quotationApi;
     @Autowired
     private DataPermissionApi dataPermissionApi;
 
@@ -2099,6 +2103,282 @@ class CustomerIT {
                 .isPresent()
                 .get()
                 .satisfies(dto -> assertThat(dto.ownerUserId()).isEqualTo(sales2.id()));
+    }
+
+    @Test
+    void quotationTierPricingFloorPriceApprovalRejectReopenExpiringReminderAndPiConversionWorkInRealDatabase() throws Exception {
+        jdbcTemplate.update("DELETE FROM crm_quotation_item");
+        jdbcTemplate.update("DELETE FROM crm_quotation");
+        jdbcTemplate.update("DELETE FROM crm_opportunity_item");
+        jdbcTemplate.update("DELETE FROM crm_opportunity");
+        jdbcTemplate.update("DELETE FROM crm_product_price_tier");
+        jdbcTemplate.update("DELETE FROM crm_product");
+        jdbcTemplate.update("DELETE FROM crm_product_category");
+        jdbcTemplate.update("DELETE FROM crm_contact");
+        jdbcTemplate.update("DELETE FROM crm_customer");
+
+        // 1. 验证 V25 迁移菜单与按钮权限种子（id = 94..102）
+        Integer v25Menus = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_menu WHERE id BETWEEN 94 AND 102 AND deleted_millis = 0",
+                Integer.class);
+        assertThat(v25Menus).isEqualTo(9);
+
+        long quoteDept = createDept("地中海报价事业部", 100L);
+        StaffAccount manager = createStaff("qt_mgr", "报价主管", quoteDept, List.of(2L));
+        StaffAccount sales = createStaff("qt_sales", "报价业务员", quoteDept, List.of(3L));
+
+        // 2. 准备产品（基准价 70.00，底价 60.00，成本价 50.00；200+ 件阶梯价 62.00）、私海客户与商机
+        String catJson = mvc.perform(post("/admin-api/product/category/create")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"parentId": "0", "name": "储能逆变器", "code": "HYBRID-INV", "sort": 1}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long catId = Long.parseLong(JsonPath.read(catJson, "$.id"));
+
+        String prodJson = mvc.perform(post("/admin-api/product/create")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sku": "INV-5KW-EU",
+                                  "name": "5kW 欧洲标准混合逆变器",
+                                  "categoryId": "%d",
+                                  "unit": "SET",
+                                  "moq": 20,
+                                  "currency": "USD",
+                                  "basePrice": 70.00,
+                                  "floorPrice": 60.00,
+                                  "costPrice": 50.00,
+                                  "priceTiers": [
+                                    {"minQuantity": 20, "maxQuantity": 199, "unitPrice": 66.00},
+                                    {"minQuantity": 200, "maxQuantity": null, "unitPrice": 62.00}
+                                  ]
+                                }
+                                """.formatted(catId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long productId = Long.parseLong(JsonPath.read(prodJson, "$.id"));
+
+        String custJson = mvc.perform(post("/admin-api/customer/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Mediterranean Solar S.p.A.",
+                                  "website": "https://medsolar.it",
+                                  "countryCode": "IT",
+                                  "initialContact": {
+                                    "name": "Marco Rossi",
+                                    "email": "marco@medsolar.it"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long customerId = Long.parseLong(JsonPath.read(custJson, "$.id"));
+        long contactId = contactApi.getContactsByCustomerId(customerId).getFirst().id();
+
+        String oppJson = mvc.perform(post("/admin-api/opportunity/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "意大利米兰 200 台逆变器采购商机",
+                                  "customerId": "%d",
+                                  "contactId": "%d"
+                                }
+                                """.formatted(customerId, contactId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long oppId = Long.parseLong(JsonPath.read(oppJson, "$.id"));
+
+        // 3. 场景一：正常按 200 台阶梯价（62.00 >= 底价 60.00）新建报价单 -> approvalRequired = false，提交后直接免审进入已批准（status = 2）
+        String q1Json = mvc.perform(post("/admin-api/quotation/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "quoteNo": "qt-it-2026-01",
+                                  "customerId": "%d",
+                                  "opportunityId": "%d",
+                                  "contactId": "%d",
+                                  "currency": "USD",
+                                  "exchangeRate": 7.190000,
+                                  "incoterm": "CIF",
+                                  "freightAmount": 300.00,
+                                  "insuranceAmount": 50.00,
+                                  "items": [
+                                    {"productId": "%d", "quantity": 200}
+                                  ]
+                                }
+                                """.formatted(customerId, oppId, contactId, productId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long q1Id = Long.parseLong(JsonPath.read(q1Json, "$.id"));
+
+        mvc.perform(post("/admin-api/quotation/submit")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(q1Id)))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/admin-api/quotation/get")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(q1Id)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quoteNo").value("QT-IT-2026-01"))
+                .andExpect(jsonPath("$.approvalRequired").value(false))
+                .andExpect(jsonPath("$.status").value(2))
+                .andExpect(jsonPath("$.itemsTotalAmount").value(12400.0))
+                .andExpect(jsonPath("$.totalAmount").value(12750.0));
+
+        // 4. 场景二：业务员拟报单价 58.00（低于底价 60.00） -> approvalRequired = true，提交后进入待审批（status = 1）
+        String q2Json = mvc.perform(post("/admin-api/quotation/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "quoteNo": "qt-it-2026-02",
+                                  "customerId": "%d",
+                                  "opportunityId": "%d",
+                                  "contactId": "%d",
+                                  "currency": "USD",
+                                  "exchangeRate": 7.190000,
+                                  "incoterm": "FOB",
+                                  "items": [
+                                    {"productId": "%d", "quantity": 100, "unitPrice": 58.00}
+                                  ]
+                                }
+                                """.formatted(customerId, oppId, contactId, productId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long q2Id = Long.parseLong(JsonPath.read(q2Json, "$.id"));
+
+        mvc.perform(post("/admin-api/quotation/submit")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(q2Id)))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/admin-api/quotation/get")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(q2Id)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.approvalRequired").value(true))
+                .andExpect(jsonPath("$.status").value(1))
+                .andExpect(jsonPath("$.items[0].belowFloorPrice").value(true));
+
+        // 待审批状态禁止直接发送或转 PI；普通业务员无审批权限（403）
+        mvc.perform(post("/admin-api/quotation/send")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(q2Id)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(
+                        QuotationErrorCodes.QUOTATION_NOT_APPROVED_CANNOT_SEND_OR_CONFIRM.code()));
+
+        mvc.perform(post("/admin-api/quotation/approve")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(q2Id)))
+                .andExpect(status().isForbidden());
+
+        // 主管先驳回（status = 3），业务员修改价格并重新提交，主管审批通过（status = 2）
+        mvc.perform(post("/admin-api/quotation/reject")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d", "rejectReason": "请补充年度框架协议说明"}
+                                """.formatted(q2Id)))
+                .andExpect(status().isOk());
+
+        mvc.perform(put("/admin-api/quotation/update")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "id": "%d",
+                                  "opportunityId": "%d",
+                                  "contactId": "%d",
+                                  "incoterm": "FOB",
+                                  "remark": "已附客户年度 1000 台框架承诺函",
+                                  "items": [
+                                    {"productId": "%d", "quantity": 100, "unitPrice": 58.50}
+                                  ]
+                                }
+                                """.formatted(q2Id, oppId, contactId, productId)))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/quotation/submit")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(q2Id)))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/quotation/approve")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(q2Id)))
+                .andExpect(status().isOk());
+
+        // 5. 有效期不足 7 天时触发提醒中心 QUOTATION_EXPIRING；转形式发票（PI）后锁定为 status = 6
+        jdbcTemplate.update(
+                "UPDATE crm_quotation SET valid_until = DATE_ADD(UTC_DATE(), INTERVAL 2 DAY) WHERE id = ?",
+                q2Id);
+
+        mvc.perform(get("/admin-api/activity/reminder/summary")
+                        .header("Authorization", "Bearer " + sales.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countsByType.QUOTATION_EXPIRING").value(1));
+
+        mvc.perform(post("/admin-api/quotation/send")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(q2Id)))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/quotation/confirm")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(q2Id)))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/quotation/convert-to-pi")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(q2Id)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.piNo").value("PI-QT-IT-2026-02"));
+
+        assertThat(quotationApi.getQuotation(q2Id))
+                .isPresent()
+                .get()
+                .satisfies(dto -> {
+                    assertThat(dto.status()).isEqualTo(6);
+                    assertThat(dto.piNo()).isEqualTo("PI-QT-IT-2026-02");
+                    assertThat(dto.exchangeRate()).isEqualByComparingTo("7.190000");
+                });
     }
 
     private void assertPageCustomerIds(String token, String sceneType, List<Long> expectedIds) throws Exception {

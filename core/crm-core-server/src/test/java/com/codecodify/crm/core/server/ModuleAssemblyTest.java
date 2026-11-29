@@ -32,6 +32,14 @@ import com.codecodify.crm.core.modules.opportunity.pipeline.domain.repository.Op
 import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityItemMapper;
 import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityMapper;
 import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityPersistenceAdapter;
+import com.codecodify.crm.core.modules.quotation.QuotationModuleConfiguration;
+import com.codecodify.crm.core.modules.quotation.api.PricingCalculator;
+import com.codecodify.crm.core.modules.quotation.api.QuotationApi;
+import com.codecodify.crm.core.modules.quotation.quote.application.port.QuotationQueryPort;
+import com.codecodify.crm.core.modules.quotation.quote.domain.repository.QuotationRepository;
+import com.codecodify.crm.core.modules.quotation.quote.infrastructure.persistence.QuotationItemMapper;
+import com.codecodify.crm.core.modules.quotation.quote.infrastructure.persistence.QuotationMapper;
+import com.codecodify.crm.core.modules.quotation.quote.infrastructure.persistence.QuotationPersistenceAdapter;
 import com.codecodify.crm.core.modules.lead.api.LeadApi;
 import com.codecodify.crm.core.modules.lead.lead.application.port.LeadQueryPort;
 import com.codecodify.crm.core.modules.lead.lead.domain.repository.LeadRepository;
@@ -142,6 +150,7 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(LeadModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(InquiryModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(OpportunityModuleConfiguration.class)).hasSize(1);
+        assertThat(context.getBeansOfType(QuotationModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(DataSource.class)).hasSize(1);
         assertThat(context.containsBean("unselectedMarker")).isFalse();
         assertThat(context.getBeansOfType(MybatisPlusInterceptor.class)).hasSize(1);
@@ -227,7 +236,8 @@ class ModuleAssemblyTest {
                         FollowUpMapper.class, ActivityTaskMapper.class,
                         ProductCategoryMapper.class, ProductMapper.class, ProductPriceTierMapper.class,
                         LeadMapper.class, InquiryMapper.class,
-                        OpportunityMapper.class, OpportunityItemMapper.class);
+                        OpportunityMapper.class, OpportunityItemMapper.class,
+                        QuotationMapper.class, QuotationItemMapper.class);
         assertThat(context.getBean(HikariDataSource.class).isRunning()).isFalse();
     }
 
@@ -335,6 +345,13 @@ class ModuleAssemblyTest {
                 .containsOnlyKeys("opportunityPersistenceAdapter");
         assertThat(context.getBean(OpportunityRepository.class)).isSameAs(opportunityAdapter);
         assertThat(context.getBean(OpportunityQueryPort.class)).isSameAs(opportunityAdapter);
+        var quotationAdapter = context.getBean(QuotationPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(QuotationRepository.class))
+                .containsOnlyKeys("quotationPersistenceAdapter");
+        assertThat(context.getBeansOfType(QuotationQueryPort.class))
+                .containsOnlyKeys("quotationPersistenceAdapter");
+        assertThat(context.getBean(QuotationRepository.class)).isSameAs(quotationAdapter);
+        assertThat(context.getBean(QuotationQueryPort.class)).isSameAs(quotationAdapter);
         assertThat(context.getBeansOfType(CustomerApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(ContactApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(ActivityApi.class)).hasSize(1);
@@ -343,6 +360,8 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(InquiryApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(InquiryClassifier.class)).hasSize(1);
         assertThat(context.getBeansOfType(OpportunityApi.class)).hasSize(1);
+        assertThat(context.getBeansOfType(QuotationApi.class)).hasSize(1);
+        assertThat(context.getBeansOfType(PricingCalculator.class)).hasSize(1);
         assertThat(context.containsBean("permission")).isTrue();
     }
 }

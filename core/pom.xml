@@ -31,6 +31,8 @@
         <module>crm-core-inquiry</module>
         <module>crm-core-opportunity-api</module>
         <module>crm-core-opportunity</module>
+        <module>crm-core-quotation-api</module>
+        <module>crm-core-quotation</module>
         <module>crm-core-composition</module>
         <module>crm-core-server</module>
     </modules>
@@ -116,6 +118,16 @@
             <dependency>
                 <groupId>com.codecodify.crm</groupId>
                 <artifactId>crm-core-opportunity</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.codecodify.crm</groupId>
+                <artifactId>crm-core-quotation-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.codecodify.crm</groupId>
+                <artifactId>crm-core-quotation</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

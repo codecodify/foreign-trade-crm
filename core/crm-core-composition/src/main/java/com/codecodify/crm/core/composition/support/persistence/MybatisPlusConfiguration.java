@@ -9,6 +9,7 @@ import com.codecodify.crm.core.modules.customer.profile.infrastructure.persisten
 import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.InquiryMapper;
 import com.codecodify.crm.core.modules.lead.lead.infrastructure.persistence.LeadMapper;
 import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityMapper;
+import com.codecodify.crm.core.modules.quotation.quote.infrastructure.persistence.QuotationMapper;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration.TableDataPermissionRule;
 import org.springframework.context.annotation.Bean;
@@ -271,5 +272,41 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 opportunityMapper + ".logicalDeleteWithAudit",
                 "按主键逻辑删除单条商机，调用前已加行锁并由应用层完成 DataPermissionApi 写权限与下游引用校验");
+
+        queryConfiguration.registerTableRule(new TableDataPermissionRule(
+                "crm_quotation",
+                "quotation",
+                "id",
+                "dept_id",
+                "owner_user_id",
+                "quotation:quotation:query"));
+        queryConfiguration.exemptTable(
+                "crm_quotation_item",
+                "报价单产品明细子表通过 quotation_id 归属主表 crm_quotation，由应用层先对所属报价单执行读写数据权限校验后访问");
+        String quotationMapper = QuotationMapper.class.getName();
+        queryConfiguration.exemptStatement(
+                quotationMapper + ".selectRawById",
+                "按主键读取单条报价单，由应用层区分不存在与 DataPermissionApi 读权限校验，以及跨模块 QuotationApi 查询");
+        queryConfiguration.exemptStatement(
+                quotationMapper + ".selectByIdForUpdate",
+                "按主键加行锁读取单条报价单，由应用层区分不存在与 DataPermissionApi 写权限校验");
+        queryConfiguration.exemptStatement(
+                quotationMapper + ".update",
+                "按主键更新已加行锁的报价单，调用前已由应用层按具体动作（update/submit/approve/reject/withdraw/send/confirm/convertToPi）完成 DataPermissionApi 写权限校验");
+        queryConfiguration.exemptStatement(
+                quotationMapper + ".transferByCustomer",
+                "客户转移事务内级联移交该客户名下原负责人的报价单，调用前已由客户转移服务完成转移权限校验");
+        queryConfiguration.exemptStatement(
+                quotationMapper + ".rebindCustomerQuotations",
+                "主管客户合并事务内将被合并源客户的报价单归并至保留主客户，调用前已由客户合并服务完成合并权限校验");
+        queryConfiguration.exemptStatement(
+                quotationMapper + ".countExpiringByOwner",
+                "按明确负责人 ID 统计本人名下即将到期或已过期报价单数量，仅供提醒中心查询当前登录用户本人提醒使用");
+        queryConfiguration.exemptStatement(
+                quotationMapper + ".selectExpiringByOwner",
+                "按明确负责人 ID 分页查询本人名下即将到期或已过期报价单明细，仅供提醒中心查询当前登录用户本人提醒使用");
+        queryConfiguration.exemptStatement(
+                quotationMapper + ".logicalDeleteWithAudit",
+                "按主键逻辑删除单条草稿或已驳回报价单，调用前已加行锁并由应用层完成 DataPermissionApi 写权限与状态校验");
     }
 }

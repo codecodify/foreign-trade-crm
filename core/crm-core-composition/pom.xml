@@ -65,6 +65,14 @@
             <artifactId>crm-core-opportunity</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.codecodify.crm</groupId>
+            <artifactId>crm-core-quotation-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.codecodify.crm</groupId>
+            <artifactId>crm-core-quotation</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-context</artifactId>
         </dependency>
