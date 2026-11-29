@@ -47,11 +47,20 @@ import com.codecodify.crm.core.modules.quotation.quote.infrastructure.persistenc
 import com.codecodify.crm.core.modules.quotation.quote.infrastructure.persistence.QuotationPersistenceAdapter;
 import com.codecodify.crm.core.modules.order.OrderModuleConfiguration;
 import com.codecodify.crm.core.modules.order.api.OrderApi;
+import com.codecodify.crm.core.modules.order.api.OrderReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.order.contract.application.port.OrderQueryPort;
 import com.codecodify.crm.core.modules.order.contract.domain.repository.OrderRepository;
 import com.codecodify.crm.core.modules.order.contract.infrastructure.persistence.OrderItemMapper;
 import com.codecodify.crm.core.modules.order.contract.infrastructure.persistence.OrderMapper;
 import com.codecodify.crm.core.modules.order.contract.infrastructure.persistence.OrderPersistenceAdapter;
+import com.codecodify.crm.core.modules.receipt.ReceiptModuleConfiguration;
+import com.codecodify.crm.core.modules.receipt.api.ReceiptApi;
+import com.codecodify.crm.core.modules.receipt.payment.application.port.ReceiptQueryPort;
+import com.codecodify.crm.core.modules.receipt.payment.domain.repository.ReceiptPlanRepository;
+import com.codecodify.crm.core.modules.receipt.payment.domain.repository.ReceiptRepository;
+import com.codecodify.crm.core.modules.receipt.payment.infrastructure.persistence.ReceiptMapper;
+import com.codecodify.crm.core.modules.receipt.payment.infrastructure.persistence.ReceiptPersistenceAdapter;
+import com.codecodify.crm.core.modules.receipt.payment.infrastructure.persistence.ReceiptPlanMapper;
 import com.codecodify.crm.core.modules.lead.api.LeadApi;
 import com.codecodify.crm.core.modules.lead.lead.application.port.LeadQueryPort;
 import com.codecodify.crm.core.modules.lead.lead.domain.repository.LeadRepository;
@@ -167,6 +176,7 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(OpportunityModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(QuotationModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(OrderModuleConfiguration.class)).hasSize(1);
+        assertThat(context.getBeansOfType(ReceiptModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(DataSource.class)).hasSize(1);
         assertThat(context.containsBean("unselectedMarker")).isFalse();
         assertThat(context.getBeansOfType(MybatisPlusInterceptor.class)).hasSize(1);
@@ -254,7 +264,8 @@ class ModuleAssemblyTest {
                         LeadMapper.class, InquiryMapper.class,
                         OpportunityMapper.class, OpportunityItemMapper.class,
                         QuotationMapper.class, QuotationItemMapper.class,
-                        OrderMapper.class, OrderItemMapper.class);
+                        OrderMapper.class, OrderItemMapper.class,
+                        ReceiptPlanMapper.class, ReceiptMapper.class);
         assertThat(context.getBean(HikariDataSource.class).isRunning()).isFalse();
     }
 
@@ -376,6 +387,16 @@ class ModuleAssemblyTest {
                 .containsOnlyKeys("orderPersistenceAdapter");
         assertThat(context.getBean(OrderRepository.class)).isSameAs(orderAdapter);
         assertThat(context.getBean(OrderQueryPort.class)).isSameAs(orderAdapter);
+        var receiptAdapter = context.getBean(ReceiptPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(ReceiptPlanRepository.class))
+                .containsOnlyKeys("receiptPersistenceAdapter");
+        assertThat(context.getBeansOfType(ReceiptRepository.class))
+                .containsOnlyKeys("receiptPersistenceAdapter");
+        assertThat(context.getBeansOfType(ReceiptQueryPort.class))
+                .containsOnlyKeys("receiptPersistenceAdapter");
+        assertThat(context.getBean(ReceiptPlanRepository.class)).isSameAs(receiptAdapter);
+        assertThat(context.getBean(ReceiptRepository.class)).isSameAs(receiptAdapter);
+        assertThat(context.getBean(ReceiptQueryPort.class)).isSameAs(receiptAdapter);
         assertThat(context.getBeansOfType(CustomerApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(ContactApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(ActivityApi.class)).hasSize(1);
@@ -387,16 +408,18 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(QuotationApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(PricingCalculator.class)).hasSize(1);
         assertThat(context.getBeansOfType(OrderApi.class)).hasSize(1);
+        assertThat(context.getBeansOfType(ReceiptApi.class)).hasSize(1);
         assertThat(context.containsBean("permission")).isTrue();
     }
 
     @Test
     void referenceDeleteGuardsAreRegisteredByEveryReferencingModuleAndExemptFromRowLevelFiltering() {
-        // 每个在数据里引用客户、产品、线索、商机或报价单的模块都要登记自己的删除保护实现；少一个就能删掉仍被引用的数据。
+        // 每个在数据里引用客户、产品、线索、商机、报价单或销售订单的模块都要登记自己的删除保护实现；少一个就能删掉仍被引用的数据。
         assertThat(context.getBeansOfType(CustomerReferenceDeleteGuard.class))
                 .containsOnlyKeys("activityCustomerReferenceDeleteGuard", "leadCustomerReferenceDeleteGuard",
                         "inquiryCustomerReferenceDeleteGuard", "opportunityCustomerReferenceDeleteGuard",
-                        "quotationCustomerReferenceDeleteGuard", "orderCustomerReferenceDeleteGuard");
+                        "quotationCustomerReferenceDeleteGuard", "orderCustomerReferenceDeleteGuard",
+                        "receiptCustomerReferenceDeleteGuard");
         assertThat(context.getBeansOfType(ProductReferenceDeleteGuard.class))
                 .containsOnlyKeys("inquiryProductReferenceDeleteGuard",
                         "opportunityProductReferenceDeleteGuard",
@@ -409,6 +432,8 @@ class ModuleAssemblyTest {
                         "orderOpportunityReferenceDeleteGuard");
         assertThat(context.getBeansOfType(QuotationReferenceDeleteGuard.class))
                 .containsOnlyKeys("orderQuotationReferenceDeleteGuard");
+        assertThat(context.getBeansOfType(OrderReferenceDeleteGuard.class))
+                .containsOnlyKeys("receiptOrderReferenceDeleteGuard");
 
         // 受数据权限保护的表上，保护语句若未登记豁免，会被按当前操作人的行级范围过滤，
         // 漏掉他人名下的引用后放行删除，所以逐条确认语句存在且已豁免。
@@ -426,7 +451,11 @@ class ModuleAssemblyTest {
                 QuotationMapper.class.getName() + ".selectActiveIdByOpportunityIdForUpdate",
                 OrderMapper.class.getName() + ".selectActiveIdByCustomerIdForUpdate",
                 OrderMapper.class.getName() + ".selectActiveIdByOpportunityIdForUpdate",
-                OrderMapper.class.getName() + ".selectActiveIdByQuotationIdForUpdate")) {
+                OrderMapper.class.getName() + ".selectActiveIdByQuotationIdForUpdate",
+                ReceiptPlanMapper.class.getName() + ".selectActiveIdByCustomerIdForUpdate",
+                ReceiptPlanMapper.class.getName() + ".selectActiveIdByOrderIdForUpdate",
+                ReceiptMapper.class.getName() + ".selectActiveIdByCustomerIdForUpdate",
+                ReceiptMapper.class.getName() + ".selectActiveIdByOrderIdForUpdate")) {
             assertThat(mappedStatements.hasStatement(statementId))
                     .as("删除保护语句必须存在：%s", statementId).isTrue();
             assertThat(queryConfiguration.isStatementExempted(statementId))
@@ -440,14 +469,17 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(CustomerHandoverParticipant.class))
                 .containsOnlyKeys("activityCustomerHandoverAdapter", "opportunityCustomerHandoverParticipant",
                         "quotationCustomerHandoverParticipant", "leadCustomerHandoverParticipant",
-                        "inquiryCustomerHandoverParticipant", "orderCustomerHandoverParticipant");
+                        "inquiryCustomerHandoverParticipant", "orderCustomerHandoverParticipant",
+                        "receiptCustomerHandoverParticipant");
 
         var queryConfiguration = context.getBean(DataPermissionQueryConfiguration.class);
         var mappedStatements = context.getBean(SqlSessionFactory.class).getConfiguration();
         for (String statementId : List.of(
                 LeadMapper.class.getName() + ".rebindCustomerLeads",
                 InquiryMapper.class.getName() + ".rebindCustomerInquiries",
-                OrderMapper.class.getName() + ".rebindCustomerOrders")) {
+                OrderMapper.class.getName() + ".rebindCustomerOrders",
+                ReceiptPlanMapper.class.getName() + ".rebindCustomerPlans",
+                ReceiptMapper.class.getName() + ".rebindCustomerReceipts")) {
             assertThat(mappedStatements.hasStatement(statementId))
                     .as("客户合并的归并语句必须存在：%s", statementId).isTrue();
             assertThat(queryConfiguration.isStatementExempted(statementId))

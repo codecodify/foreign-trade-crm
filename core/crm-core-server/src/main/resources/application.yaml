@@ -9,7 +9,7 @@ spring:
     init:
       mode: never
   flyway:
-    locations: classpath:db/migration/system,classpath:db/migration/customer,classpath:db/migration/activity,classpath:db/migration/product,classpath:db/migration/lead,classpath:db/migration/inquiry,classpath:db/migration/opportunity,classpath:db/migration/quotation,classpath:db/migration/order
+    locations: classpath:db/migration/system,classpath:db/migration/customer,classpath:db/migration/activity,classpath:db/migration/product,classpath:db/migration/lead,classpath:db/migration/inquiry,classpath:db/migration/opportunity,classpath:db/migration/quotation,classpath:db/migration/order,classpath:db/migration/receipt
 
 server:
   forward-headers-strategy: native

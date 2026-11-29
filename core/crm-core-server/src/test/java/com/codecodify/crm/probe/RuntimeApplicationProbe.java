@@ -42,10 +42,18 @@ import com.codecodify.crm.core.modules.quotation.quote.infrastructure.persistenc
 import com.codecodify.crm.core.modules.quotation.quote.infrastructure.persistence.QuotationMapper;
 import com.codecodify.crm.core.modules.order.OrderModuleConfiguration;
 import com.codecodify.crm.core.modules.order.api.OrderApi;
+import com.codecodify.crm.core.modules.order.api.OrderReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.order.contract.application.port.OrderQueryPort;
 import com.codecodify.crm.core.modules.order.contract.domain.repository.OrderRepository;
 import com.codecodify.crm.core.modules.order.contract.infrastructure.persistence.OrderItemMapper;
 import com.codecodify.crm.core.modules.order.contract.infrastructure.persistence.OrderMapper;
+import com.codecodify.crm.core.modules.receipt.ReceiptModuleConfiguration;
+import com.codecodify.crm.core.modules.receipt.api.ReceiptApi;
+import com.codecodify.crm.core.modules.receipt.payment.application.port.ReceiptQueryPort;
+import com.codecodify.crm.core.modules.receipt.payment.domain.repository.ReceiptPlanRepository;
+import com.codecodify.crm.core.modules.receipt.payment.domain.repository.ReceiptRepository;
+import com.codecodify.crm.core.modules.receipt.payment.infrastructure.persistence.ReceiptMapper;
+import com.codecodify.crm.core.modules.receipt.payment.infrastructure.persistence.ReceiptPlanMapper;
 import com.codecodify.crm.core.modules.lead.api.LeadApi;
 import com.codecodify.crm.core.modules.lead.lead.application.port.LeadQueryPort;
 import com.codecodify.crm.core.modules.lead.lead.domain.repository.LeadRepository;
@@ -181,7 +189,8 @@ public final class RuntimeApplicationProbe {
                                     LeadMapper.class, InquiryMapper.class,
                                     OpportunityMapper.class, OpportunityItemMapper.class,
                                     QuotationMapper.class, QuotationItemMapper.class,
-                                    OrderMapper.class, OrderItemMapper.class)),
+                                    OrderMapper.class, OrderItemMapper.class,
+                                    ReceiptPlanMapper.class, ReceiptMapper.class)),
                     "正式包只注册各子域持久化 Mapper，不将领域仓储或应用端口当作 Mapper");
             require(!context.containsBean("deptRepository") && !context.containsBean("deptQueryPort"),
                     "正式包不得额外注册纯接口 Bean");
@@ -255,6 +264,10 @@ public final class RuntimeApplicationProbe {
             require(context.getBeansOfType(OrderRepository.class).keySet().equals(Set.of("orderPersistenceAdapter"))
                     && context.getBeansOfType(OrderQueryPort.class).keySet().equals(Set.of("orderPersistenceAdapter")),
                     "正式包必须只注册一个销售订单仓储与查询端口实现");
+            require(context.getBeansOfType(ReceiptPlanRepository.class).keySet().equals(Set.of("receiptPersistenceAdapter"))
+                    && context.getBeansOfType(ReceiptRepository.class).keySet().equals(Set.of("receiptPersistenceAdapter"))
+                    && context.getBeansOfType(ReceiptQueryPort.class).keySet().equals(Set.of("receiptPersistenceAdapter")),
+                    "正式包必须只注册一个回款与回款计划仓储及查询端口实现");
             require(context.getBeansOfType(CustomerApi.class).size() == 1, "CustomerApi 必须唯一");
             require(context.getBeansOfType(ContactApi.class).size() == 1, "ContactApi 必须唯一");
             require(context.getBeansOfType(ActivityApi.class).size() == 1, "ActivityApi 必须唯一");
@@ -266,10 +279,12 @@ public final class RuntimeApplicationProbe {
             require(context.getBeansOfType(QuotationApi.class).size() == 1, "QuotationApi 必须唯一");
             require(context.getBeansOfType(PricingCalculator.class).size() == 1, "PricingCalculator 必须唯一");
             require(context.getBeansOfType(OrderApi.class).size() == 1, "OrderApi 必须唯一");
+            require(context.getBeansOfType(ReceiptApi.class).size() == 1, "ReceiptApi 必须唯一");
             require(context.getBeansOfType(CustomerReferenceDeleteGuard.class).keySet().equals(Set.of(
                             "activityCustomerReferenceDeleteGuard", "leadCustomerReferenceDeleteGuard",
                             "inquiryCustomerReferenceDeleteGuard", "opportunityCustomerReferenceDeleteGuard",
-                            "quotationCustomerReferenceDeleteGuard", "orderCustomerReferenceDeleteGuard")),
+                            "quotationCustomerReferenceDeleteGuard", "orderCustomerReferenceDeleteGuard",
+                            "receiptCustomerReferenceDeleteGuard")),
                     "正式包必须由各引用方模块注册客户删除保护实现");
             require(context.getBeansOfType(ProductReferenceDeleteGuard.class).keySet().equals(Set.of(
                             "inquiryProductReferenceDeleteGuard",
@@ -286,10 +301,14 @@ public final class RuntimeApplicationProbe {
             require(context.getBeansOfType(QuotationReferenceDeleteGuard.class).keySet()
                             .equals(Set.of("orderQuotationReferenceDeleteGuard")),
                     "正式包必须由订单模块注册报价单删除保护实现");
+            require(context.getBeansOfType(OrderReferenceDeleteGuard.class).keySet()
+                            .equals(Set.of("receiptOrderReferenceDeleteGuard")),
+                    "正式包必须由回款模块注册销售订单删除保护实现");
             require(context.getBeansOfType(CustomerHandoverParticipant.class).keySet().equals(Set.of(
                             "activityCustomerHandoverAdapter", "opportunityCustomerHandoverParticipant",
                             "quotationCustomerHandoverParticipant", "leadCustomerHandoverParticipant",
-                            "inquiryCustomerHandoverParticipant", "orderCustomerHandoverParticipant")),
+                            "inquiryCustomerHandoverParticipant", "orderCustomerHandoverParticipant",
+                            "receiptCustomerHandoverParticipant")),
                     "正式包必须由各引用客户的模块注册客户合并级联参与者");
             require(context.containsBean("permission"), "必须注册名为 permission 的表达式 Bean");
             require(configuration.isMapUnderscoreToCamelCase(), "必须读取 application.yaml 的映射配置");
@@ -317,9 +336,9 @@ public final class RuntimeApplicationProbe {
                         ActivityModuleConfiguration.class, ProductModuleConfiguration.class,
                         LeadModuleConfiguration.class, InquiryModuleConfiguration.class,
                         OpportunityModuleConfiguration.class, QuotationModuleConfiguration.class,
-                        OrderModuleConfiguration.class, MybatisPlusConfiguration.class,
-                        WebErrorResponseHandler.class, MaskingResponseAdvice.class,
-                        SecurityConfiguration.class));
+                        OrderModuleConfiguration.class, ReceiptModuleConfiguration.class,
+                        MybatisPlusConfiguration.class, WebErrorResponseHandler.class,
+                        MaskingResponseAdvice.class, SecurityConfiguration.class));
 
         ComponentScan customer = onlyComponentScan(CustomerModuleConfiguration.class);
         require(customer.value().length == 0 && customer.basePackages().length == 0
@@ -436,6 +455,19 @@ public final class RuntimeApplicationProbe {
                         && orderMappers.annotationClass() == Mapper.class && orderMappers.markerInterface() == Class.class,
                 "Order Mapper 扫描必须仅锚定持久化包并按 Mapper 注解过滤");
 
+        ComponentScan receipt = onlyComponentScan(ReceiptModuleConfiguration.class);
+        require(receipt.value().length == 0 && receipt.basePackages().length == 0
+                        && Arrays.equals(receipt.basePackageClasses(), new Class<?>[]{ReceiptModuleConfiguration.class})
+                        && receipt.useDefaultFilters() && receipt.includeFilters().length == 0,
+                "Receipt 组件扫描必须仅锚定 ReceiptModuleConfiguration 所在包");
+        require(hasTestExcludeFilter(receipt), "Receipt 必须保留 TypeExcludeFilter");
+        MapperScan receiptMappers = ReceiptModuleConfiguration.class.getAnnotation(MapperScan.class);
+        require(receiptMappers != null && receiptMappers.value().length == 0 && receiptMappers.basePackages().length == 0
+                        && Arrays.equals(receiptMappers.basePackageClasses(),
+                                new Class<?>[]{ReceiptPlanMapper.class, ReceiptMapper.class})
+                        && receiptMappers.annotationClass() == Mapper.class && receiptMappers.markerInterface() == Class.class,
+                "Receipt Mapper 扫描必须仅锚定持久化包并按 Mapper 注解过滤");
+
         ComponentScan system = onlyComponentScan(SystemModuleConfiguration.class);
         require(system.value().length == 0 && system.basePackages().length == 0
                         && Arrays.equals(system.basePackageClasses(), new Class<?>[]{SystemModuleConfiguration.class})
@@ -454,7 +486,8 @@ public final class RuntimeApplicationProbe {
                 CustomerModuleConfiguration.class, ActivityModuleConfiguration.class,
                 ProductModuleConfiguration.class, LeadModuleConfiguration.class,
                 InquiryModuleConfiguration.class, OpportunityModuleConfiguration.class,
-                QuotationModuleConfiguration.class, OrderModuleConfiguration.class)) {
+                QuotationModuleConfiguration.class, OrderModuleConfiguration.class,
+                ReceiptModuleConfiguration.class)) {
             Configuration configuration = type.getAnnotation(Configuration.class);
             require(configuration != null && !configuration.proxyBeanMethods(), "模块配置不应代理 Bean 方法：" + type);
         }

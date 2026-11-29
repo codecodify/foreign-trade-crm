@@ -11,6 +11,8 @@ import com.codecodify.crm.core.modules.lead.lead.infrastructure.persistence.Lead
 import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityMapper;
 import com.codecodify.crm.core.modules.order.contract.infrastructure.persistence.OrderMapper;
 import com.codecodify.crm.core.modules.quotation.quote.infrastructure.persistence.QuotationMapper;
+import com.codecodify.crm.core.modules.receipt.payment.infrastructure.persistence.ReceiptMapper;
+import com.codecodify.crm.core.modules.receipt.payment.infrastructure.persistence.ReceiptPlanMapper;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration.TableDataPermissionRule;
 import org.springframework.context.annotation.Bean;
@@ -381,5 +383,92 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 orderMapper + ".selectActiveIdByQuotationIdForUpdate",
                 "删除报价单前加锁查询该报价单是否仍被销售订单引用，须跨行级范围判断，调用前已由应用层持有报价单行锁并完成删除权限校验");
+
+        queryConfiguration.registerTableRule(new TableDataPermissionRule(
+                "crm_receipt_plan",
+                "receipt_plan",
+                "id",
+                "dept_id",
+                "owner_user_id",
+                "receipt:plan:query"));
+        String receiptPlanMapper = ReceiptPlanMapper.class.getName();
+        queryConfiguration.exemptStatement(
+                receiptPlanMapper + ".selectRawById",
+                "按主键读取单条回款计划，由应用层区分不存在与 DataPermissionApi 读权限校验，以及跨模块 ReceiptApi 查询");
+        queryConfiguration.exemptStatement(
+                receiptPlanMapper + ".selectByIdForUpdate",
+                "按主键加行锁读取单条回款计划，由应用层区分不存在与 DataPermissionApi 写权限校验");
+        queryConfiguration.exemptStatement(
+                receiptPlanMapper + ".selectByOrderId",
+                "按销售订单 ID 查询关联回款计划列表，仅供跨模块 ReceiptApi.listPlansByOrderId 调用");
+        queryConfiguration.exemptStatement(
+                receiptPlanMapper + ".sumActivePlannedAmountByOrderForUpdate",
+                "写回款计划事务内加锁汇总指定销售订单下的计划总金额，调用前已持有订单行锁");
+        queryConfiguration.exemptStatement(
+                receiptPlanMapper + ".selectActiveIdByCustomerIdForUpdate",
+                "删除客户前加锁查询该客户名下是否仍有回款计划，须跨行级范围判断，调用前已由应用层持有客户行锁并完成删除权限校验");
+        queryConfiguration.exemptStatement(
+                receiptPlanMapper + ".selectActiveIdByOrderIdForUpdate",
+                "删除或取消销售订单前加锁查询该订单名下是否仍有回款计划，须跨行级范围判断，调用前已由应用层持有订单行锁并完成权限校验");
+        queryConfiguration.exemptStatement(
+                receiptPlanMapper + ".countDueByOwner",
+                "按明确负责人 ID 统计本人名下即将到期或已逾期的待回款计划数量，仅供提醒中心查询当前登录用户本人提醒使用");
+        queryConfiguration.exemptStatement(
+                receiptPlanMapper + ".selectDueByOwner",
+                "按明确负责人 ID 分页查询本人名下即将到期或已逾期的待回款计划明细，仅供提醒中心查询当前登录用户本人提醒使用");
+        queryConfiguration.exemptStatement(
+                receiptPlanMapper + ".transferPendingByCustomer",
+                "客户转移事务内级联移交该客户名下原负责人尚未完成的回款计划，调用前已由客户转移服务完成转移权限校验");
+        queryConfiguration.exemptStatement(
+                receiptPlanMapper + ".rebindCustomerPlans",
+                "主管客户合并事务内将被合并源客户的回款计划归并至保留主客户，须跨行级范围更新，调用前已由客户合并服务完成合并权限校验");
+        queryConfiguration.exemptStatement(
+                receiptPlanMapper + ".logicalDeleteWithAudit",
+                "按主键逻辑删除单条未绑定回款单的回款计划，调用前已加行锁并由应用层完成 DataPermissionApi 写权限校验");
+        queryConfiguration.exemptStatement(
+                receiptPlanMapper + ".update",
+                "按主键更新已加行锁的回款计划，调用前已由应用层完成 DataPermissionApi 写权限或回款绑定校验");
+
+        queryConfiguration.registerTableRule(new TableDataPermissionRule(
+                "crm_receipt",
+                "receipt",
+                "id",
+                "dept_id",
+                "owner_user_id",
+                "receipt:receipt:query"));
+        String receiptMapper = ReceiptMapper.class.getName();
+        queryConfiguration.exemptStatement(
+                receiptMapper + ".selectRawById",
+                "按主键读取单条回款单，由应用层区分不存在与 DataPermissionApi 读权限校验，以及跨模块 ReceiptApi 查询");
+        queryConfiguration.exemptStatement(
+                receiptMapper + ".selectByIdForUpdate",
+                "按主键加行锁读取单条回款单，由应用层区分不存在与 DataPermissionApi 写权限校验");
+        queryConfiguration.exemptStatement(
+                receiptMapper + ".selectByOrderId",
+                "按销售订单 ID 查询关联回款单列表，仅供跨模块 ReceiptApi.listReceiptsByOrderId 调用");
+        queryConfiguration.exemptStatement(
+                receiptMapper + ".sumApprovedAmountByOrderId",
+                "按销售订单 ID 汇总已审批通过的回款总额，仅供跨模块 ReceiptApi.sumApprovedReceiptAmountByOrderId 调用");
+        queryConfiguration.exemptStatement(
+                receiptMapper + ".sumOccupiedAmountByOrderForUpdate",
+                "写回款事务内加锁汇总指定销售订单下的全部已占用（草稿+审批中+已通过）回款金额以执行防超收硬校验，调用前已持有订单行锁");
+        queryConfiguration.exemptStatement(
+                receiptMapper + ".selectActiveIdByCustomerIdForUpdate",
+                "删除客户前加锁查询该客户名下是否仍有回款单，须跨行级范围判断，调用前已由应用层持有客户行锁并完成删除权限校验");
+        queryConfiguration.exemptStatement(
+                receiptMapper + ".selectActiveIdByOrderIdForUpdate",
+                "删除或取消销售订单前加锁查询该订单名下是否仍有回款单，须跨行级范围判断，调用前已由应用层持有订单行锁并完成权限校验");
+        queryConfiguration.exemptStatement(
+                receiptMapper + ".transferUnapprovedByCustomer",
+                "客户转移事务内级联移交该客户名下原负责人尚未审批通过的回款单，调用前已由客户转移服务完成转移权限校验");
+        queryConfiguration.exemptStatement(
+                receiptMapper + ".rebindCustomerReceipts",
+                "主管客户合并事务内将被合并源客户的回款单归并至保留主客户，须跨行级范围更新，调用前已由客户合并服务完成合并权限校验");
+        queryConfiguration.exemptStatement(
+                receiptMapper + ".logicalDeleteWithAudit",
+                "按主键逻辑删除单条草稿或已驳回回款单，调用前已加行锁并由应用层完成 DataPermissionApi 写权限与未审批通过校验");
+        queryConfiguration.exemptStatement(
+                receiptMapper + ".update",
+                "按主键更新已加行锁的回款单，调用前已由应用层按具体动作（update/submit/approve/reject/withdraw）完成 DataPermissionApi 写权限校验");
     }
 }

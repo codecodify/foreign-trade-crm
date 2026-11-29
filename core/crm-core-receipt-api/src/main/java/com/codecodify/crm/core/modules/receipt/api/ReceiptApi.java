@@ -1,0 +1,29 @@
+package com.codecodify.crm.core.modules.receipt.api;
+
+import com.codecodify.crm.core.modules.receipt.api.dto.ReceiptDto;
+import com.codecodify.crm.core.modules.receipt.api.dto.ReceiptPlanDto;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * 外贸回款与回款计划跨模块只读查询接口（供下游数据看板 {@code statistics} 查询回款与应收数据）。
+ */
+public interface ReceiptApi {
+
+    /** 按主键查询未删除的外贸回款单；不存在或已删除时返回 {@link Optional#empty()}。 */
+    Optional<ReceiptDto> getReceipt(long id);
+
+    /** 按主键查询未删除的回款计划；不存在或已删除时返回 {@link Optional#empty()}。 */
+    Optional<ReceiptPlanDto> getReceiptPlan(long id);
+
+    /** 查询指定销售订单名下全部未删除的回款单（按收款日期与主键升序）。 */
+    List<ReceiptDto> listReceiptsByOrderId(long orderId);
+
+    /** 查询指定销售订单名下全部未删除的回款计划（按期数与主键升序）。 */
+    List<ReceiptPlanDto> listPlansByOrderId(long orderId);
+
+    /** 汇总指定销售订单名下已审批通过（{@code status = 2}）的回款总金额（无记录时返回 {@code 0.0000}）。 */
+    BigDecimal sumApprovedReceiptAmountByOrderId(long orderId);
+}

@@ -23,6 +23,8 @@ if rg -n "$FORBIDDEN_PATTERN" \
     "$CORE_DIR/crm-core-quotation/src" \
     "$CORE_DIR/crm-core-order-api/src" \
     "$CORE_DIR/crm-core-order/src" \
+    "$CORE_DIR/crm-core-receipt-api/src" \
+    "$CORE_DIR/crm-core-receipt/src" \
     "$CORE_DIR/crm-core-composition/src" \
     "$CORE_DIR/crm-core-server/src/test/java/com/codecodify/crm/core/server/architecture/customer" \
     "$CORE_DIR/crm-core-server/src/test/java/com/codecodify/crm/core/server/architecture/product" \
@@ -31,6 +33,7 @@ if rg -n "$FORBIDDEN_PATTERN" \
     "$CORE_DIR/crm-core-server/src/test/java/com/codecodify/crm/core/server/architecture/opportunity" \
     "$CORE_DIR/crm-core-server/src/test/java/com/codecodify/crm/core/server/architecture/quotation" \
     "$CORE_DIR/crm-core-server/src/test/java/com/codecodify/crm/core/server/architecture/order" \
+    "$CORE_DIR/crm-core-server/src/test/java/com/codecodify/crm/core/server/architecture/receipt" \
     "$CORE_DIR/crm-core-server/src/test/java/com/codecodify/crm/core/server/architecture/CodeStyleAndOodConventionTest.java"; then
     echo "错误：发现 AGENTS.md 禁用的生硬翻译腔或抽象黑话词汇，请改用平实的中文工程师表述。" >&2
     exit 1

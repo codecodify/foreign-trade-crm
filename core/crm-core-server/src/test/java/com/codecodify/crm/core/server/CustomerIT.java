@@ -15,6 +15,8 @@ import com.codecodify.crm.core.modules.product.ProductErrorCodes;
 import com.codecodify.crm.core.modules.product.api.ProductApi;
 import com.codecodify.crm.core.modules.quotation.QuotationErrorCodes;
 import com.codecodify.crm.core.modules.quotation.api.QuotationApi;
+import com.codecodify.crm.core.modules.receipt.ReceiptErrorCodes;
+import com.codecodify.crm.core.modules.receipt.api.ReceiptApi;
 import com.codecodify.crm.core.modules.customer.api.ContactApi;
 import com.codecodify.crm.core.modules.customer.api.CustomerApi;
 import com.codecodify.crm.core.modules.customer.api.dto.ContactDto;
@@ -94,6 +96,8 @@ class CustomerIT {
     private QuotationApi quotationApi;
     @Autowired
     private OrderApi orderApi;
+    @Autowired
+    private ReceiptApi receiptApi;
     @Autowired
     private DataPermissionApi dataPermissionApi;
     @Autowired
@@ -3363,6 +3367,299 @@ class CustomerIT {
         assertThat(orderApi.getOrder(orderId).orElseThrow().fulfillmentStatus()).isEqualTo(5);
     }
 
+    @Test
+    void receiptPlanDueReminderOverpaymentProtectionApprovalAndOrderDeleteGuardWorkInRealDatabase() throws Exception {
+        clearReferencingDocuments();
+
+        // 1. 验证 V29 迁移菜单与按钮权限种子（id = 114..123）
+        Integer v29Menus = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_menu WHERE id BETWEEN 114 AND 123 AND deleted_millis = 0",
+                Integer.class);
+        assertThat(v29Menus).isEqualTo(10);
+
+        long receiptDept = createDept("资金回款事业部", 100L);
+        StaffAccount manager = createStaff("rc_mgr", "回款主管", receiptDept, List.of(2L));
+        StaffAccount sales = createStaff("rc_sales", "回款业务员", receiptDept, List.of(3L));
+        StaffAccount finance = createStaff("rc_fin", "回款财务", receiptDept, List.of(5L));
+        long productId = createPlainProduct(manager.token());
+        long customerId = createCustomerByAdmin("Antwerp Solar Trading N.V.", sales.id());
+
+        // 2. 新建草稿销售订单（200 件 * 10.00 = 2000.00 USD）
+        String orderBody = mvc.perform(post("/admin-api/order/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "orderNo": "SO-ANT-2026-01",
+                                  "title": "安特卫普 200 件光伏板合同",
+                                  "customerId": "%d",
+                                  "currency": "USD",
+                                  "exchangeRate": 7.180000,
+                                  "incoterm": "FOB",
+                                  "orderDate": "2026-11-29",
+                                  "items": [{"productId": "%d", "quantity": 200, "unitPrice": 10.00}]
+                                }
+                                """.formatted(customerId, productId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long orderId = Long.parseLong(JsonPath.read(orderBody, "$.id"));
+
+        // 订单未审批通过前，禁止新建回款计划或登记回款单（1011001005）
+        mvc.perform(post("/admin-api/receipt/plan/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%d",
+                                  "orderId": "%d",
+                                  "periodNo": 1,
+                                  "paymentType": "DEPOSIT",
+                                  "plannedAmount": 600.00,
+                                  "plannedDate": "2026-11-30"
+                                }
+                                """.formatted(customerId, orderId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ReceiptErrorCodes.RECEIPT_ORDER_NOT_APPROVED.code()));
+
+        mvc.perform(post("/admin-api/receipt/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%d",
+                                  "orderId": "%d",
+                                  "paymentType": "DEPOSIT",
+                                  "paymentMethod": "TT",
+                                  "amount": 600.00
+                                }
+                                """.formatted(customerId, orderId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ReceiptErrorCodes.RECEIPT_ORDER_NOT_APPROVED.code()));
+
+        // 提交并由主管审批通过该销售订单
+        mvc.perform(post("/admin-api/order/submit")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(orderId)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/admin-api/order/approve")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(orderId)))
+                .andExpect(status().isOk());
+
+        // 3. 创建第 1 期（600 USD 定金，今日到期）与第 2 期（1400 USD 尾款，30 天后到期）回款计划；
+        //    再尝试新增第 3 期 100 USD 触发计划总额超过订单总额（1011001008）
+        String todayStr = jdbcTemplate.queryForObject("SELECT DATE_FORMAT(UTC_DATE(), '%Y-%m-%d')", String.class);
+        String nextMonthStr = jdbcTemplate.queryForObject(
+                "SELECT DATE_FORMAT(DATE_ADD(UTC_DATE(), INTERVAL 30 DAY), '%Y-%m-%d')", String.class);
+
+        String plan1Body = mvc.perform(post("/admin-api/receipt/plan/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%d",
+                                  "orderId": "%d",
+                                  "periodNo": 1,
+                                  "paymentType": "DEPOSIT",
+                                  "plannedAmount": 600.00,
+                                  "plannedDate": "%s",
+                                  "remark": "30%% 预付定金"
+                                }
+                                """.formatted(customerId, orderId, todayStr)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long plan1Id = Long.parseLong(JsonPath.read(plan1Body, "$.id"));
+
+        String plan2Body = mvc.perform(post("/admin-api/receipt/plan/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%d",
+                                  "orderId": "%d",
+                                  "periodNo": 2,
+                                  "paymentType": "BALANCE",
+                                  "plannedAmount": 1400.00,
+                                  "plannedDate": "%s",
+                                  "remark": "70%% 出运前尾款"
+                                }
+                                """.formatted(customerId, orderId, nextMonthStr)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long plan2Id = Long.parseLong(JsonPath.read(plan2Body, "$.id"));
+
+        mvc.perform(post("/admin-api/receipt/plan/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%d",
+                                  "orderId": "%d",
+                                  "periodNo": 3,
+                                  "paymentType": "BALANCE",
+                                  "plannedAmount": 100.00,
+                                  "plannedDate": "%s"
+                                }
+                                """.formatted(customerId, orderId, nextMonthStr)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ReceiptErrorCodes.RECEIPT_PLAN_AMOUNT_EXCEEDS_ORDER.code()));
+
+        // 4. 验证第 1 期回款计划触发统一提醒中心 RECEIPT_PLAN_DUE
+        mvc.perform(get("/admin-api/activity/reminder/summary")
+                        .header("Authorization", "Bearer " + sales.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countsByType.RECEIPT_PLAN_DUE").value(1));
+
+        // 5. 绑定第 1 期回款计划登记定金回款单（600 USD，手续费 15 USD，实收净额 585 USD）；
+        //    同一回款计划尝试绑定第 2 笔回款单报 1011001009
+        String receipt1Body = mvc.perform(post("/admin-api/receipt/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "receiptNo": "rc-ant-2026-01",
+                                  "customerId": "%d",
+                                  "orderId": "%d",
+                                  "planId": "%d",
+                                  "paymentType": "DEPOSIT",
+                                  "paymentMethod": "TT",
+                                  "exchangeRate": 7.215000,
+                                  "amount": 600.00,
+                                  "bankFeeAmount": 15.00,
+                                  "bankReference": "SWIFTTX-ANT-001"
+                                }
+                                """.formatted(customerId, orderId, plan1Id)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long receipt1Id = Long.parseLong(JsonPath.read(receipt1Body, "$.id"));
+
+        mvc.perform(get("/admin-api/receipt/get")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(receipt1Id)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.receiptNo").value("RC-ANT-2026-01"))
+                .andExpect(jsonPath("$.amount").value(600.0))
+                .andExpect(jsonPath("$.bankFeeAmount").value(15.0))
+                .andExpect(jsonPath("$.netReceivedAmount").value(585.0))
+                .andExpect(jsonPath("$.status").value(0));
+
+        mvc.perform(post("/admin-api/receipt/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%d",
+                                  "orderId": "%d",
+                                  "planId": "%d",
+                                  "paymentType": "DEPOSIT",
+                                  "paymentMethod": "TT",
+                                  "amount": 100.00
+                                }
+                                """.formatted(customerId, orderId, plan1Id)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ReceiptErrorCodes.RECEIPT_PLAN_ALREADY_BOUND.code()));
+
+        // 6. 提交第 1 笔回款单 -> 业务员无权审批（403）-> 财务审批通过 -> 关联回款计划自动完成且提醒清零，已审批回款不可删改
+        mvc.perform(post("/admin-api/receipt/submit")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(receipt1Id)))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/receipt/approve")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(receipt1Id)))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/admin-api/receipt/approve")
+                        .header("Authorization", "Bearer " + finance.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(receipt1Id)))
+                .andExpect(status().isOk());
+
+        assertThat(receiptApi.getReceiptPlan(plan1Id)).isPresent().get().satisfies(plan -> {
+            assertThat(plan.status()).isEqualTo(1);
+            assertThat(plan.receiptId()).isEqualTo(receipt1Id);
+        });
+        mvc.perform(get("/admin-api/activity/reminder/summary")
+                        .header("Authorization", "Bearer " + sales.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countsByType.RECEIPT_PLAN_DUE").value(0));
+
+        mvc.perform(delete("/admin-api/receipt/delete")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(receipt1Id)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ReceiptErrorCodes.RECEIPT_APPROVED_IMMUTABLE.code()));
+
+        // 7. 防超收硬校验：订单总额 2000，已收 600，剩余可收 1400；尝试登记 1500 报 1011001011；登记 1400 尾款并由财务审批通过
+        mvc.perform(post("/admin-api/receipt/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%d",
+                                  "orderId": "%d",
+                                  "planId": "%d",
+                                  "paymentType": "BALANCE",
+                                  "paymentMethod": "TT",
+                                  "amount": 1500.00
+                                }
+                                """.formatted(customerId, orderId, plan2Id)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ReceiptErrorCodes.RECEIPT_AMOUNT_EXCEEDS_ORDER_REMAINING.code()));
+
+        String receipt2Body = mvc.perform(post("/admin-api/receipt/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "receiptNo": "rc-ant-2026-02",
+                                  "customerId": "%d",
+                                  "orderId": "%d",
+                                  "planId": "%d",
+                                  "paymentType": "BALANCE",
+                                  "paymentMethod": "TT",
+                                  "amount": 1400.00,
+                                  "bankFeeAmount": 20.00
+                                }
+                                """.formatted(customerId, orderId, plan2Id)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long receipt2Id = Long.parseLong(JsonPath.read(receipt2Body, "$.id"));
+
+        mvc.perform(post("/admin-api/receipt/submit")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(receipt2Id)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/admin-api/receipt/approve")
+                        .header("Authorization", "Bearer " + finance.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(receipt2Id)))
+                .andExpect(status().isOk());
+
+        assertThat(receiptApi.sumApprovedReceiptAmountByOrderId(orderId)).isEqualByComparingTo("2000.0000");
+
+        // 8. 存在回款记录与回款计划时，禁止撤回或取消该销售订单（1010001015 ORDER_REFERENCED_BY_BIZ）
+        mvc.perform(post("/admin-api/order/withdraw")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(orderId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(OrderErrorCodes.ORDER_REFERENCED_BY_BIZ.code()));
+
+        mvc.perform(post("/admin-api/order/cancel")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"cancelReason\":\"尝试取消已有回款的订单\"}".formatted(orderId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(OrderErrorCodes.ORDER_REFERENCED_BY_BIZ.code()));
+    }
+
     /**
      * 模拟“父记录正在被删除、事务还没提交”的窗口：
      * 先在一个未提交的事务里执行父记录删除请求（删除已做完、行锁一直握着），再从另一个线程发起子单据写入请求，
@@ -3547,11 +3844,12 @@ class CustomerIT {
         return Long.parseLong(JsonPath.read(body, "$.id"));
     }
 
-    /** 清空会引用客户、产品、商机、报价单的业务表，供删除保护用例使用（每个用例自行重建所需数据）。 */
+    /** 清空会引用客户、产品、商机、报价单、销售订单的业务表，供删除保护用例使用（每个用例自行重建所需数据）。 */
     private void clearReferencingDocuments() {
-        for (String table : List.of("crm_order_item", "crm_order", "crm_quotation_item", "crm_quotation",
-                "crm_opportunity_item", "crm_opportunity", "crm_inquiry", "crm_lead", "crm_follow_up",
-                "crm_activity_task", "crm_product_price_tier", "crm_product", "crm_product_category",
+        for (String table : List.of("crm_receipt", "crm_receipt_plan", "crm_order_item", "crm_order",
+                "crm_quotation_item", "crm_quotation", "crm_opportunity_item", "crm_opportunity",
+                "crm_inquiry", "crm_lead", "crm_follow_up", "crm_activity_task",
+                "crm_product_price_tier", "crm_product", "crm_product_category",
                 "crm_contact", "crm_customer")) {
             jdbcTemplate.update("DELETE FROM " + table);
         }
