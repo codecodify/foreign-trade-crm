@@ -5,6 +5,7 @@ import com.codecodify.crm.core.modules.activity.task.infrastructure.persistence.
 import com.codecodify.crm.core.modules.customer.CustomerErrorCodes;
 import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.InquiryPersistenceAdapter;
 import com.codecodify.crm.core.modules.lead.lead.infrastructure.persistence.LeadPersistenceAdapter;
+import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityPersistenceAdapter;
 import com.codecodify.crm.core.modules.product.catalog.infrastructure.persistence.ProductPersistenceAdapter;
 import com.codecodify.crm.core.modules.product.category.infrastructure.persistence.ProductCategoryPersistenceAdapter;
 import com.codecodify.crm.core.modules.customer.dedup.infrastructure.persistence.CustomerBlacklistPersistenceAdapter;
@@ -131,6 +132,8 @@ class CustomerMaskingWebMvcTest {
     LeadPersistenceAdapter leadPersistence;
     @MockitoBean
     InquiryPersistenceAdapter inquiryPersistence;
+    @MockitoBean
+    OpportunityPersistenceAdapter opportunityPersistence;
     @MockitoBean
     DataPermissionApi dataPermissionApi;
     @MockitoBean

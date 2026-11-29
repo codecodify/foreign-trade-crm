@@ -7,6 +7,8 @@ import com.codecodify.crm.core.modules.inquiry.InquiryErrorCodes;
 import com.codecodify.crm.core.modules.inquiry.api.InquiryApi;
 import com.codecodify.crm.core.modules.lead.LeadErrorCodes;
 import com.codecodify.crm.core.modules.lead.api.LeadApi;
+import com.codecodify.crm.core.modules.opportunity.OpportunityErrorCodes;
+import com.codecodify.crm.core.modules.opportunity.api.OpportunityApi;
 import com.codecodify.crm.core.modules.product.ProductErrorCodes;
 import com.codecodify.crm.core.modules.product.api.ProductApi;
 import com.codecodify.crm.core.modules.customer.api.ContactApi;
@@ -75,6 +77,8 @@ class CustomerIT {
     private LeadApi leadApi;
     @Autowired
     private InquiryApi inquiryApi;
+    @Autowired
+    private OpportunityApi opportunityApi;
     @Autowired
     private DataPermissionApi dataPermissionApi;
 
@@ -1887,6 +1891,214 @@ class CustomerIT {
                 .andExpect(status().isOk());
 
         assertThat(inquiryApi.getInquiry(inq3Id)).get().extracting(dto -> dto.status()).isEqualTo(4);
+    }
+
+    @Test
+    void opportunityPipelineItemsStageWinRateStagnantReminderAndCustomerHandoverWorkInRealDatabase() throws Exception {
+        jdbcTemplate.update("DELETE FROM crm_opportunity_item");
+        jdbcTemplate.update("DELETE FROM crm_opportunity");
+        jdbcTemplate.update("DELETE FROM crm_follow_up");
+        jdbcTemplate.update("DELETE FROM crm_product_price_tier");
+        jdbcTemplate.update("DELETE FROM crm_product");
+        jdbcTemplate.update("DELETE FROM crm_product_category");
+        jdbcTemplate.update("DELETE FROM crm_contact");
+        jdbcTemplate.update("DELETE FROM crm_customer");
+
+        // 1. 验证 V23 迁移菜单与按钮权限种子（id = 87..93）
+        Integer v23Menus = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_menu WHERE id BETWEEN 87 AND 93 AND deleted_millis = 0",
+                Integer.class);
+        assertThat(v23Menus).isEqualTo(7);
+
+        long oppDept = createDept("西欧大客户事业部", 100L);
+        StaffAccount manager = createStaff("opp_mgr", "大客户主管", oppDept, List.of(2L));
+        StaffAccount sales1 = createStaff("opp_sales1", "大客户业务一", oppDept, List.of(3L));
+        StaffAccount sales2 = createStaff("opp_sales2", "大客户业务二", oppDept, List.of(3L));
+
+        // 2. 准备产品分类、带阶梯价的外贸产品（200+ 件阶梯单价 62.00）以及私海客户与联系人
+        String catJson = mvc.perform(post("/admin-api/product/category/create")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"parentId": "0", "name": "工商业光伏组件", "code": "COMM-SOLAR", "sort": 1}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long catId = Long.parseLong(JsonPath.read(catJson, "$.id"));
+
+        String prodJson = mvc.perform(post("/admin-api/product/create")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sku": "CS-600W",
+                                  "name": "600W 工商业光伏板",
+                                  "categoryId": "%d",
+                                  "unit": "PCS",
+                                  "moq": 50,
+                                  "currency": "USD",
+                                  "basePrice": 70.00,
+                                  "floorPrice": 60.00,
+                                  "costPrice": 50.00,
+                                  "priceTiers": [
+                                    {"minQuantity": 50, "maxQuantity": 199, "unitPrice": 66.00},
+                                    {"minQuantity": 200, "maxQuantity": null, "unitPrice": 62.00}
+                                  ]
+                                }
+                                """.formatted(catId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long productId = Long.parseLong(JsonPath.read(prodJson, "$.id"));
+
+        String custJson = mvc.perform(post("/admin-api/customer/create")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "SunPower Benelux B.V.",
+                                  "website": "https://sunpower-benelux.nl",
+                                  "countryCode": "NL",
+                                  "initialContact": {
+                                    "name": "Pieter Jansen",
+                                    "email": "pieter@sunpower-benelux.nl"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long customerId = Long.parseLong(JsonPath.read(custJson, "$.id"));
+        long contactId = contactApi.getContactsByCustomerId(customerId).getFirst().id();
+
+        // 3. sales1 新建商机并附带 200 件产品明细 -> 自动取 200 件阶梯价 62.00，汇总预计金额 12400.00，默认阶段 REQUIREMENT_CONFIRM（赢率 10%，加权金额 1240.00）
+        String oppJson = mvc.perform(post("/admin-api/opportunity/create")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "荷兰阿姆斯特丹 120kW 屋顶光伏项目",
+                                  "customerId": "%d",
+                                  "contactId": "%d",
+                                  "currency": "USD",
+                                  "expectedCloseDate": "2026-12-30",
+                                  "items": [
+                                    {"productId": "%d", "quantity": 200}
+                                  ]
+                                }
+                                """.formatted(customerId, contactId, productId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long oppId = Long.parseLong(JsonPath.read(oppJson, "$.id"));
+
+        mvc.perform(get("/admin-api/opportunity/get")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(oppId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stage").value("REQUIREMENT_CONFIRM"))
+                .andExpect(jsonPath("$.winRate").value(10))
+                .andExpect(jsonPath("$.expectedAmount").value(12400.0))
+                .andExpect(jsonPath("$.weightedAmount").value(1240.0))
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].unitPrice").value(62.0));
+
+        // 4. 阶段推进、输单必填原因与主管重开校验
+        mvc.perform(post("/admin-api/opportunity/advance-stage")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d", "targetStage": "QUOTED"}
+                                """.formatted(oppId)))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/opportunity/advance-stage")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d", "targetStage": "LOST"}
+                                """.formatted(oppId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(OpportunityErrorCodes.OPPORTUNITY_LOSE_REASON_REQUIRED.code()));
+
+        mvc.perform(post("/admin-api/opportunity/advance-stage")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d", "targetStage": "LOST", "loseReason": "客户临时调整年度预算"}
+                                """.formatted(oppId)))
+                .andExpect(status().isOk());
+
+        // 结束后不可继续推进阶段（1008001003）；普通业务员无重开权限（403），由主管重开恢复至 REQUIREMENT_CONFIRM
+        mvc.perform(post("/admin-api/opportunity/advance-stage")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d", "targetStage": "NEGOTIATION"}
+                                """.formatted(oppId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(OpportunityErrorCodes.OPPORTUNITY_END_STAGE_IMMUTABLE.code()));
+
+        mvc.perform(post("/admin-api/opportunity/reopen")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(oppId)))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/admin-api/opportunity/reopen")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(oppId)))
+                .andExpect(status().isOk());
+
+        // 5. 商机超过 14 天无活动触发提醒中心 OPPORTUNITY_STAGNANT，对商机写跟进后自动刷新 last_activity_time 并消除停滞提醒
+        jdbcTemplate.update(
+                "UPDATE crm_opportunity SET last_activity_time = DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 15 DAY) WHERE id = ?",
+                oppId);
+
+        mvc.perform(get("/admin-api/activity/reminder/summary")
+                        .header("Authorization", "Bearer " + sales1.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countsByType.OPPORTUNITY_STAGNANT").value(1));
+
+        mvc.perform(post("/admin-api/activity/follow-up/create")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "bizType": "opportunity",
+                                  "bizId": "%d",
+                                  "customerId": "%d",
+                                  "followUpWay": "MEETING",
+                                  "content": "与客户视频会议重新确认 Q1 供货计划"
+                                }
+                                """.formatted(oppId, customerId)))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/admin-api/activity/reminder/summary")
+                        .header("Authorization", "Bearer " + sales1.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countsByType.OPPORTUNITY_STAGNANT").value(0));
+
+        // 6. 客户转移勾选 "opportunity" 时，同事务级联移交该客户下的进行中商机给新负责人 sales2
+        mvc.perform(post("/admin-api/customer/transfer")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerIds": ["%d"],
+                                  "targetOwnerUserId": "%d",
+                                  "oldOwnerPermissionStrategy": "REMOVE",
+                                  "cascadeBizTypes": ["opportunity"]
+                                }
+                                """.formatted(customerId, sales2.id())))
+                .andExpect(status().isOk());
+
+        assertThat(opportunityApi.getOpportunity(oppId))
+                .isPresent()
+                .get()
+                .satisfies(dto -> assertThat(dto.ownerUserId()).isEqualTo(sales2.id()));
     }
 
     private void assertPageCustomerIds(String token, String sceneType, List<Long> expectedIds) throws Exception {

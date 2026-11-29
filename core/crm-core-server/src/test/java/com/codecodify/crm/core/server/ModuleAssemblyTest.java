@@ -25,6 +25,13 @@ import com.codecodify.crm.core.modules.inquiry.inbox.domain.repository.InquiryRe
 import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.InquiryMapper;
 import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.InquiryPersistenceAdapter;
 import com.codecodify.crm.core.modules.lead.LeadModuleConfiguration;
+import com.codecodify.crm.core.modules.opportunity.OpportunityModuleConfiguration;
+import com.codecodify.crm.core.modules.opportunity.api.OpportunityApi;
+import com.codecodify.crm.core.modules.opportunity.pipeline.application.port.OpportunityQueryPort;
+import com.codecodify.crm.core.modules.opportunity.pipeline.domain.repository.OpportunityRepository;
+import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityItemMapper;
+import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityMapper;
+import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityPersistenceAdapter;
 import com.codecodify.crm.core.modules.lead.api.LeadApi;
 import com.codecodify.crm.core.modules.lead.lead.application.port.LeadQueryPort;
 import com.codecodify.crm.core.modules.lead.lead.domain.repository.LeadRepository;
@@ -134,6 +141,7 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(ProductModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(LeadModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(InquiryModuleConfiguration.class)).hasSize(1);
+        assertThat(context.getBeansOfType(OpportunityModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(DataSource.class)).hasSize(1);
         assertThat(context.containsBean("unselectedMarker")).isFalse();
         assertThat(context.getBeansOfType(MybatisPlusInterceptor.class)).hasSize(1);
@@ -218,7 +226,8 @@ class ModuleAssemblyTest {
                         CustomerPoolConfigMapper.class, CustomerOwnerRecordMapper.class, CustomerClaimLogMapper.class,
                         FollowUpMapper.class, ActivityTaskMapper.class,
                         ProductCategoryMapper.class, ProductMapper.class, ProductPriceTierMapper.class,
-                        LeadMapper.class, InquiryMapper.class);
+                        LeadMapper.class, InquiryMapper.class,
+                        OpportunityMapper.class, OpportunityItemMapper.class);
         assertThat(context.getBean(HikariDataSource.class).isRunning()).isFalse();
     }
 
@@ -319,6 +328,13 @@ class ModuleAssemblyTest {
                 .containsOnlyKeys("inquiryPersistenceAdapter");
         assertThat(context.getBean(InquiryRepository.class)).isSameAs(inquiryAdapter);
         assertThat(context.getBean(InquiryQueryPort.class)).isSameAs(inquiryAdapter);
+        var opportunityAdapter = context.getBean(OpportunityPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(OpportunityRepository.class))
+                .containsOnlyKeys("opportunityPersistenceAdapter");
+        assertThat(context.getBeansOfType(OpportunityQueryPort.class))
+                .containsOnlyKeys("opportunityPersistenceAdapter");
+        assertThat(context.getBean(OpportunityRepository.class)).isSameAs(opportunityAdapter);
+        assertThat(context.getBean(OpportunityQueryPort.class)).isSameAs(opportunityAdapter);
         assertThat(context.getBeansOfType(CustomerApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(ContactApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(ActivityApi.class)).hasSize(1);
@@ -326,6 +342,7 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(LeadApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(InquiryApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(InquiryClassifier.class)).hasSize(1);
+        assertThat(context.getBeansOfType(OpportunityApi.class)).hasSize(1);
         assertThat(context.containsBean("permission")).isTrue();
     }
 }

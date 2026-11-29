@@ -8,6 +8,7 @@ import com.codecodify.crm.core.modules.customer.dedup.infrastructure.persistence
 import com.codecodify.crm.core.modules.customer.profile.infrastructure.persistence.CustomerMapper;
 import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.InquiryMapper;
 import com.codecodify.crm.core.modules.lead.lead.infrastructure.persistence.LeadMapper;
+import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityMapper;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration.TableDataPermissionRule;
 import org.springframework.context.annotation.Bean;
@@ -234,5 +235,41 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 inquiryMapper + ".logicalDeleteWithAudit",
                 "按主键逻辑删除单条未转化询盘，调用前已加行锁并由应用层完成权限与未转化状态校验");
+
+        queryConfiguration.registerTableRule(new TableDataPermissionRule(
+                "crm_opportunity",
+                "opportunity",
+                "id",
+                "dept_id",
+                "owner_user_id",
+                "opportunity:opportunity:query"));
+        queryConfiguration.exemptTable(
+                "crm_opportunity_item",
+                "商机意向产品明细子表通过 opportunity_id 归属主表 crm_opportunity，由应用层先对所属商机执行读写数据权限校验后访问");
+        String opportunityMapper = OpportunityMapper.class.getName();
+        queryConfiguration.exemptStatement(
+                opportunityMapper + ".selectRawById",
+                "按主键读取单条商机，由应用层区分不存在与 DataPermissionApi 读权限校验，以及跨模块 OpportunityApi 查询");
+        queryConfiguration.exemptStatement(
+                opportunityMapper + ".selectByIdForUpdate",
+                "按主键加行锁读取单条商机，由应用层区分不存在与 DataPermissionApi 写权限校验");
+        queryConfiguration.exemptStatement(
+                opportunityMapper + ".update",
+                "按主键更新已加行锁的商机，调用前已由应用层按具体动作（update/advanceStage/reopen/transfer）完成 DataPermissionApi 写权限校验");
+        queryConfiguration.exemptStatement(
+                opportunityMapper + ".transferOpenByCustomer",
+                "客户转移事务内级联移交该客户名下原负责人的进行中商机，调用前已由客户转移服务完成转移权限校验");
+        queryConfiguration.exemptStatement(
+                opportunityMapper + ".rebindCustomerOpportunities",
+                "主管客户合并事务内将被合并源客户的商机归并至保留主客户，调用前已由客户合并服务完成合并权限校验");
+        queryConfiguration.exemptStatement(
+                opportunityMapper + ".countStagnantByOwner",
+                "按明确负责人 ID 统计本人名下停滞超期商机数量，仅供提醒中心查询当前登录用户本人提醒使用");
+        queryConfiguration.exemptStatement(
+                opportunityMapper + ".selectStagnantByOwner",
+                "按明确负责人 ID 分页查询本人名下停滞超期商机明细，仅供提醒中心查询当前登录用户本人提醒使用");
+        queryConfiguration.exemptStatement(
+                opportunityMapper + ".logicalDeleteWithAudit",
+                "按主键逻辑删除单条商机，调用前已加行锁并由应用层完成 DataPermissionApi 写权限与下游引用校验");
     }
 }
