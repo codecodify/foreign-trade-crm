@@ -3,6 +3,7 @@ package com.codecodify.crm.core.modules.activity.followup.application;
 import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.common.error.InvalidParameterException;
 import com.codecodify.crm.core.modules.activity.ActivityErrorCodes;
+import com.codecodify.crm.core.modules.activity.api.FollowUpBizTargetHandler;
 import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpCreateCommand;
 import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpPageQuery;
 import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpPageView;
@@ -53,6 +54,7 @@ public class FollowUpApplicationService {
     private final FollowUpRepository followUpRepository;
     private final FollowUpQueryPort followUpQueries;
     private final Optional<FollowUpTaskCreationPort> taskCreationPort;
+    private final List<FollowUpBizTargetHandler> bizTargetHandlers;
     private final FollowUpTargetAuthorizer targetAuthorizer;
     private final CustomerApi customerApi;
     private final ContactApi contactApi;
@@ -75,7 +77,7 @@ public class FollowUpApplicationService {
         var operatorCtx = targetAuthorizer.resolveCurrentOperator();
 
         return writeTransactions.required(() -> {
-            String customerName = targetAuthorizer.validateTargetWritable(target);
+            String targetName = targetAuthorizer.validateTargetWritable(target);
             Instant now = clock.instant();
             Instant effectiveFollowUpTime = command.followUpTime() == null ? now : command.followUpTime();
 
@@ -87,6 +89,20 @@ public class FollowUpApplicationService {
                     command.nextContactTime(),
                     operatorCtx.userId(),
                     operatorCtx.deptId());
+
+            if (bizType != FollowUpBizType.CUSTOMER) {
+                for (FollowUpBizTargetHandler handler : bizTargetHandlers) {
+                    if (bizType.code().equalsIgnoreCase(handler.bizType())) {
+                        String handledName = handler.validateAndRecordFollowUp(
+                                followUp.bizId(),
+                                followUp.followUpTime(),
+                                followUp.nextContactTime());
+                        if (targetName == null) {
+                            targetName = handledName;
+                        }
+                    }
+                }
+            }
 
             long followUpId = followUpRepository.create(followUp, operatorCtx.userId(), now);
 
@@ -102,7 +118,7 @@ public class FollowUpApplicationService {
             if (command.createNextTask() && followUp.nextContactTime() != null) {
                 String taskTitle = command.nextTaskTitle() != null
                         ? command.nextTaskTitle()
-                        : buildDefaultNextTaskTitle(customerName);
+                        : buildDefaultNextTaskTitle(targetName);
                 taskCreationPort.ifPresent(port -> port.createNextFollowUpTask(
                         followUpId,
                         followUp.bizType().code(),

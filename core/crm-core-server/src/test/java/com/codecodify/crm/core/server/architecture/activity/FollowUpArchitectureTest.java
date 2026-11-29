@@ -41,6 +41,7 @@ class FollowUpArchitectureTest {
                         Set.of("java", ROOT + ".common",
                                 FOLLOWUP + ".application",
                                 FOLLOWUP + ".domain",
+                                ROOT + ".modules.activity.api",
                                 ROOT + ".modules.customer.api",
                                 ROOT + ".modules.system.api",
                                 ROOT + ".modules.activity.support.audit",

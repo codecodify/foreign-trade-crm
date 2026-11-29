@@ -3,6 +3,8 @@ package com.codecodify.crm.core.server;
 import com.codecodify.crm.core.modules.activity.ActivityErrorCodes;
 import com.codecodify.crm.core.modules.activity.api.ActivityApi;
 import com.codecodify.crm.core.modules.customer.CustomerErrorCodes;
+import com.codecodify.crm.core.modules.lead.LeadErrorCodes;
+import com.codecodify.crm.core.modules.lead.api.LeadApi;
 import com.codecodify.crm.core.modules.product.ProductErrorCodes;
 import com.codecodify.crm.core.modules.product.api.ProductApi;
 import com.codecodify.crm.core.modules.customer.api.ContactApi;
@@ -67,6 +69,8 @@ class CustomerIT {
     private ActivityApi activityApi;
     @Autowired
     private ProductApi productApi;
+    @Autowired
+    private LeadApi leadApi;
     @Autowired
     private DataPermissionApi dataPermissionApi;
 
@@ -1333,21 +1337,34 @@ class CustomerIT {
                                 """.formatted(custDup, cust1)))
                 .andExpect(status().isOk());
 
-        // 再模拟一条线索（bizType = "lead", bizId = 900001）转化为客户 cust1 时迁移线索阶段跟进记录
+        // 再创建一条真实线索（bizType = "lead"），在转化为客户 cust1 时迁移线索阶段跟进记录
+        String leadBody = mvc.perform(post("/admin-api/lead/create")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Bavaria Photonics Lead",
+                                  "source": "EXHIBITION"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long leadForMigrate = Long.parseLong(JsonPath.read(leadBody, "$.id"));
+
         mvc.perform(post("/admin-api/activity/follow-up/create")
                         .header("Authorization", "Bearer " + sales2.token())
                         .contentType(APPLICATION_JSON)
                         .content("""
                                 {
                                   "bizType": "lead",
-                                  "bizId": "900001",
+                                  "bizId": "%d",
                                   "followUpWay": "EXHIBITION",
                                   "content": "慕尼黑光电展现场首次接洽名片"
                                 }
-                                """))
+                                """.formatted(leadForMigrate)))
                 .andExpect(status().isOk());
 
-        int migrated = activityApi.migrateFollowUps("lead", 900001L, "customer", cust1, cust1);
+        int migrated = activityApi.migrateFollowUps("lead", leadForMigrate, "customer", cust1, cust1);
         assertThat(migrated).isEqualTo(1);
 
         // 此时 cust1 名下共汇聚了 4 条完整跟进时间轴（sales1 首条 + sales2 协作补充 + custDup 合并归并 + lead 转化迁移）
@@ -1513,6 +1530,149 @@ class CustomerIT {
                 .andExpect(jsonPath("$.belowFloorPrice").value(true));
 
         assertThat(productApi.getProductBySku("sp-550w-pro")).isPresent();
+    }
+
+    @Test
+    void leadLifecycleFollowUpAutoTransitionDisqualifyReopenAndTransformWorkInRealDatabase() throws Exception {
+        jdbcTemplate.update("DELETE FROM crm_lead");
+        jdbcTemplate.update("DELETE FROM crm_follow_up");
+        jdbcTemplate.update("DELETE FROM crm_contact");
+        jdbcTemplate.update("DELETE FROM crm_customer");
+
+        // 1. 验证 V19 迁移菜单与按钮权限种子（id = 68..75）
+        Integer v19Menus = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_menu WHERE id BETWEEN 68 AND 75 AND deleted_millis = 0",
+                Integer.class);
+        assertThat(v19Menus).isEqualTo(8);
+
+        long salesDept = createDept("北欧获客事业部", 100L);
+        StaffAccount manager = createStaff("lead_mgr", "北欧主管", salesDept, List.of(2L));
+        StaffAccount sales = createStaff("lead_sales", "北欧业务员", salesDept, List.of(3L));
+
+        // 2. 业务员新建一条外贸线索（初始状态 status = 0 未跟进）
+        String createLeadJson = mvc.perform(post("/admin-api/lead/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Nordic Green Energy ApS",
+                                  "contactName": "Lars Jensen",
+                                  "contactTitle": "Purchasing Manager",
+                                  "email": "Lars.Jensen@NordicGreen.dk",
+                                  "mobile": "+45 33112233",
+                                  "website": "https://nordicgreen.dk",
+                                  "countryCode": "dk",
+                                  "source": "EXHIBITION",
+                                  "productIntent": "550W 单晶光伏组件首单 1000 件"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long leadId = Long.parseLong(JsonPath.read(createLeadJson, "$.id"));
+
+        mvc.perform(get("/admin-api/lead/get")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(leadId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(0))
+                .andExpect(jsonPath("$.email").value("lars.jensen@nordicgreen.dk"))
+                .andExpect(jsonPath("$.countryCode").value("DK"))
+                .andExpect(jsonPath("$.ownerUserName").value("北欧业务员"));
+
+        // 3. 业务员对该线索新增第一条跟进记录（bizType = "lead"） -> 同事务自动推进线索状态由 0（未跟进）变为 1（跟进中）
+        mvc.perform(post("/admin-api/activity/follow-up/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "bizType": "lead",
+                                  "bizId": "%d",
+                                  "followUpWay": "EMAIL",
+                                  "content": "发送产品目录与阶梯报价表，客户反馈下周确认样品订单",
+                                  "nextContactTime": "2026-12-05T10:00:00Z"
+                                }
+                                """.formatted(leadId)))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/admin-api/lead/get")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(leadId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(1))
+                .andExpect(jsonPath("$.contactLastTime").isNotEmpty())
+                .andExpect(jsonPath("$.contactNextTime").value("2026-12-05T10:00:00Z"));
+
+        // 4. 标记无效（必填无效原因）与主管恢复权限验证：
+        // 普通业务员可标记无效，但无 lead:lead:reopen 权限（返回 403），由主管恢复后回到“跟进中（1）”
+        mvc.perform(post("/admin-api/lead/disqualify")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d", "disqualifyReason": "暂时搁置采购计划"}
+                                """.formatted(leadId)))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/lead/reopen")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(leadId)))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/admin-api/lead/reopen")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(leadId)))
+                .andExpect(status().isOk());
+
+        // 5. 一键转化为私海客户与主联系人，并自动将线索阶段跟进记录迁移至新客户名下
+        String transformJson = mvc.perform(post("/admin-api/lead/transform")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "leadId": "%d",
+                                  "level": "B",
+                                  "stage": "INQUIRY",
+                                  "tags": "北欧,光伏"
+                                }
+                                """.formatted(leadId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.migratedFollowUpCount").value(1))
+                .andReturn().getResponse().getContentAsString();
+        long newCustomerId = Long.parseLong(JsonPath.read(transformJson, "$.customerId"));
+
+        // 验证转化后的客户、主联系人与迁移过来的跟进记录
+        assertThat(customerApi.getCustomer(newCustomerId)).isPresent();
+        assertThat(contactApi.getContactsByCustomerId(newCustomerId))
+                .singleElement()
+                .satisfies(c -> {
+                    assertThat(c.name()).isEqualTo("Lars Jensen");
+                    assertThat(c.email()).isEqualTo("lars.jensen@nordicgreen.dk");
+                    assertThat(c.primaryContact()).isTrue();
+                });
+        assertThat(activityApi.listFollowUpsByBiz("customer", newCustomerId)).hasSize(1);
+
+        // 已转化的线索不可再次转化（1006001002），也不可删除
+        mvc.perform(post("/admin-api/lead/transform")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"leadId": "%d"}
+                                """.formatted(leadId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(LeadErrorCodes.LEAD_ALREADY_TRANSFORMED.code()));
+
+        assertThat(leadApi.getLead(leadId))
+                .isPresent()
+                .get()
+                .satisfies(dto -> {
+                    assertThat(dto.status()).isEqualTo(2);
+                    assertThat(dto.customerId()).isEqualTo(newCustomerId);
+                });
     }
 
     private void assertPageCustomerIds(String token, String sceneType, List<Long> expectedIds) throws Exception {

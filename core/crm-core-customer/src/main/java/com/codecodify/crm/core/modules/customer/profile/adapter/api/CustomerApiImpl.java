@@ -1,6 +1,7 @@
 package com.codecodify.crm.core.modules.customer.profile.adapter.api;
 
 import com.codecodify.crm.core.modules.customer.api.CustomerApi;
+import com.codecodify.crm.core.modules.customer.api.dto.CustomerCreateFromLeadDto;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDto;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupCheckQuery;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupMatchDto;
@@ -9,6 +10,7 @@ import com.codecodify.crm.core.modules.customer.dedup.application.dto.DedupCheck
 import com.codecodify.crm.core.modules.customer.dedup.application.dto.DedupCheckResult;
 import com.codecodify.crm.core.modules.customer.dedup.application.dto.DedupMatchItem;
 import com.codecodify.crm.core.modules.customer.profile.application.CustomerApplicationService;
+import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerCreateCommand;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -103,6 +105,31 @@ public class CustomerApiImpl implements CustomerApi {
         return List.copyOf(customerService.listExpiringPoolCustomersForReminder().stream()
                 .map(CustomerApiImpl::toDto)
                 .toList());
+    }
+
+    @Override
+    public long createCustomerFromLead(CustomerCreateFromLeadDto command) {
+        CustomerCreateCommand.InitialContact initialContact = command.initialContact() == null
+                ? null
+                : new CustomerCreateCommand.InitialContact(
+                command.initialContact().name(),
+                command.initialContact().title(),
+                command.initialContact().email(),
+                command.initialContact().mobile(),
+                command.initialContact().whatsapp(),
+                command.initialContact().remark());
+        return customerService.createCustomer(new CustomerCreateCommand(
+                command.name(),
+                command.website(),
+                command.countryCode(),
+                command.level(),
+                command.stage(),
+                command.source(),
+                command.tags(),
+                command.ownerUserId(),
+                command.contactNextTime(),
+                command.remark(),
+                initialContact));
     }
 
     private static CustomerDupMatchDto toDupDto(DedupMatchItem item, boolean exact) {

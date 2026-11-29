@@ -95,7 +95,7 @@ class ActivityFollowUpTaskAndReminderServiceTest {
                 (Constructor<FollowUpApplicationService>) FollowUpApplicationService.class.getDeclaredConstructors()[0];
         serviceCtor.setAccessible(true);
         followUpService = serviceCtor.newInstance(
-                followUpRepository, followUpQueries, Optional.of(taskCreationPort), authorizer,
+                followUpRepository, followUpQueries, Optional.of(taskCreationPort), List.of(), authorizer,
                 customerApi, contactApi, userApi, operatorResolver, writeTransactions, clock);
 
         when(currentUserAccessor.getCurrentUser()).thenReturn(Optional.of(

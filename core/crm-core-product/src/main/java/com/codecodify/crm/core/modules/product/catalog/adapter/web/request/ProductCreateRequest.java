@@ -60,8 +60,7 @@ public record ProductCreateRequest(
         @Size(max = 1_000, message = "备注长度不能超过 1000 个字符")
         String remark,
 
-        @Valid
-        List<PriceTierItem> priceTiers) {
+        List<@Valid PriceTierItem> priceTiers) {
 
     public ProductCreateCommand toCommand() {
         List<PriceTierCommand> tierCommands = priceTiers == null

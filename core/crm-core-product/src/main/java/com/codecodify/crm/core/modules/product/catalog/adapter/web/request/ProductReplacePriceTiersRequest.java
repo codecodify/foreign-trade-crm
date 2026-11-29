@@ -16,8 +16,7 @@ public record ProductReplacePriceTiersRequest(
         @JsonDeserialize(using = StrictProductIdDeserializer.class)
         Long productId,
 
-        @Valid
-        List<ProductCreateRequest.PriceTierItem> priceTiers) {
+        List<ProductCreateRequest.@Valid PriceTierItem> priceTiers) {
 
     public List<PriceTierCommand> toTierCommands() {
         if (priceTiers == null || priceTiers.isEmpty()) {

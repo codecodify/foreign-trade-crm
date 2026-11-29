@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerIntercept
 import com.codecodify.crm.core.modules.activity.task.infrastructure.persistence.ActivityTaskMapper;
 import com.codecodify.crm.core.modules.customer.dedup.infrastructure.persistence.CustomerBlacklistMapper;
 import com.codecodify.crm.core.modules.customer.profile.infrastructure.persistence.CustomerMapper;
+import com.codecodify.crm.core.modules.lead.lead.infrastructure.persistence.LeadMapper;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration.TableDataPermissionRule;
 import org.springframework.context.annotation.Bean;
@@ -172,5 +173,26 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptTable(
                 "crm_product_price_tier",
                 "产品数量价格阶梯主数据子表，随所属产品档案统一由 product:product:* 功能权限控制");
+
+        queryConfiguration.registerTableRule(new TableDataPermissionRule(
+                "crm_lead",
+                "lead",
+                "id",
+                "dept_id",
+                "owner_user_id",
+                "lead:lead:query"));
+        String leadMapper = LeadMapper.class.getName();
+        queryConfiguration.exemptStatement(
+                leadMapper + ".selectRawById",
+                "按主键读取单条线索，由应用层区分不存在与 DataPermissionApi 读权限校验，以及跨模块 LeadApi 查询");
+        queryConfiguration.exemptStatement(
+                leadMapper + ".selectByIdForUpdate",
+                "按主键加行锁读取单条线索，由应用层区分不存在与 DataPermissionApi 写权限校验");
+        queryConfiguration.exemptStatement(
+                leadMapper + ".update",
+                "按主键更新已加行锁的线索，调用前已由应用层按具体动作（update/transform/disqualify/reopen/transfer）完成 DataPermissionApi 写权限校验");
+        queryConfiguration.exemptStatement(
+                leadMapper + ".logicalDeleteWithAudit",
+                "按主键逻辑删除单条未转化线索，调用前已加行锁并由应用层完成 DataPermissionApi 写权限与未转化状态校验");
     }
 }

@@ -6,6 +6,7 @@ import com.codecodify.crm.core.composition.support.web.MaskingResponseAdvice;
 import com.codecodify.crm.core.composition.support.web.WebErrorResponseHandler;
 import com.codecodify.crm.core.modules.activity.ActivityModuleConfiguration;
 import com.codecodify.crm.core.modules.customer.CustomerModuleConfiguration;
+import com.codecodify.crm.core.modules.lead.LeadModuleConfiguration;
 import com.codecodify.crm.core.modules.product.ProductModuleConfiguration;
 import com.codecodify.crm.core.modules.system.SystemModuleConfiguration;
 import org.springframework.context.annotation.Configuration;
@@ -13,7 +14,7 @@ import org.springframework.context.annotation.Import;
 
 @Configuration(proxyBeanMethods = false)
 @Import({SystemModuleConfiguration.class, CustomerModuleConfiguration.class, ActivityModuleConfiguration.class,
-        ProductModuleConfiguration.class, MybatisPlusConfiguration.class, WebErrorResponseHandler.class,
-        MaskingResponseAdvice.class, SecurityConfiguration.class})
+        ProductModuleConfiguration.class, LeadModuleConfiguration.class, MybatisPlusConfiguration.class,
+        WebErrorResponseHandler.class, MaskingResponseAdvice.class, SecurityConfiguration.class})
 public class CrmCoreConfiguration {
 }

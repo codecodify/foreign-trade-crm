@@ -1,5 +1,6 @@
 package com.codecodify.crm.core.modules.customer.api;
 
+import com.codecodify.crm.core.modules.customer.api.dto.CustomerCreateFromLeadDto;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDto;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupCheckQuery;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupMatchDto;
@@ -84,5 +85,15 @@ public interface CustomerApi {
      */
     default List<CustomerDto> listExpiringPoolCustomersForReminder() {
         return List.of();
+    }
+
+    /**
+     * 由线索转化创建私海客户及可选主联系人（同事务校验黑名单、精确查重、私海库容上限，并登记归属流水与团队负责人）。
+     *
+     * @param command 客户与主联系人创建参数
+     * @return 新建客户 ID
+     */
+    default long createCustomerFromLead(CustomerCreateFromLeadDto command) {
+        throw new UnsupportedOperationException("createCustomerFromLead 未实现");
     }
 }

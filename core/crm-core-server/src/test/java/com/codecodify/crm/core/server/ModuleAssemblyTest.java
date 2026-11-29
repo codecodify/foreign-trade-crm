@@ -17,6 +17,12 @@ import com.codecodify.crm.core.modules.activity.task.domain.repository.ActivityT
 import com.codecodify.crm.core.modules.activity.task.infrastructure.persistence.ActivityTaskMapper;
 import com.codecodify.crm.core.modules.activity.task.infrastructure.persistence.ActivityTaskPersistenceAdapter;
 import com.codecodify.crm.core.modules.customer.CustomerModuleConfiguration;
+import com.codecodify.crm.core.modules.lead.LeadModuleConfiguration;
+import com.codecodify.crm.core.modules.lead.api.LeadApi;
+import com.codecodify.crm.core.modules.lead.lead.application.port.LeadQueryPort;
+import com.codecodify.crm.core.modules.lead.lead.domain.repository.LeadRepository;
+import com.codecodify.crm.core.modules.lead.lead.infrastructure.persistence.LeadMapper;
+import com.codecodify.crm.core.modules.lead.lead.infrastructure.persistence.LeadPersistenceAdapter;
 import com.codecodify.crm.core.modules.product.ProductModuleConfiguration;
 import com.codecodify.crm.core.modules.product.api.ProductApi;
 import com.codecodify.crm.core.modules.product.catalog.application.port.ProductQueryPort;
@@ -119,6 +125,7 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(CustomerModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(ActivityModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(ProductModuleConfiguration.class)).hasSize(1);
+        assertThat(context.getBeansOfType(LeadModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(DataSource.class)).hasSize(1);
         assertThat(context.containsBean("unselectedMarker")).isFalse();
         assertThat(context.getBeansOfType(MybatisPlusInterceptor.class)).hasSize(1);
@@ -202,7 +209,8 @@ class ModuleAssemblyTest {
                         CustomerMapper.class, ContactMapper.class, CustomerBlacklistMapper.class,
                         CustomerPoolConfigMapper.class, CustomerOwnerRecordMapper.class, CustomerClaimLogMapper.class,
                         FollowUpMapper.class, ActivityTaskMapper.class,
-                        ProductCategoryMapper.class, ProductMapper.class, ProductPriceTierMapper.class);
+                        ProductCategoryMapper.class, ProductMapper.class, ProductPriceTierMapper.class,
+                        LeadMapper.class);
         assertThat(context.getBean(HikariDataSource.class).isRunning()).isFalse();
     }
 
@@ -289,10 +297,18 @@ class ModuleAssemblyTest {
         assertThat(context.getBean(ProductRepository.class)).isSameAs(productAdapter);
         assertThat(context.getBean(ProductQueryPort.class)).isSameAs(productAdapter);
         assertThat(context.getBean(CategoryProductReferencePort.class)).isSameAs(productAdapter);
+        var leadAdapter = context.getBean(LeadPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(LeadRepository.class))
+                .containsOnlyKeys("leadPersistenceAdapter");
+        assertThat(context.getBeansOfType(LeadQueryPort.class))
+                .containsOnlyKeys("leadPersistenceAdapter");
+        assertThat(context.getBean(LeadRepository.class)).isSameAs(leadAdapter);
+        assertThat(context.getBean(LeadQueryPort.class)).isSameAs(leadAdapter);
         assertThat(context.getBeansOfType(CustomerApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(ContactApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(ActivityApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(ProductApi.class)).hasSize(1);
+        assertThat(context.getBeansOfType(LeadApi.class)).hasSize(1);
         assertThat(context.containsBean("permission")).isTrue();
     }
 }
