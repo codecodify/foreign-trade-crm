@@ -22,4 +22,13 @@ public interface FollowUpBizTargetHandler {
      * @return 目标业务记录名称（用于自动生成下次跟进任务标题，可为 null）
      */
     String validateAndRecordFollowUp(long bizId, Instant followUpTime, Instant nextContactTime);
+
+    /**
+     * 在新建待办任务写事务内对挂载目标业务记录（如线索、商机）加排他锁，并校验其存在且当前用户具备写权限。
+     *
+     * @param bizId 挂载业务记录 ID
+     */
+    default void lockAndValidateTargetWritable(long bizId) {
+        throw new UnsupportedOperationException("lockAndValidateTargetWritable 未实现");
+    }
 }

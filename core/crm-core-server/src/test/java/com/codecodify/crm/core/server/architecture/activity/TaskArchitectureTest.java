@@ -44,6 +44,7 @@ class TaskArchitectureTest {
                                 TASK + ".domain",
                                 FOLLOWUP + ".domain",
                                 FOLLOWUP + ".application.port",
+                                ROOT + ".modules.activity.api",
                                 ROOT + ".modules.customer.api",
                                 ROOT + ".modules.system.api",
                                 ROOT + ".modules.activity.support.audit",

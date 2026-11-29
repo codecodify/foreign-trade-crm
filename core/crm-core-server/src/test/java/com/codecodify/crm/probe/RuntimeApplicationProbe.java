@@ -24,6 +24,7 @@ import com.codecodify.crm.core.modules.inquiry.inbox.application.port.InquiryQue
 import com.codecodify.crm.core.modules.inquiry.inbox.domain.repository.InquiryRepository;
 import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.InquiryMapper;
 import com.codecodify.crm.core.modules.lead.LeadModuleConfiguration;
+import com.codecodify.crm.core.modules.lead.api.LeadReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.opportunity.OpportunityModuleConfiguration;
 import com.codecodify.crm.core.modules.opportunity.api.OpportunityApi;
 import com.codecodify.crm.core.modules.opportunity.api.OpportunityReferenceDeleteGuard;
@@ -259,8 +260,12 @@ public final class RuntimeApplicationProbe {
                             "quotationCustomerReferenceDeleteGuard")),
                     "正式包必须由各引用方模块注册客户删除保护实现");
             require(context.getBeansOfType(ProductReferenceDeleteGuard.class).keySet().equals(Set.of(
+                            "inquiryProductReferenceDeleteGuard",
                             "opportunityProductReferenceDeleteGuard", "quotationProductReferenceDeleteGuard")),
                     "正式包必须由各引用方模块注册产品删除保护实现");
+            require(context.getBeansOfType(LeadReferenceDeleteGuard.class).keySet()
+                            .equals(Set.of("inquiryLeadReferenceDeleteGuard")),
+                    "正式包必须由询盘模块注册线索删除保护实现");
             require(context.getBeansOfType(OpportunityReferenceDeleteGuard.class).keySet()
                             .equals(Set.of("quotationOpportunityReferenceDeleteGuard")),
                     "正式包必须由报价单模块注册商机删除保护实现");

@@ -28,6 +28,7 @@ import java.lang.reflect.Constructor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -75,7 +76,7 @@ class LeadApplicationServiceTest {
                 (Constructor<LeadApplicationService>) LeadApplicationService.class.getDeclaredConstructors()[0];
         serviceCtor.setAccessible(true);
         leadService = serviceCtor.newInstance(
-                leadRepository, leadQueries, customerApi, activityApi, userApi,
+                leadRepository, leadQueries, List.of(), customerApi, activityApi, userApi,
                 accessAuthorizer, operatorResolver, writeTransactions, clock);
     }
 

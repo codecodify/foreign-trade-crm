@@ -164,6 +164,9 @@ public class MybatisPlusConfiguration {
                 taskMapper + ".selectActiveIdByCustomerIdForUpdate",
                 "删除客户前加锁查询该客户名下是否仍有待办任务，须跨行级范围判断，调用前已由应用层持有客户行锁并完成删除权限校验");
         queryConfiguration.exemptStatement(
+                taskMapper + ".selectActiveIdByBizForUpdate",
+                "删除线索或商机前加锁查询该单据名下是否仍有待办任务，须跨行级范围判断，调用前已由应用层持有单据行锁并完成删除权限校验");
+        queryConfiguration.exemptStatement(
                 taskMapper + ".countPendingByAssigneeAndDueWindow",
                 "按明确执行人 ID 统计本人今日待办或逾期未完成待办数量，仅供提醒中心汇总当前登录用户本人提醒使用");
         queryConfiguration.exemptStatement(
@@ -248,6 +251,12 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 inquiryMapper + ".selectActiveIdByCustomerForUpdate",
                 "删除客户前加锁查询该客户名下是否仍有询盘，须跨行级范围判断，调用前已由应用层持有客户行锁并完成删除权限校验");
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".selectActiveIdByProductForUpdate",
+                "删除产品前加锁查询该产品是否仍被询盘引用，须跨行级范围判断，调用前已由应用层持有产品行锁并完成删除权限校验");
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".selectActiveIdByLeadForUpdate",
+                "删除线索前加锁查询该线索是否仍被询盘引用，须跨行级范围判断，调用前已由应用层持有线索行锁并完成删除权限校验");
         queryConfiguration.exemptStatement(
                 inquiryMapper + ".rebindCustomerInquiries",
                 "主管客户合并事务内将被合并源客户的询盘归并至保留主客户，须跨行级范围更新，调用前已由客户合并服务完成合并权限校验");

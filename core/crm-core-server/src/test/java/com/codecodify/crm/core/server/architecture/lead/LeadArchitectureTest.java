@@ -41,6 +41,7 @@ class LeadArchitectureTest {
                         Set.of("java", ROOT + ".common",
                                 LEAD + ".application",
                                 LEAD + ".domain",
+                                ROOT + ".modules.lead.api",
                                 ROOT + ".modules.customer.api",
                                 ROOT + ".modules.activity.api",
                                 ROOT + ".modules.system.api",

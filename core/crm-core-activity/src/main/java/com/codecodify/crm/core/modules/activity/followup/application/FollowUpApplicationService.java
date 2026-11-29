@@ -25,6 +25,7 @@ import com.codecodify.crm.core.modules.system.api.user.UserApi;
 import com.codecodify.crm.core.modules.system.api.user.UserDto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -286,6 +287,19 @@ public class FollowUpApplicationService {
             return 0L;
         }
         return followUpQueries.countByOwnerAndTimeRange(ownerUserId, startTime, endTime);
+    }
+
+    /**
+     * 供跨模块 ActivityApi 在上游写事务内加锁检查指定业务单据（如线索、商机）名下是否仍有未删除的跟进记录或待办任务。
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean hasActiveBizReferenceForUpdate(String bizType, long bizId) {
+        if (bizType == null || bizType.isBlank() || bizId <= 0L) {
+            return false;
+        }
+        String normalized = FollowUpBizType.fromCode(bizType).code();
+        return followUpRepository.existsActiveByBizForUpdate(normalized, bizId)
+                || taskCreationPort.map(port -> port.existsActiveTaskByBizForUpdate(normalized, bizId)).orElse(false);
     }
 
     private List<FollowUpView> enrichFollowUpViews(List<FollowUpView> views) {

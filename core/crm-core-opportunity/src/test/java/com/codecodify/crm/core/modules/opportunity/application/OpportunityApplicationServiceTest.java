@@ -1,5 +1,6 @@
 package com.codecodify.crm.core.modules.opportunity.application;
 
+import com.codecodify.crm.core.modules.activity.api.ActivityApi;
 import com.codecodify.crm.core.modules.customer.api.ContactApi;
 import com.codecodify.crm.core.modules.customer.api.CustomerApi;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDto;
@@ -61,6 +62,7 @@ class OpportunityApplicationServiceTest {
     private final CustomerApi customerApi = mock(CustomerApi.class);
     private final ContactApi contactApi = mock(ContactApi.class);
     private final ProductApi productApi = mock(ProductApi.class);
+    private final ActivityApi activityApi = mock(ActivityApi.class);
     private final UserApi userApi = mock(UserApi.class);
     private final DeptApi deptApi = mock(DeptApi.class);
     private final CurrentUserAccessor currentUserAccessor = mock(CurrentUserAccessor.class);
@@ -90,7 +92,7 @@ class OpportunityApplicationServiceTest {
         serviceCtor.setAccessible(true);
         opportunityService = serviceCtor.newInstance(
                 opportunityRepository, opportunityQueries, List.of(), accessAuthorizer,
-                customerApi, contactApi, productApi, userApi,
+                customerApi, contactApi, productApi, activityApi, userApi,
                 operatorResolver, writeTransactions, clock);
 
         when(currentUserAccessor.getCurrentUser()).thenReturn(Optional.of(

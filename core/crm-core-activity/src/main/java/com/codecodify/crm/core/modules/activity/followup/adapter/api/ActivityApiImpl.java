@@ -45,6 +45,11 @@ public class ActivityApiImpl implements ActivityApi {
         return followUpService.countFollowUpsByOwner(ownerUserId, startTime, endTime);
     }
 
+    @Override
+    public boolean hasActiveBizReferenceForUpdate(String bizType, long bizId) {
+        return followUpService.hasActiveBizReferenceForUpdate(bizType, bizId);
+    }
+
     private static FollowUpDto toDto(FollowUpView view) {
         return new FollowUpDto(
                 view.id(),

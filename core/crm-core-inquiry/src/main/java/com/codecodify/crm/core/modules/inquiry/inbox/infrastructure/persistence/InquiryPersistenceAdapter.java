@@ -179,6 +179,16 @@ public class InquiryPersistenceAdapter implements InquiryRepository, InquiryQuer
     }
 
     @Override
+    public boolean existsActiveByProductIdForUpdate(long productId) {
+        return inquiryMapper.selectActiveIdByProductForUpdate(productId) != null;
+    }
+
+    @Override
+    public boolean existsActiveByLeadIdForUpdate(long leadId) {
+        return inquiryMapper.selectActiveIdByLeadForUpdate(leadId) != null;
+    }
+
+    @Override
     public int rebindCustomerInquiries(
             long sourceCustomerId,
             long targetCustomerId,

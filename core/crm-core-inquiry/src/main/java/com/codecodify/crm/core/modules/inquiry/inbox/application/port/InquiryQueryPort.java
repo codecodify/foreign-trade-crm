@@ -29,4 +29,10 @@ public interface InquiryQueryPort {
 
     /** 加锁查询指定客户名下是否仍存在未删除的询盘（供删除客户前的关联检查使用）。 */
     boolean existsActiveByCustomerIdForUpdate(long customerId);
+
+    /** 加锁查询指定产品是否仍被未删除的询盘引用（供删除产品前的关联检查使用）。 */
+    boolean existsActiveByProductIdForUpdate(long productId);
+
+    /** 加锁查询指定线索是否仍被未删除的询盘引用（供删除线索前的关联检查使用）。 */
+    boolean existsActiveByLeadIdForUpdate(long leadId);
 }

@@ -36,4 +36,14 @@ public interface ActivityApi {
      * 统计指定员工在给定时间区间 [startTime, endTime) 内创建的有效跟进次数（供看板统计使用）。
      */
     long countFollowUpsByOwner(long ownerUserId, Instant startTime, Instant endTime);
+
+    /**
+     * 在调用方写事务内加锁检查指定业务对象（{@code bizType + bizId}，如 {@code "lead"}、{@code "opportunity"}）
+     * 名下是否仍存在未删除的跟进记录或待办任务。
+     * <p>供上游业务模块在删除单据（已持有该单据行锁）前调用，防止删除仍挂有跟进或待办的记录。
+     * 必须在写事务内调用（{@code Propagation.MANDATORY}）。
+     */
+    default boolean hasActiveBizReferenceForUpdate(String bizType, long bizId) {
+        throw new UnsupportedOperationException("hasActiveBizReferenceForUpdate 未实现");
+    }
 }

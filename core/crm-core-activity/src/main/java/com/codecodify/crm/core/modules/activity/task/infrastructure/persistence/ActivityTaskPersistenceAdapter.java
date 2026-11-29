@@ -91,6 +91,11 @@ public class ActivityTaskPersistenceAdapter implements ActivityTaskRepository, A
     }
 
     @Override
+    public boolean existsActiveByBizForUpdate(String bizType, long bizId) {
+        return mapper.selectActiveIdByBizForUpdate(bizType, bizId) != null;
+    }
+
+    @Override
     public Optional<ActivityTaskView> getTask(long id) {
         return Optional.ofNullable(mapper.selectRawById(id)).map(ActivityTaskPO::toView);
     }

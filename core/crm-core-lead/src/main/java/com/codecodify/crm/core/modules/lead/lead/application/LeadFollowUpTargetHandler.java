@@ -45,4 +45,11 @@ class LeadFollowUpTargetHandler implements FollowUpBizTargetHandler {
         }
         return lead.name();
     }
+
+    @Override
+    public void lockAndValidateTargetWritable(long bizId) {
+        Lead lead = leadRepository.lockById(bizId)
+                .orElseThrow(() -> new BusinessException(LeadErrorCodes.LEAD_NOT_FOUND));
+        accessAuthorizer.checkWritable(lead, PERM_LEAD_UPDATE);
+    }
 }

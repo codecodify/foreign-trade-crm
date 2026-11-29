@@ -94,6 +94,11 @@ public class FollowUpPersistenceAdapter implements FollowUpRepository, FollowUpQ
     }
 
     @Override
+    public boolean existsActiveByBizForUpdate(String bizType, long bizId) {
+        return mapper.selectActiveIdByBizForUpdate(bizType, bizId) != null;
+    }
+
+    @Override
     public Optional<FollowUpView> getFollowUp(long id) {
         return Optional.ofNullable(mapper.selectById(id)).map(FollowUpPO::toView);
     }

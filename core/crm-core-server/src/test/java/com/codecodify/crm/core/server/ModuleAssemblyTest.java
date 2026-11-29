@@ -27,6 +27,7 @@ import com.codecodify.crm.core.modules.inquiry.inbox.domain.repository.InquiryRe
 import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.InquiryMapper;
 import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.InquiryPersistenceAdapter;
 import com.codecodify.crm.core.modules.lead.LeadModuleConfiguration;
+import com.codecodify.crm.core.modules.lead.api.LeadReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.opportunity.OpportunityModuleConfiguration;
 import com.codecodify.crm.core.modules.opportunity.api.OpportunityApi;
 import com.codecodify.crm.core.modules.opportunity.api.OpportunityReferenceDeleteGuard;
@@ -380,8 +381,11 @@ class ModuleAssemblyTest {
                         "inquiryCustomerReferenceDeleteGuard", "opportunityCustomerReferenceDeleteGuard",
                         "quotationCustomerReferenceDeleteGuard");
         assertThat(context.getBeansOfType(ProductReferenceDeleteGuard.class))
-                .containsOnlyKeys("opportunityProductReferenceDeleteGuard",
+                .containsOnlyKeys("inquiryProductReferenceDeleteGuard",
+                        "opportunityProductReferenceDeleteGuard",
                         "quotationProductReferenceDeleteGuard");
+        assertThat(context.getBeansOfType(LeadReferenceDeleteGuard.class))
+                .containsOnlyKeys("inquiryLeadReferenceDeleteGuard");
         assertThat(context.getBeansOfType(OpportunityReferenceDeleteGuard.class))
                 .containsOnlyKeys("quotationOpportunityReferenceDeleteGuard");
 
@@ -391,8 +395,11 @@ class ModuleAssemblyTest {
         var mappedStatements = context.getBean(SqlSessionFactory.class).getConfiguration();
         for (String statementId : List.of(
                 ActivityTaskMapper.class.getName() + ".selectActiveIdByCustomerIdForUpdate",
+                ActivityTaskMapper.class.getName() + ".selectActiveIdByBizForUpdate",
                 LeadMapper.class.getName() + ".selectActiveIdByCustomerForUpdate",
                 InquiryMapper.class.getName() + ".selectActiveIdByCustomerForUpdate",
+                InquiryMapper.class.getName() + ".selectActiveIdByProductForUpdate",
+                InquiryMapper.class.getName() + ".selectActiveIdByLeadForUpdate",
                 OpportunityMapper.class.getName() + ".selectActiveIdByCustomerIdForUpdate",
                 QuotationMapper.class.getName() + ".selectActiveIdByCustomerIdForUpdate",
                 QuotationMapper.class.getName() + ".selectActiveIdByOpportunityIdForUpdate")) {

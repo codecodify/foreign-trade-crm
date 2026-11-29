@@ -2,6 +2,7 @@ package com.codecodify.crm.core.modules.opportunity.pipeline.application;
 
 import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.common.error.InvalidParameterException;
+import com.codecodify.crm.core.modules.activity.api.ActivityApi;
 import com.codecodify.crm.core.modules.customer.api.ContactApi;
 import com.codecodify.crm.core.modules.customer.api.CustomerApi;
 import com.codecodify.crm.core.modules.customer.api.dto.ContactDto;
@@ -71,6 +72,7 @@ public class OpportunityApplicationService {
     private final CustomerApi customerApi;
     private final ContactApi contactApi;
     private final ProductApi productApi;
+    private final ActivityApi activityApi;
     private final UserApi userApi;
     private final OpportunityAuditOperatorResolver operatorResolver;
     private final OpportunityWriteTransactions writeTransactions;
@@ -236,7 +238,8 @@ public class OpportunityApplicationService {
             Opportunity opportunity = opportunityRepository.lockById(id)
                     .orElseThrow(() -> new BusinessException(OpportunityErrorCodes.OPPORTUNITY_NOT_FOUND));
             accessAuthorizer.checkWritable(opportunity, PERM_OPPORTUNITY_DELETE);
-            if (deleteGuards.stream().anyMatch(guard -> guard.hasActiveReferenceForUpdate(id))) {
+            if (deleteGuards.stream().anyMatch(guard -> guard.hasActiveReferenceForUpdate(id))
+                    || activityApi.hasActiveBizReferenceForUpdate(OpportunityAccessAuthorizer.BIZ_TYPE_OPPORTUNITY, id)) {
                 throw new BusinessException(OpportunityErrorCodes.OPPORTUNITY_REFERENCED_BY_BIZ);
             }
             Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);

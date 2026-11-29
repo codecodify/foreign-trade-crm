@@ -92,52 +92,56 @@ public class InquiryApplicationService {
                 command.website(),
                 command.countryCode());
 
-        Long resolvedCategoryId = command.productCategoryId();
-        if (resolvedCategoryId == null && command.productId() != null) {
-            resolvedCategoryId = productApi.getProduct(command.productId())
-                    .map(ProductDto::categoryId)
-                    .orElse(null);
-        }
+        return writeTransactions.required(() -> {
+            Long resolvedCategoryId = command.productCategoryId();
+            if (command.productId() != null) {
+                ProductDto lockedProduct = Optional.ofNullable(
+                                productApi.lockProducts(List.of(command.productId())).get(command.productId()))
+                        .orElseThrow(() -> new InvalidParameterException("产品不存在：" + command.productId()));
+                if (resolvedCategoryId == null) {
+                    resolvedCategoryId = lockedProduct.categoryId();
+                }
+            }
 
-        InquiryClassificationResult classification = inquiryClassifier.classify(new InquiryClassifyContext(
-                source.name(),
-                command.subject(),
-                command.content(),
-                senderProfile.companyName(),
-                senderProfile.contactName(),
-                senderProfile.email(),
-                senderProfile.mobile(),
-                senderProfile.whatsapp(),
-                senderProfile.website(),
-                senderProfile.countryCode(),
-                command.productId(),
-                resolvedCategoryId,
-                command.expectedQuantity()));
+            InquiryClassificationResult classification = inquiryClassifier.classify(new InquiryClassifyContext(
+                    source.name(),
+                    command.subject(),
+                    command.content(),
+                    senderProfile.companyName(),
+                    senderProfile.contactName(),
+                    senderProfile.email(),
+                    senderProfile.mobile(),
+                    senderProfile.whatsapp(),
+                    senderProfile.website(),
+                    senderProfile.countryCode(),
+                    command.productId(),
+                    resolvedCategoryId,
+                    command.expectedQuantity()));
 
-        Instant now = clock.instant();
-        InquiryAssignment assignment = assignmentResolver.resolveInitialAssignment(
-                source,
-                classification.grade(),
-                senderProfile,
-                command.productId(),
-                resolvedCategoryId,
-                command.ownerUserId(),
-                now);
+            Instant now = clock.instant();
+            InquiryAssignment assignment = assignmentResolver.resolveInitialAssignment(
+                    source,
+                    classification.grade(),
+                    senderProfile,
+                    command.productId(),
+                    resolvedCategoryId,
+                    command.ownerUserId(),
+                    now);
 
-        Inquiry inquiry = Inquiry.create(
-                source,
-                command.subject(),
-                command.content(),
-                senderProfile,
-                command.productId(),
-                resolvedCategoryId,
-                command.expectedQuantity(),
-                classification.grade(),
-                classification.reason(),
-                assignment);
+            Inquiry inquiry = Inquiry.create(
+                    source,
+                    command.subject(),
+                    command.content(),
+                    senderProfile,
+                    command.productId(),
+                    resolvedCategoryId,
+                    command.expectedQuantity(),
+                    classification.grade(),
+                    classification.reason(),
+                    assignment);
 
-        return writeTransactions.required(() ->
-                inquiryRepository.create(inquiry, operatorResolver.resolve(), now));
+            return inquiryRepository.create(inquiry, operatorResolver.resolve(), now);
+        });
     }
 
     /** 业务员或主管修改询盘分级建议。 */

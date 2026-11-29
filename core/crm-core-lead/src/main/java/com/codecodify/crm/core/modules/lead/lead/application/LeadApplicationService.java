@@ -8,6 +8,7 @@ import com.codecodify.crm.core.modules.customer.api.dto.CustomerCreateFromLeadDt
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupCheckQuery;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupMatchDto;
 import com.codecodify.crm.core.modules.lead.LeadErrorCodes;
+import com.codecodify.crm.core.modules.lead.api.LeadReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.lead.lead.application.dto.LeadCreateCommand;
 import com.codecodify.crm.core.modules.lead.lead.application.dto.LeadDuplicateMatchView;
 import com.codecodify.crm.core.modules.lead.lead.application.dto.LeadPageQuery;
@@ -58,6 +59,7 @@ public class LeadApplicationService {
 
     private final LeadRepository leadRepository;
     private final LeadQueryPort leadQueries;
+    private final List<LeadReferenceDeleteGuard> deleteGuards;
     private final CustomerApi customerApi;
     private final ActivityApi activityApi;
     private final UserApi userApi;
@@ -130,6 +132,10 @@ public class LeadApplicationService {
                     .orElseThrow(() -> new BusinessException(LeadErrorCodes.LEAD_NOT_FOUND));
             accessAuthorizer.checkWritable(lead, PERM_LEAD_DELETE);
             lead.status().assertDeletable();
+            if (deleteGuards.stream().anyMatch(guard -> guard.hasActiveReferenceForUpdate(id))
+                    || activityApi.hasActiveBizReferenceForUpdate(LeadAccessAuthorizer.BIZ_TYPE_LEAD, id)) {
+                throw new BusinessException(LeadErrorCodes.LEAD_REFERENCED_BY_BIZ);
+            }
             Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
             if (!leadRepository.delete(id, operatorResolver.resolve(), now)) {
                 throw new BusinessException(LeadErrorCodes.LEAD_NOT_FOUND);

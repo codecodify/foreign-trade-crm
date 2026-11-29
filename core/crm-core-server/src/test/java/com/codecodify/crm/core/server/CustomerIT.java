@@ -2627,10 +2627,38 @@ class CustomerIT {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(referenced));
 
-        // 商机也删掉后不再被引用，恢复可删
+        // 商机也删掉后，若产品仍被询盘引用（crm_inquiry.product_id），继续拦截；询盘删掉后才恢复可删
         mvc.perform(delete("/admin-api/opportunity/delete")
                         .header("Authorization", "Bearer " + sales.token())
                         .param("id", Long.toString(opportunityId)))
+                .andExpect(status().isOk());
+
+        String inquiryJson = mvc.perform(post("/admin-api/inquiry/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "source": "MANUAL",
+                                  "subject": "引用产品的询盘",
+                                  "content": "Please quote this product",
+                                  "email": "product-guard-inquiry@buyer.example",
+                                  "productId": "%d",
+                                  "expectedQuantity": 100
+                                }
+                                """.formatted(productId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long inquiryId = Long.parseLong(JsonPath.read(inquiryJson, "$.id"));
+
+        mvc.perform(delete("/admin-api/product/delete")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .param("id", Long.toString(productId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(referenced));
+
+        mvc.perform(delete("/admin-api/inquiry/delete")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .param("id", Long.toString(inquiryId)))
                 .andExpect(status().isOk());
         mvc.perform(delete("/admin-api/product/delete")
                         .header("Authorization", "Bearer " + manager.token())
@@ -2679,14 +2707,147 @@ class CustomerIT {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(OpportunityErrorCodes.OPPORTUNITY_REFERENCED_BY_BIZ.code()));
 
-        // 报价单删掉后不再被引用，恢复可删
+        // 报价单删掉后，若商机下仍挂有跟进记录或待办任务，继续拦截；清理跟进与待办后恢复可删
         mvc.perform(delete("/admin-api/quotation/delete")
                         .header("Authorization", "Bearer " + sales1.token())
                         .param("id", Long.toString(quotationId)))
                 .andExpect(status().isOk());
+
+        String followUpJson = mvc.perform(post("/admin-api/activity/follow-up/create")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "bizType": "opportunity",
+                                  "bizId": "%d",
+                                  "customerId": "%d",
+                                  "followUpWay": "PHONE",
+                                  "content": "商机报价跟进",
+                                  "nextContactTime": "2026-12-22T09:00:00Z",
+                                  "createNextTask": true
+                                }
+                                """.formatted(opportunityId, customerId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long oppFollowUpId = Long.parseLong(JsonPath.read(followUpJson, "$.id"));
+        long oppTaskId = jdbcTemplate.queryForObject(
+                "SELECT id FROM crm_activity_task WHERE biz_type = 'opportunity' AND biz_id = ? AND deleted_millis = 0",
+                Long.class, opportunityId);
+
         mvc.perform(delete("/admin-api/opportunity/delete")
                         .header("Authorization", "Bearer " + sales2.token())
                         .param("id", Long.toString(opportunityId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(OpportunityErrorCodes.OPPORTUNITY_REFERENCED_BY_BIZ.code()));
+
+        mvc.perform(delete("/admin-api/activity/follow-up/delete")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .param("id", Long.toString(oppFollowUpId)))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/admin-api/opportunity/delete")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .param("id", Long.toString(opportunityId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(OpportunityErrorCodes.OPPORTUNITY_REFERENCED_BY_BIZ.code()));
+
+        mvc.perform(delete("/admin-api/activity/task/delete")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .param("id", Long.toString(oppTaskId)))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/admin-api/opportunity/delete")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .param("id", Long.toString(opportunityId)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void leadDeleteIsBlockedWhileInquiryFollowUpOrTaskStillReferencesTheLead() throws Exception {
+        clearReferencingDocuments();
+        long guardDept = createDept("线索删除保护事业部", 100L);
+        StaffAccount manager = createStaff("guard_lead_mgr", "线索删除保护主管", guardDept, List.of(2L));
+        StaffAccount sales = createStaff("guard_lead_s1", "线索删除保护业务", guardDept, List.of(3L));
+        int referenced = LeadErrorCodes.LEAD_REFERENCED_BY_BIZ.code();
+
+        // 1. 询盘一键转线索后，crm_inquiry.lead_id 指向该线索 -> 禁止删除该线索；主管解除询盘关联后才允许继续
+        String inquiryJson = mvc.perform(post("/admin-api/inquiry/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "source": "MANUAL",
+                                  "subject": "转线索后的询盘",
+                                  "content": "Need catalog and quotation",
+                                  "companyName": "Guard Lead From Inquiry Co",
+                                  "email": "guard-lead@buyer.example"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long inquiryId = Long.parseLong(JsonPath.read(inquiryJson, "$.id"));
+        String convertJson = mvc.perform(post("/admin-api/inquiry/convert-to-lead")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(inquiryId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long leadId = Long.parseLong(JsonPath.read(convertJson, "$.leadId"));
+
+        mvc.perform(delete("/admin-api/lead/delete")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(leadId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(referenced));
+
+        mvc.perform(post("/admin-api/inquiry/unlink")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(inquiryId)))
+                .andExpect(status().isOk());
+
+        // 2. 询盘解除关联后，再给该线索写一条跟进并派生待办 -> 依次验证跟进与待办的删除保护
+        String followUpJson = mvc.perform(post("/admin-api/activity/follow-up/create")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "bizType": "lead",
+                                  "bizId": "%d",
+                                  "followUpWay": "EMAIL",
+                                  "content": "发送产品手册并约下周电话",
+                                  "nextContactTime": "2026-12-23T09:00:00Z",
+                                  "createNextTask": true
+                                }
+                                """.formatted(leadId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long leadFollowUpId = Long.parseLong(JsonPath.read(followUpJson, "$.id"));
+        long leadTaskId = jdbcTemplate.queryForObject(
+                "SELECT id FROM crm_activity_task WHERE biz_type = 'lead' AND biz_id = ? AND deleted_millis = 0",
+                Long.class, leadId);
+
+        mvc.perform(delete("/admin-api/lead/delete")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(leadId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(referenced));
+
+        mvc.perform(delete("/admin-api/activity/follow-up/delete")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(leadFollowUpId)))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/admin-api/lead/delete")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(leadId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(referenced));
+
+        mvc.perform(delete("/admin-api/activity/task/delete")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(leadTaskId)))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/admin-api/lead/delete")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .param("id", Long.toString(leadId)))
                 .andExpect(status().isOk());
     }
 

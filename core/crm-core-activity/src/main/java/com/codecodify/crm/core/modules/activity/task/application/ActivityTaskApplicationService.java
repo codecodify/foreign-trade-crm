@@ -3,6 +3,7 @@ package com.codecodify.crm.core.modules.activity.task.application;
 import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.common.error.InvalidParameterException;
 import com.codecodify.crm.core.modules.activity.ActivityErrorCodes;
+import com.codecodify.crm.core.modules.activity.api.FollowUpBizTargetHandler;
 import com.codecodify.crm.core.modules.activity.followup.application.port.FollowUpTaskCreationPort;
 import com.codecodify.crm.core.modules.activity.followup.domain.model.FollowUpBizType;
 import com.codecodify.crm.core.modules.activity.followup.domain.repository.FollowUpRepository;
@@ -55,6 +56,7 @@ public class ActivityTaskApplicationService implements FollowUpTaskCreationPort 
     private final ActivityTaskRepository taskRepository;
     private final ActivityTaskQueryPort taskQueries;
     private final FollowUpRepository followUpRepository;
+    private final List<FollowUpBizTargetHandler> bizTargetHandlers;
     private final TaskAccessAuthorizer accessAuthorizer;
     private final CustomerApi customerApi;
     private final ContactApi contactApi;
@@ -80,6 +82,16 @@ public class ActivityTaskApplicationService implements FollowUpTaskCreationPort 
 
         return writeTransactions.required(() -> {
             accessAuthorizer.lockAndValidateCustomerAndContactIfPresent(resolvedCustomerId, command.contactId());
+            if (normalizedBizType != null && !FollowUpBizType.CUSTOMER.code().equals(normalizedBizType)) {
+                if (resolvedBizId == null) {
+                    throw new InvalidParameterException("指定业务类型时必须同时指定关联业务记录 ID");
+                }
+                for (FollowUpBizTargetHandler handler : bizTargetHandlers) {
+                    if (normalizedBizType.equalsIgnoreCase(handler.bizType())) {
+                        handler.lockAndValidateTargetWritable(resolvedBizId);
+                    }
+                }
+            }
             Instant now = clock.instant();
             long operator = operatorResolver.resolve();
             ActivityTask task = ActivityTask.create(
@@ -125,6 +137,11 @@ public class ActivityTaskApplicationService implements FollowUpTaskCreationPort 
                 assigneeUserId,
                 deptId);
         return taskRepository.create(task, assigneeUserId, clock.instant());
+    }
+
+    @Override
+    public boolean existsActiveTaskByBizForUpdate(String bizType, long bizId) {
+        return taskRepository.existsActiveByBizForUpdate(bizType, bizId);
     }
 
     /** 局部更新待处理任务。 */

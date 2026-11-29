@@ -35,6 +35,20 @@ public interface FollowUpMapper extends BaseMapper<FollowUpPO> {
             """)
     Long selectActiveIdByCustomerIdForUpdate(@Param("customerId") long customerId);
 
+    /** 加锁查询指定业务对象（biz_type + biz_id）下是否存在未删除的跟进记录（供删除业务单据前置保护使用）。 */
+    @Select("""
+            SELECT id
+            FROM crm_follow_up
+            WHERE biz_type = #{bizType}
+              AND biz_id = #{bizId}
+              AND deleted_millis = 0
+            ORDER BY id ASC
+            LIMIT 1
+            FOR UPDATE
+            """)
+    Long selectActiveIdByBizForUpdate(@Param("bizType") String bizType,
+                                      @Param("bizId") long bizId);
+
     /** 逻辑删除跟进记录并写入删除审计字段。 */
     @Update("""
             UPDATE crm_follow_up

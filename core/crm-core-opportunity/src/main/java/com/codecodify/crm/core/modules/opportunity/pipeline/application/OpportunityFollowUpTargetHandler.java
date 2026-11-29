@@ -44,4 +44,11 @@ class OpportunityFollowUpTargetHandler implements FollowUpBizTargetHandler {
         }
         return opportunity.name();
     }
+
+    @Override
+    public void lockAndValidateTargetWritable(long bizId) {
+        Opportunity opportunity = opportunityRepository.lockById(bizId)
+                .orElseThrow(() -> new BusinessException(OpportunityErrorCodes.OPPORTUNITY_NOT_FOUND));
+        accessAuthorizer.checkWritable(opportunity, PERM_OPPORTUNITY_UPDATE);
+    }
 }

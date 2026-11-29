@@ -43,6 +43,28 @@ public interface InquiryMapper extends BaseMapper<InquiryPO> {
             """)
     Long selectActiveIdByCustomerForUpdate(@Param("customerId") long customerId);
 
+    /** 加锁查询指定产品是否仍被未删除的询盘引用（供删除产品前的关联检查使用）。 */
+    @Select("""
+            SELECT id
+            FROM crm_inquiry
+            WHERE product_id = #{productId} AND deleted_millis = 0
+            ORDER BY id ASC
+            LIMIT 1
+            FOR UPDATE
+            """)
+    Long selectActiveIdByProductForUpdate(@Param("productId") long productId);
+
+    /** 加锁查询指定线索是否仍被未删除的询盘引用（供删除线索前的关联检查使用）。 */
+    @Select("""
+            SELECT id
+            FROM crm_inquiry
+            WHERE lead_id = #{leadId} AND deleted_millis = 0
+            ORDER BY id ASC
+            LIMIT 1
+            FOR UPDATE
+            """)
+    Long selectActiveIdByLeadForUpdate(@Param("leadId") long leadId);
+
     /**
      * 原子条件更新抢单（仅当询盘处于 status = 2 待分配且 owner_user_id IS NULL 时更新成功）。
      */

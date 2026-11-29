@@ -17,7 +17,8 @@ public enum LeadErrorCodes implements ErrorCode {
     LEAD_DISQUALIFY_REASON_REQUIRED(1_006_001_004, "标记线索无效时必须填写无效原因"),
     LEAD_NOT_INVALID_CANNOT_REOPEN(1_006_001_005, "仅处于无效状态的线索允许执行恢复操作"),
     LEAD_OWNER_INVALID(1_006_001_006, "指定的线索负责人不存在、已停用或未分配启用部门"),
-    LEAD_CONCURRENT_MODIFICATION(1_006_001_007, "线索数据存在并发修改，请刷新后重试");
+    LEAD_CONCURRENT_MODIFICATION(1_006_001_007, "线索数据存在并发修改，请刷新后重试"),
+    LEAD_REFERENCED_BY_BIZ(1_006_001_008, "线索已被询盘、跟进记录或待办任务引用，无法直接删除");
 
     private final int code;
     private final String message;

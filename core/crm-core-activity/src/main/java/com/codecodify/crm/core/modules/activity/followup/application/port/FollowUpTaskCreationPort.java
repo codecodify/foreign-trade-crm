@@ -22,4 +22,9 @@ public interface FollowUpTaskCreationPort {
             Instant dueTime,
             long assigneeUserId,
             Long deptId);
+
+    /** 在当前写事务中加锁检查指定业务对象（bizType + bizId）名下是否存在未删除的待办任务。 */
+    default boolean existsActiveTaskByBizForUpdate(String bizType, long bizId) {
+        return false;
+    }
 }

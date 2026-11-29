@@ -156,5 +156,24 @@ class InquiryApplicationServiceTest {
         Inquiry third = captor3.getAllValues().get(2);
         assertThat(third.status()).isEqualTo(InquiryStatus.PENDING_ASSIGN);
         assertThat(third.ownerUserId()).isNull();
+
+        // 4. 新建询盘携带 productId 且未显式指定分类时：在写事务内先经 lockProducts 锁产品行并解析其所属分类
+        var lockedProduct = new com.codecodify.crm.core.modules.product.api.dto.ProductDto(
+                8001L, "SP-550W", "550W 组件", "550W Solar Panel",
+                500L, "PCS", 50, null, null, "USD",
+                new java.math.BigDecimal("70.0000"), new java.math.BigDecimal("60.0000"),
+                new java.math.BigDecimal("50.0000"), 0, null, List.of(), NOW);
+        when(productApi.lockProducts(List.of(8001L))).thenReturn(java.util.Map.of(8001L, lockedProduct));
+        when(inquiryRepository.create(any(), eq(10L), eq(NOW))).thenReturn(7004L);
+
+        inquiryService.createInquiry(new InquiryCreateCommand(
+                "EMAIL", "Inquiry for 550W panel", "Please quote 300 pcs",
+                "Nordic Buyer", "Erik", "erik@nordicbuyer.se", null, null,
+                null, "SE", 8001L, null, 300, null));
+
+        org.mockito.InOrder lockOrder = org.mockito.Mockito.inOrder(productApi, inquiryRepository);
+        lockOrder.verify(productApi).lockProducts(List.of(8001L));
+        lockOrder.verify(inquiryRepository).create(any(), eq(10L), eq(NOW));
+        org.mockito.Mockito.verify(productApi, org.mockito.Mockito.never()).getProduct(org.mockito.ArgumentMatchers.anyLong());
     }
 }

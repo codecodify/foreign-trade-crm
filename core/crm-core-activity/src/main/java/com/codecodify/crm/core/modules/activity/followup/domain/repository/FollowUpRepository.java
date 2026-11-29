@@ -37,4 +37,7 @@ public interface FollowUpRepository {
 
     /** 加锁检查指定客户下是否存在未删除的跟进记录（供删除客户前置保护使用）。 */
     boolean existsActiveByCustomerIdForUpdate(long customerId);
+
+    /** 加锁检查指定业务对象（bizType + bizId）下是否存在未删除的跟进记录（供删除业务单据前置保护使用）。 */
+    boolean existsActiveByBizForUpdate(String bizType, long bizId);
 }

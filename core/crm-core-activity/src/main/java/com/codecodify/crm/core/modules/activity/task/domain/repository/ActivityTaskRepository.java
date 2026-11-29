@@ -40,4 +40,7 @@ public interface ActivityTaskRepository {
 
     /** 加锁检查指定客户下是否存在未删除的待办任务（供删除客户前的关联检查使用）。 */
     boolean existsActiveByCustomerIdForUpdate(long customerId);
+
+    /** 加锁检查指定业务对象（bizType + bizId）下是否存在未删除的待办任务（供删除业务单据前的关联检查使用）。 */
+    boolean existsActiveByBizForUpdate(String bizType, long bizId);
 }
