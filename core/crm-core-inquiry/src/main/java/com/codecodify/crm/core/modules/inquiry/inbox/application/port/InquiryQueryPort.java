@@ -1,0 +1,29 @@
+package com.codecodify.crm.core.modules.inquiry.inbox.application.port;
+
+import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryPageQuery;
+import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryPageView;
+import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryView;
+
+import java.time.Instant;
+import java.util.Optional;
+
+/**
+ * 外贸询盘只读查询端口。
+ */
+public interface InquiryQueryPort {
+
+    /** 按主键查询单条未删除询盘视图。 */
+    Optional<InquiryView> getInquiry(long id);
+
+    /** 分页查询已归属询盘列表（受部门数据权限拦截器约束）。 */
+    InquiryPageView getInquiryPage(InquiryPageQuery query);
+
+    /** 分页查询公共待领抢单池（{@code status = 2 AND owner_user_id IS NULL}）询盘列表。 */
+    InquiryPageView getPendingPoolPage(InquiryPageQuery query);
+
+    /** 统计指定负责人名下距离首次回复 SLA 截止时间已超时或处于预警窗口内的未回复询盘数量。 */
+    long countSlaWarningInquiries(long ownerUserId, Instant warningThresholdTime);
+
+    /** 分页查询指定负责人名下距离首次回复 SLA 截止时间已超时或处于预警窗口内的未回复询盘列表。 */
+    InquiryPageView getSlaWarningInquiryPage(long ownerUserId, Instant warningThresholdTime, int pageNo, int pageSize);
+}

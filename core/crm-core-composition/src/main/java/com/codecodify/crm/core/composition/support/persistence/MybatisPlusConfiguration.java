@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerIntercept
 import com.codecodify.crm.core.modules.activity.task.infrastructure.persistence.ActivityTaskMapper;
 import com.codecodify.crm.core.modules.customer.dedup.infrastructure.persistence.CustomerBlacklistMapper;
 import com.codecodify.crm.core.modules.customer.profile.infrastructure.persistence.CustomerMapper;
+import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.InquiryMapper;
 import com.codecodify.crm.core.modules.lead.lead.infrastructure.persistence.LeadMapper;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration.TableDataPermissionRule;
@@ -194,5 +195,44 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 leadMapper + ".logicalDeleteWithAudit",
                 "按主键逻辑删除单条未转化线索，调用前已加行锁并由应用层完成 DataPermissionApi 写权限与未转化状态校验");
+
+        queryConfiguration.registerTableRule(new TableDataPermissionRule(
+                "crm_inquiry",
+                "inquiry",
+                "id",
+                "dept_id",
+                "owner_user_id",
+                "inquiry:inquiry:query"));
+        String inquiryMapper = InquiryMapper.class.getName();
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".selectRawById",
+                "按主键读取单条询盘，由应用层区分不存在、待分配池读权限与已分配 DataPermissionApi 读权限校验");
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".selectByIdForUpdate",
+                "按主键加行锁读取单条询盘，由应用层区分不存在、待分配池抢单与 DataPermissionApi 写权限校验");
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".update",
+                "按主键更新已加行锁的询盘，调用前已由应用层按具体动作（classify/assign/reply/convert/unlink/ignore/restore）完成权限校验");
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".claimPendingInquiryConditionally",
+                "公共待领询盘池原子条件更新抢单，SQL 已强制限定 status = 2 AND owner_user_id IS NULL，并由应用层校验抢单资格与额度");
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".countPendingReplyByOwner",
+                "按明确负责人 ID 统计本人名下待首次回复询盘数量，仅供待领池抢单上限校验使用");
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".countPendingPoolInquiries",
+                "公共待领询盘抢单池总数统计，SQL 已强制限定 status = 2 AND owner_user_id IS NULL，由 inquiry:inquiry:query 功能权限保护");
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".selectPendingPoolInquiries",
+                "公共待领询盘抢单池分页列表查询，SQL 已强制限定 status = 2 AND owner_user_id IS NULL，由 inquiry:inquiry:query 功能权限保护");
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".countSlaWarningByOwner",
+                "按明确负责人 ID 统计本人名下首响 SLA 即将到期或已超时询盘数量，仅供提醒中心查询当前登录用户本人提醒使用");
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".selectSlaWarningByOwner",
+                "按明确负责人 ID 分页查询本人名下首响 SLA 即将到期或已超时询盘明细，仅供提醒中心查询当前登录用户本人提醒使用");
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".logicalDeleteWithAudit",
+                "按主键逻辑删除单条未转化询盘，调用前已加行锁并由应用层完成权限与未转化状态校验");
     }
 }

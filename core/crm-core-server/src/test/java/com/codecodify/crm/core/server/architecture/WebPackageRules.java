@@ -20,6 +20,8 @@ public final class WebPackageRules {
             "com.codecodify.crm.core.modules.product.support.web.binding";
     public static final String LEAD_SUPPORT_BINDING =
             "com.codecodify.crm.core.modules.lead.support.web.binding";
+    public static final String INQUIRY_SUPPORT_BINDING =
+            "com.codecodify.crm.core.modules.inquiry.support.web.binding";
     public static final String STRICT_INTEGER_DESERIALIZER =
             SUPPORT_BINDING + ".StrictIntegerDeserializer";
     public static final String STRICT_CUSTOMER_ID_DESERIALIZER =
@@ -38,6 +40,10 @@ public final class WebPackageRules {
             LEAD_SUPPORT_BINDING + ".StrictLeadIdDeserializer";
     public static final String STRICT_LEAD_INTEGER_DESERIALIZER =
             LEAD_SUPPORT_BINDING + ".StrictLeadIntegerDeserializer";
+    public static final String STRICT_INQUIRY_ID_DESERIALIZER =
+            INQUIRY_SUPPORT_BINDING + ".StrictInquiryIdDeserializer";
+    public static final String STRICT_INQUIRY_INTEGER_DESERIALIZER =
+            INQUIRY_SUPPORT_BINDING + ".StrictInquiryIntegerDeserializer";
     private static final Set<String> REQUEST_JSON_TYPES = Set.of(
             "tools.jackson.databind.KeyDeserializer$None",
             "tools.jackson.databind.ValueDeserializer$None",
@@ -50,7 +56,9 @@ public final class WebPackageRules {
             STRICT_PRODUCT_ID_DESERIALIZER,
             STRICT_PRODUCT_INTEGER_DESERIALIZER,
             STRICT_LEAD_ID_DESERIALIZER,
-            STRICT_LEAD_INTEGER_DESERIALIZER);
+            STRICT_LEAD_INTEGER_DESERIALIZER,
+            STRICT_INQUIRY_ID_DESERIALIZER,
+            STRICT_INQUIRY_INTEGER_DESERIALIZER);
 
     private WebPackageRules() {
     }
@@ -85,13 +93,15 @@ public final class WebPackageRules {
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".common", webRoot + ".request", webRoot + ".binding",
                                 SUPPORT_BINDING, CUSTOMER_SUPPORT_BINDING, ACTIVITY_SUPPORT_BINDING,
-                                PRODUCT_SUPPORT_BINDING, LEAD_SUPPORT_BINDING, dtoRoot, "jakarta.validation",
+                                PRODUCT_SUPPORT_BINDING, LEAD_SUPPORT_BINDING, INQUIRY_SUPPORT_BINDING,
+                                dtoRoot, "jakarta.validation",
                                 "tools.jackson.databind.annotation"), REQUEST_JSON_TYPES))
                 .allowEmptyShould(true).check(production);
         classes().that().resideInAPackage(webRoot + ".response..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", webRoot + ".response", SUPPORT_BINDING, CUSTOMER_SUPPORT_BINDING,
-                                ACTIVITY_SUPPORT_BINDING, PRODUCT_SUPPORT_BINDING, LEAD_SUPPORT_BINDING, dtoRoot),
+                                ACTIVITY_SUPPORT_BINDING, PRODUCT_SUPPORT_BINDING, LEAD_SUPPORT_BINDING,
+                                INQUIRY_SUPPORT_BINDING, dtoRoot),
                         additionalResponseTypes))
                 .allowEmptyShould(true).check(production);
     }
@@ -101,7 +111,8 @@ public final class WebPackageRules {
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".common", webRoot + ".binding", SUPPORT_BINDING,
                                 CUSTOMER_SUPPORT_BINDING, ACTIVITY_SUPPORT_BINDING, PRODUCT_SUPPORT_BINDING,
-                                LEAD_SUPPORT_BINDING, dtoRoot, "org.springframework.stereotype", "tools.jackson"), Set.of()))
+                                LEAD_SUPPORT_BINDING, INQUIRY_SUPPORT_BINDING, dtoRoot,
+                                "org.springframework.stereotype", "tools.jackson"), Set.of()))
                 .allowEmptyShould(true).check(production);
     }
 }

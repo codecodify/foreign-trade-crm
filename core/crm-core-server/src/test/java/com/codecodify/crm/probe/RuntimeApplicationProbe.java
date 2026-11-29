@@ -17,6 +17,12 @@ import com.codecodify.crm.core.modules.activity.task.application.port.ActivityTa
 import com.codecodify.crm.core.modules.activity.task.domain.repository.ActivityTaskRepository;
 import com.codecodify.crm.core.modules.activity.task.infrastructure.persistence.ActivityTaskMapper;
 import com.codecodify.crm.core.modules.customer.CustomerModuleConfiguration;
+import com.codecodify.crm.core.modules.inquiry.InquiryModuleConfiguration;
+import com.codecodify.crm.core.modules.inquiry.api.InquiryApi;
+import com.codecodify.crm.core.modules.inquiry.api.InquiryClassifier;
+import com.codecodify.crm.core.modules.inquiry.inbox.application.port.InquiryQueryPort;
+import com.codecodify.crm.core.modules.inquiry.inbox.domain.repository.InquiryRepository;
+import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.InquiryMapper;
 import com.codecodify.crm.core.modules.lead.LeadModuleConfiguration;
 import com.codecodify.crm.core.modules.lead.api.LeadApi;
 import com.codecodify.crm.core.modules.lead.lead.application.port.LeadQueryPort;
@@ -147,7 +153,7 @@ public final class RuntimeApplicationProbe {
                                     CustomerPoolConfigMapper.class, CustomerOwnerRecordMapper.class,
                                     CustomerClaimLogMapper.class, FollowUpMapper.class, ActivityTaskMapper.class,
                                     ProductCategoryMapper.class, ProductMapper.class, ProductPriceTierMapper.class,
-                                    LeadMapper.class)),
+                                    LeadMapper.class, InquiryMapper.class)),
                     "正式包只注册各子域持久化 Mapper，不将领域仓储或应用端口当作 Mapper");
             require(!context.containsBean("deptRepository") && !context.containsBean("deptQueryPort"),
                     "正式包不得额外注册纯接口 Bean");
@@ -209,11 +215,16 @@ public final class RuntimeApplicationProbe {
             require(context.getBeansOfType(LeadRepository.class).keySet().equals(Set.of("leadPersistenceAdapter"))
                     && context.getBeansOfType(LeadQueryPort.class).keySet().equals(Set.of("leadPersistenceAdapter")),
                     "正式包必须只注册一个线索仓储与查询端口实现");
+            require(context.getBeansOfType(InquiryRepository.class).keySet().equals(Set.of("inquiryPersistenceAdapter"))
+                    && context.getBeansOfType(InquiryQueryPort.class).keySet().equals(Set.of("inquiryPersistenceAdapter")),
+                    "正式包必须只注册一个询盘仓储与查询端口实现");
             require(context.getBeansOfType(CustomerApi.class).size() == 1, "CustomerApi 必须唯一");
             require(context.getBeansOfType(ContactApi.class).size() == 1, "ContactApi 必须唯一");
             require(context.getBeansOfType(ActivityApi.class).size() == 1, "ActivityApi 必须唯一");
             require(context.getBeansOfType(ProductApi.class).size() == 1, "ProductApi 必须唯一");
             require(context.getBeansOfType(LeadApi.class).size() == 1, "LeadApi 必须唯一");
+            require(context.getBeansOfType(InquiryApi.class).size() == 1, "InquiryApi 必须唯一");
+            require(context.getBeansOfType(InquiryClassifier.class).size() == 1, "InquiryClassifier 必须唯一");
             require(context.containsBean("permission"), "必须注册名为 permission 的表达式 Bean");
             require(configuration.isMapUnderscoreToCamelCase(), "必须读取 application.yaml 的映射配置");
             require(configuration.isArgNameBasedConstructorAutoMapping(), "必须读取 record 构造映射配置");
@@ -238,9 +249,9 @@ public final class RuntimeApplicationProbe {
         requireImports(CrmCoreConfiguration.class,
                 Set.of(SystemModuleConfiguration.class, CustomerModuleConfiguration.class,
                         ActivityModuleConfiguration.class, ProductModuleConfiguration.class,
-                        LeadModuleConfiguration.class, MybatisPlusConfiguration.class,
-                        WebErrorResponseHandler.class, MaskingResponseAdvice.class,
-                        SecurityConfiguration.class));
+                        LeadModuleConfiguration.class, InquiryModuleConfiguration.class,
+                        MybatisPlusConfiguration.class, WebErrorResponseHandler.class,
+                        MaskingResponseAdvice.class, SecurityConfiguration.class));
 
         ComponentScan customer = onlyComponentScan(CustomerModuleConfiguration.class);
         require(customer.value().length == 0 && customer.basePackages().length == 0
@@ -305,6 +316,19 @@ public final class RuntimeApplicationProbe {
                         && leadMappers.annotationClass() == Mapper.class && leadMappers.markerInterface() == Class.class,
                 "Lead Mapper 扫描必须仅锚定持久化包并按 Mapper 注解过滤");
 
+        ComponentScan inquiry = onlyComponentScan(InquiryModuleConfiguration.class);
+        require(inquiry.value().length == 0 && inquiry.basePackages().length == 0
+                        && Arrays.equals(inquiry.basePackageClasses(), new Class<?>[]{InquiryModuleConfiguration.class})
+                        && inquiry.useDefaultFilters() && inquiry.includeFilters().length == 0,
+                "Inquiry 组件扫描必须仅锚定 InquiryModuleConfiguration 所在包");
+        require(hasTestExcludeFilter(inquiry), "Inquiry 必须保留 TypeExcludeFilter");
+        MapperScan inquiryMappers = InquiryModuleConfiguration.class.getAnnotation(MapperScan.class);
+        require(inquiryMappers != null && inquiryMappers.value().length == 0 && inquiryMappers.basePackages().length == 0
+                        && Arrays.equals(inquiryMappers.basePackageClasses(),
+                                new Class<?>[]{InquiryMapper.class})
+                        && inquiryMappers.annotationClass() == Mapper.class && inquiryMappers.markerInterface() == Class.class,
+                "Inquiry Mapper 扫描必须仅锚定持久化包并按 Mapper 注解过滤");
+
         ComponentScan system = onlyComponentScan(SystemModuleConfiguration.class);
         require(system.value().length == 0 && system.basePackages().length == 0
                         && Arrays.equals(system.basePackageClasses(), new Class<?>[]{SystemModuleConfiguration.class})
@@ -321,7 +345,8 @@ public final class RuntimeApplicationProbe {
                 "System Mapper 扫描必须仅锚定各子域持久化包并按 Mapper 注解过滤");
         for (Class<?> type : Set.of(CrmCoreConfiguration.class, SystemModuleConfiguration.class,
                 CustomerModuleConfiguration.class, ActivityModuleConfiguration.class,
-                ProductModuleConfiguration.class, LeadModuleConfiguration.class)) {
+                ProductModuleConfiguration.class, LeadModuleConfiguration.class,
+                InquiryModuleConfiguration.class)) {
             Configuration configuration = type.getAnnotation(Configuration.class);
             require(configuration != null && !configuration.proxyBeanMethods(), "模块配置不应代理 Bean 方法：" + type);
         }

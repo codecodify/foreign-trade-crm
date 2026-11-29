@@ -35,7 +35,8 @@ class PackagedRuntimeIT {
         String version = System.getProperty("crm.project-version");
         try (var archive = new ZipFile(applicationJar.toFile())) {
             for (String module : List.of("common", "system-api", "system", "customer-api", "customer",
-                    "activity-api", "activity", "product-api", "product", "lead-api", "lead", "composition")) {
+                    "activity-api", "activity", "product-api", "product", "lead-api", "lead",
+                    "inquiry-api", "inquiry", "composition")) {
                 String name = "crm-core-" + module + "-" + version + ".jar";
                 var entry = archive.getEntry("BOOT-INF/lib/" + name);
                 assertThat(entry).as("必须包含普通库 %s", name).isNotNull();
@@ -119,7 +120,8 @@ class PackagedRuntimeIT {
             for (String library : List.of("crm-core-common", "crm-core-system-api", "crm-core-system",
                     "crm-core-customer-api", "crm-core-customer", "crm-core-activity-api",
                     "crm-core-activity", "crm-core-product-api", "crm-core-product",
-                    "crm-core-lead-api", "crm-core-lead", "crm-core-composition")) {
+                    "crm-core-lead-api", "crm-core-lead", "crm-core-inquiry-api",
+                    "crm-core-inquiry", "crm-core-composition")) {
                 String name = "BOOT-INF/lib/" + library + "-" + System.getProperty("crm.project-version") + ".jar";
                 var entry = archive.getEntry(name);
                 assertThat(entry).as("必须包含普通库 %s", name).isNotNull();

@@ -3,6 +3,8 @@ package com.codecodify.crm.core.server;
 import com.codecodify.crm.core.modules.activity.ActivityErrorCodes;
 import com.codecodify.crm.core.modules.activity.api.ActivityApi;
 import com.codecodify.crm.core.modules.customer.CustomerErrorCodes;
+import com.codecodify.crm.core.modules.inquiry.InquiryErrorCodes;
+import com.codecodify.crm.core.modules.inquiry.api.InquiryApi;
 import com.codecodify.crm.core.modules.lead.LeadErrorCodes;
 import com.codecodify.crm.core.modules.lead.api.LeadApi;
 import com.codecodify.crm.core.modules.product.ProductErrorCodes;
@@ -71,6 +73,8 @@ class CustomerIT {
     private ProductApi productApi;
     @Autowired
     private LeadApi leadApi;
+    @Autowired
+    private InquiryApi inquiryApi;
     @Autowired
     private DataPermissionApi dataPermissionApi;
 
@@ -1673,6 +1677,216 @@ class CustomerIT {
                     assertThat(dto.status()).isEqualTo(2);
                     assertThat(dto.customerId()).isEqualTo(newCustomerId);
                 });
+    }
+
+    @Test
+    void inquiryClassificationAutoAssignPendingPoolClaimFirstReplySlaReminderAndLeadConversionWorkInRealDatabase() throws Exception {
+        jdbcTemplate.update("DELETE FROM crm_inquiry");
+        jdbcTemplate.update("DELETE FROM crm_lead");
+        jdbcTemplate.update("DELETE FROM crm_product_price_tier");
+        jdbcTemplate.update("DELETE FROM crm_product");
+        jdbcTemplate.update("DELETE FROM crm_product_category");
+        jdbcTemplate.update("DELETE FROM crm_contact");
+        jdbcTemplate.update("DELETE FROM crm_customer");
+
+        // 1. 验证 V21 迁移菜单与按钮权限种子（id = 76..86）
+        Integer v21Menus = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_menu WHERE id BETWEEN 76 AND 86 AND deleted_millis = 0",
+                Integer.class);
+        assertThat(v21Menus).isEqualTo(11);
+
+        long inqDept = createDept("欧洲询盘事业部", 100L);
+        StaffAccount manager = createStaff("inq_mgr", "询盘主管", inqDept, List.of(2L));
+        StaffAccount sales1 = createStaff("inq_sales1", "老客负责人", inqDept, List.of(3L));
+        StaffAccount sales2 = createStaff("inq_sales2", "产品线负责人", inqDept, List.of(3L));
+
+        // 准备老客户（归属 sales1，网址 https://iberiasolar.es）与产品分类（默认负责人 sales2）
+        String custBody = mvc.perform(post("/admin-api/customer/create")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Iberia Solar S.L.",
+                                  "website": "https://iberiasolar.es",
+                                  "countryCode": "ES"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long oldCustId = Long.parseLong(JsonPath.read(custBody, "$.id"));
+        assertThat(oldCustId).isPositive();
+
+        String catBody = mvc.perform(post("/admin-api/product/category/create")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "parentId": "0",
+                                  "name": "户用储能电池",
+                                  "code": "HOME-BESS",
+                                  "ownerUserId": "%d",
+                                  "sort": 1
+                                }
+                                """.formatted(sales2.id())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long categoryId = Long.parseLong(JsonPath.read(catBody, "$.id"));
+
+        // 2. 自动分配规则 1（老客优先）：独立站表单询盘同时命中老客户网址 iberiasolar.es 与产品分类 categoryId -> 优先分给老客负责人 sales1
+        String inq1Json = mvc.perform(post("/admin-api/inquiry/create")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "source": "WEBSITE_FORM",
+                                  "subject": "Repeat inquiry for 10kWh Battery",
+                                  "content": "We want to order 200 units of 10kWh home battery",
+                                  "companyName": "Iberia Solar S.L.",
+                                  "contactName": "Mateo",
+                                  "email": "mateo@iberiasolar.es",
+                                  "website": "https://iberiasolar.es",
+                                  "countryCode": "ES",
+                                  "productCategoryId": "%d",
+                                  "expectedQuantity": 200
+                                }
+                                """.formatted(categoryId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long inq1Id = Long.parseLong(JsonPath.read(inq1Json, "$.id"));
+
+        mvc.perform(get("/admin-api/inquiry/get")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(inq1Id)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.grade").value("A"))
+                .andExpect(jsonPath("$.status").value(3))
+                .andExpect(jsonPath("$.ownerUserId").value(Long.toString(sales1.id())))
+                .andExpect(jsonPath("$.assignRule").value("OLD_CUSTOMER"));
+
+        // 3. 自动分配规则 2（按产品线）：新买家邮件询盘携带产品分类 categoryId -> 自动分给产品线负责人 sales2
+        String inq2Json = mvc.perform(post("/admin-api/inquiry/create")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "source": "EMAIL",
+                                  "subject": "Inquiry for Home BESS",
+                                  "content": "Please quote 50 sets of home energy storage system",
+                                  "companyName": "Alpine Power GmbH",
+                                  "email": "info@alpinepower.at",
+                                  "countryCode": "AT",
+                                  "productCategoryId": "%d",
+                                  "expectedQuantity": 50
+                                }
+                                """.formatted(categoryId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long inq2Id = Long.parseLong(JsonPath.read(inq2Json, "$.id"));
+
+        mvc.perform(get("/admin-api/inquiry/get")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .param("id", Long.toString(inq2Id)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(3))
+                .andExpect(jsonPath("$.ownerUserId").value(Long.toString(sales2.id())))
+                .andExpect(jsonPath("$.assignRule").value("PRODUCT_LINE"));
+
+        // 4. 待领询盘抢单池与原子防重：未命中老客且未带产品线的平台询盘进入待分配池（status = 2）
+        String inq3Json = mvc.perform(post("/admin-api/inquiry/create")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "source": "PLATFORM",
+                                  "subject": "Looking for reliable solar partner",
+                                  "content": "Please send your catalog",
+                                  "contactName": "David",
+                                  "email": "david@newbuyer.co.uk"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long inq3Id = Long.parseLong(JsonPath.read(inq3Json, "$.id"));
+
+        mvc.perform(get("/admin-api/inquiry/page")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("pendingPool", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.list[0].id").value(Long.toString(inq3Id)));
+
+        // sales1 抢单成功，sales2 再次抢同一条询盘被拒绝（1007001004）
+        mvc.perform(post("/admin-api/inquiry/claim")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(inq3Id)))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/inquiry/claim")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(inq3Id)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(InquiryErrorCodes.INQUIRY_NOT_PENDING_CANNOT_CLAIM.code()));
+
+        // 5. 首次回复 SLA 预警接入统一提醒中心（INQUIRY_SLA_WARNING）与登记首次回复消除预警
+        jdbcTemplate.update(
+                "UPDATE crm_inquiry SET sla_deadline_time = DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 1 HOUR) WHERE id = ?",
+                inq3Id);
+
+        mvc.perform(get("/admin-api/activity/reminder/summary")
+                        .header("Authorization", "Bearer " + sales1.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countsByType.INQUIRY_SLA_WARNING").value(1));
+
+        mvc.perform(post("/admin-api/inquiry/reply")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(inq3Id)))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/admin-api/activity/reminder/summary")
+                        .header("Authorization", "Bearer " + sales1.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countsByType.INQUIRY_SLA_WARNING").value(0));
+
+        // 6. 一键将询盘转化为线索（调用 LeadApi#createLead）及主管解除误转关联
+        String convJson = mvc.perform(post("/admin-api/inquiry/convert-to-lead")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(inq3Id)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long convertedLeadId = Long.parseLong(JsonPath.read(convJson, "$.leadId"));
+        assertThat(leadApi.getLead(convertedLeadId)).isPresent();
+        assertThat(inquiryApi.getInquiry(inq3Id)).get().extracting(dto -> dto.status()).isEqualTo(5);
+
+        // 普通业务员无 inquiry:inquiry:unlink 权限（403），主管可执行解除关联回退到已回复（status = 4）
+        mvc.perform(post("/admin-api/inquiry/unlink")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(inq3Id)))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/admin-api/inquiry/unlink")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d"}
+                                """.formatted(inq3Id)))
+                .andExpect(status().isOk());
+
+        assertThat(inquiryApi.getInquiry(inq3Id)).get().extracting(dto -> dto.status()).isEqualTo(4);
     }
 
     private void assertPageCustomerIds(String token, String sceneType, List<Long> expectedIds) throws Exception {
