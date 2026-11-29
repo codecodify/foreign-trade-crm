@@ -9,6 +9,7 @@ import com.codecodify.crm.core.modules.product.api.dto.ProductDto;
 import com.codecodify.crm.core.modules.product.api.dto.QuotePriceEvaluationDto;
 import com.codecodify.crm.core.modules.quotation.QuotationErrorCodes;
 import com.codecodify.crm.core.modules.quotation.api.PricingCalculator;
+import com.codecodify.crm.core.modules.quotation.api.QuotationReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.quotation.api.dto.PricingCalculationInput;
 import com.codecodify.crm.core.modules.quotation.api.dto.PricingCalculationResult;
 import com.codecodify.crm.core.modules.quotation.quote.application.dto.QuotationCreateCommand;
@@ -33,6 +34,7 @@ import com.codecodify.crm.core.modules.system.api.user.UserDto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -72,6 +74,7 @@ public class QuotationApplicationService {
 
     private final QuotationRepository quotationRepository;
     private final QuotationQueryPort quotationQueries;
+    private final List<QuotationReferenceDeleteGuard> deleteGuards;
     private final PricingCalculator pricingCalculator;
     private final QuotationAccessAuthorizer accessAuthorizer;
     private final CustomerApi customerApi;
@@ -325,6 +328,9 @@ public class QuotationApplicationService {
                     .orElseThrow(() -> new BusinessException(QuotationErrorCodes.QUOTATION_NOT_FOUND));
             accessAuthorizer.checkWritable(quotation, PERM_QUOTATION_DELETE);
             quotation.status().assertDeletable();
+            if (deleteGuards.stream().anyMatch(guard -> guard.hasActiveReferenceForUpdate(id))) {
+                throw new BusinessException(QuotationErrorCodes.QUOTATION_REFERENCED_BY_BIZ);
+            }
             Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
             if (!quotationRepository.delete(id, operatorResolver.resolve(), now)) {
                 throw new BusinessException(QuotationErrorCodes.QUOTATION_NOT_FOUND);
@@ -365,6 +371,16 @@ public class QuotationApplicationService {
             return Optional.empty();
         }
         return quotationQueries.getQuotation(id)
+                .map(v -> enrichViews(List.of(v)).getFirst());
+    }
+
+    /** 供跨模块 QuotationApi 在调用方写事务内对报价单行加排他锁并返回报价单（含产品明细）。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<QuotationView> lockQuotationRaw(long id) {
+        if (id <= 0L) {
+            return Optional.empty();
+        }
+        return quotationQueries.lockQuotation(id)
                 .map(v -> enrichViews(List.of(v)).getFirst());
     }
 

@@ -9,6 +9,7 @@ import com.codecodify.crm.core.modules.customer.profile.infrastructure.persisten
 import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.InquiryMapper;
 import com.codecodify.crm.core.modules.lead.lead.infrastructure.persistence.LeadMapper;
 import com.codecodify.crm.core.modules.opportunity.pipeline.infrastructure.persistence.OpportunityMapper;
+import com.codecodify.crm.core.modules.order.contract.infrastructure.persistence.OrderMapper;
 import com.codecodify.crm.core.modules.quotation.quote.infrastructure.persistence.QuotationMapper;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataPermissionQueryConfiguration.TableDataPermissionRule;
@@ -341,5 +342,44 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 quotationMapper + ".selectActiveIdByOpportunityIdForUpdate",
                 "删除商机前加锁查询该商机是否仍被报价单引用，须跨行级范围判断，调用前已由应用层持有商机行锁并完成删除权限校验");
+
+        queryConfiguration.registerTableRule(new TableDataPermissionRule(
+                "crm_order",
+                "order",
+                "id",
+                "dept_id",
+                "owner_user_id",
+                "order:order:query"));
+        queryConfiguration.exemptTable(
+                "crm_order_item",
+                "销售订单产品明细子表通过 order_id 归属主表 crm_order，由应用层先对所属销售订单执行读写数据权限校验后访问");
+        String orderMapper = OrderMapper.class.getName();
+        queryConfiguration.exemptStatement(
+                orderMapper + ".selectRawById",
+                "按主键读取单条销售订单，由应用层区分不存在与 DataPermissionApi 读权限校验，以及跨模块 OrderApi 查询");
+        queryConfiguration.exemptStatement(
+                orderMapper + ".selectByIdForUpdate",
+                "按主键加行锁读取单条销售订单，由应用层区分不存在与 DataPermissionApi 写权限校验，以及跨模块 OrderApi 加锁");
+        queryConfiguration.exemptStatement(
+                orderMapper + ".update",
+                "按主键更新已加行锁的销售订单，调用前已由应用层按具体动作（update/submit/approve/reject/withdraw/confirm/advance/cancel/transfer）完成 DataPermissionApi 写权限校验");
+        queryConfiguration.exemptStatement(
+                orderMapper + ".transferOpenByCustomer",
+                "客户转移事务内级联移交该客户名下原负责人的进行中销售订单，调用前已由客户转移服务完成转移权限校验");
+        queryConfiguration.exemptStatement(
+                orderMapper + ".rebindCustomerOrders",
+                "主管客户合并事务内将被合并源客户的销售订单归并至保留主客户，须跨行级范围更新，调用前已由客户合并服务完成合并权限校验");
+        queryConfiguration.exemptStatement(
+                orderMapper + ".logicalDeleteWithAudit",
+                "按主键逻辑删除单条草稿或已驳回且未锁定的销售订单，调用前已加行锁并由应用层完成 DataPermissionApi 写权限与状态校验");
+        queryConfiguration.exemptStatement(
+                orderMapper + ".selectActiveIdByCustomerIdForUpdate",
+                "删除客户前加锁查询该客户名下是否仍有销售订单，须跨行级范围判断，调用前已由应用层持有客户行锁并完成删除权限校验");
+        queryConfiguration.exemptStatement(
+                orderMapper + ".selectActiveIdByOpportunityIdForUpdate",
+                "删除商机前加锁查询该商机是否仍被销售订单引用，须跨行级范围判断，调用前已由应用层持有商机行锁并完成删除权限校验");
+        queryConfiguration.exemptStatement(
+                orderMapper + ".selectActiveIdByQuotationIdForUpdate",
+                "删除报价单前加锁查询该报价单是否仍被销售订单引用，须跨行级范围判断，调用前已由应用层持有报价单行锁并完成删除权限校验");
     }
 }

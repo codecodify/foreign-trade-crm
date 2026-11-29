@@ -25,7 +25,8 @@ public enum QuotationErrorCodes implements ErrorCode {
     QUOTATION_OWNER_INVALID(1_009_001_012, "指定的报价单负责人不存在、已停用或未分配启用部门"),
     QUOTATION_NOT_WITHDRAWABLE(1_009_001_013, "仅待审批或已批准（尚未发送/转 PI）的报价单允许撤回至草稿"),
     QUOTATION_NOT_DELETABLE(1_009_001_014, "仅草稿或已驳回状态的报价单允许删除"),
-    QUOTATION_CONCURRENT_MODIFICATION(1_009_001_015, "报价单数据存在并发修改，请刷新后重试");
+    QUOTATION_CONCURRENT_MODIFICATION(1_009_001_015, "报价单数据存在并发修改，请刷新后重试"),
+    QUOTATION_REFERENCED_BY_BIZ(1_009_001_016, "报价单已被下游销售订单引用，无法直接删除");
 
     private final int code;
     private final String message;

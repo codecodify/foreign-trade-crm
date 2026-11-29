@@ -97,7 +97,7 @@ class QuotationApplicationServiceTest {
                 (Constructor<QuotationApplicationService>) QuotationApplicationService.class.getDeclaredConstructors()[0];
         serviceCtor.setAccessible(true);
         quotationService = serviceCtor.newInstance(
-                quotationRepository, quotationQueries, calculator, accessAuthorizer,
+                quotationRepository, quotationQueries, List.of(), calculator, accessAuthorizer,
                 customerApi, productApi, userApi, operatorResolver, writeTransactions, clock);
 
         when(currentUserAccessor.getCurrentUser()).thenReturn(Optional.of(

@@ -31,6 +31,11 @@ public class OpportunityApiImpl implements OpportunityApi {
         opportunityService.validateOpportunityBelongsToCustomer(opportunityId, customerId);
     }
 
+    @Override
+    public void markOpportunityWonIfOpen(long opportunityId) {
+        opportunityService.markOpportunityWonIfOpen(opportunityId);
+    }
+
     private static OpportunityDto toDto(OpportunityView view) {
         List<OpportunityItemDto> items = view.items().stream()
                 .map(OpportunityApiImpl::toItemDto)

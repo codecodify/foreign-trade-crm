@@ -26,6 +26,8 @@ public final class WebPackageRules {
             "com.codecodify.crm.core.modules.opportunity.support.web.binding";
     public static final String QUOTATION_SUPPORT_BINDING =
             "com.codecodify.crm.core.modules.quotation.support.web.binding";
+    public static final String ORDER_SUPPORT_BINDING =
+            "com.codecodify.crm.core.modules.order.support.web.binding";
     public static final String STRICT_INTEGER_DESERIALIZER =
             SUPPORT_BINDING + ".StrictIntegerDeserializer";
     public static final String STRICT_CUSTOMER_ID_DESERIALIZER =
@@ -56,6 +58,10 @@ public final class WebPackageRules {
             QUOTATION_SUPPORT_BINDING + ".StrictQuotationIdDeserializer";
     public static final String STRICT_QUOTATION_INTEGER_DESERIALIZER =
             QUOTATION_SUPPORT_BINDING + ".StrictQuotationIntegerDeserializer";
+    public static final String STRICT_ORDER_ID_DESERIALIZER =
+            ORDER_SUPPORT_BINDING + ".StrictOrderIdDeserializer";
+    public static final String STRICT_ORDER_INTEGER_DESERIALIZER =
+            ORDER_SUPPORT_BINDING + ".StrictOrderIntegerDeserializer";
     private static final Set<String> REQUEST_JSON_TYPES = Set.of(
             "tools.jackson.databind.KeyDeserializer$None",
             "tools.jackson.databind.ValueDeserializer$None",
@@ -74,7 +80,9 @@ public final class WebPackageRules {
             STRICT_OPPORTUNITY_ID_DESERIALIZER,
             STRICT_OPPORTUNITY_INTEGER_DESERIALIZER,
             STRICT_QUOTATION_ID_DESERIALIZER,
-            STRICT_QUOTATION_INTEGER_DESERIALIZER);
+            STRICT_QUOTATION_INTEGER_DESERIALIZER,
+            STRICT_ORDER_ID_DESERIALIZER,
+            STRICT_ORDER_INTEGER_DESERIALIZER);
 
     private WebPackageRules() {
     }
@@ -110,7 +118,8 @@ public final class WebPackageRules {
                         Set.of("java", ROOT + ".common", webRoot + ".request", webRoot + ".binding",
                                 SUPPORT_BINDING, CUSTOMER_SUPPORT_BINDING, ACTIVITY_SUPPORT_BINDING,
                                 PRODUCT_SUPPORT_BINDING, LEAD_SUPPORT_BINDING, INQUIRY_SUPPORT_BINDING,
-                                OPPORTUNITY_SUPPORT_BINDING, QUOTATION_SUPPORT_BINDING, dtoRoot,
+                                OPPORTUNITY_SUPPORT_BINDING, QUOTATION_SUPPORT_BINDING, ORDER_SUPPORT_BINDING,
+                                dtoRoot,
                                 "jakarta.validation", "tools.jackson.databind.annotation"), REQUEST_JSON_TYPES))
                 .allowEmptyShould(true).check(production);
         classes().that().resideInAPackage(webRoot + ".response..")
@@ -118,7 +127,7 @@ public final class WebPackageRules {
                         Set.of("java", webRoot + ".response", SUPPORT_BINDING, CUSTOMER_SUPPORT_BINDING,
                                 ACTIVITY_SUPPORT_BINDING, PRODUCT_SUPPORT_BINDING, LEAD_SUPPORT_BINDING,
                                 INQUIRY_SUPPORT_BINDING, OPPORTUNITY_SUPPORT_BINDING, QUOTATION_SUPPORT_BINDING,
-                                dtoRoot),
+                                ORDER_SUPPORT_BINDING, dtoRoot),
                         additionalResponseTypes))
                 .allowEmptyShould(true).check(production);
     }
@@ -129,7 +138,8 @@ public final class WebPackageRules {
                         Set.of("java", ROOT + ".common", webRoot + ".binding", SUPPORT_BINDING,
                                 CUSTOMER_SUPPORT_BINDING, ACTIVITY_SUPPORT_BINDING, PRODUCT_SUPPORT_BINDING,
                                 LEAD_SUPPORT_BINDING, INQUIRY_SUPPORT_BINDING, OPPORTUNITY_SUPPORT_BINDING,
-                                QUOTATION_SUPPORT_BINDING, dtoRoot, "org.springframework.stereotype",
+                                QUOTATION_SUPPORT_BINDING, ORDER_SUPPORT_BINDING, dtoRoot,
+                                "org.springframework.stereotype",
                                 "tools.jackson"), Set.of()))
                 .allowEmptyShould(true).check(production);
     }

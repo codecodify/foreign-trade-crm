@@ -301,6 +301,24 @@ public class OpportunityApplicationService {
         }
     }
 
+    /** 供跨模块 OpportunityApi 在订单审批通过事务内将进行中的关联商机推进为赢单。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void markOpportunityWonIfOpen(long opportunityId) {
+        if (opportunityId <= 0L) {
+            return;
+        }
+        Opportunity opportunity = opportunityRepository.lockById(opportunityId)
+                .orElseThrow(() -> new BusinessException(OpportunityErrorCodes.OPPORTUNITY_NOT_FOUND));
+        if (opportunity.stage().isClosed()) {
+            return;
+        }
+        Instant now = clock.instant();
+        opportunity.advanceStage(OpportunityStage.WON, null, null, now);
+        if (!opportunityRepository.update(opportunity, operatorResolver.resolve(), now)) {
+            throw new BusinessException(OpportunityErrorCodes.OPPORTUNITY_NOT_FOUND);
+        }
+    }
+
     private OpportunityItems buildDomainItems(List<OpportunityItemCommand> commands) {
         if (commands == null || commands.isEmpty()) {
             return OpportunityItems.empty();

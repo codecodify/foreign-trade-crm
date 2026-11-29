@@ -150,6 +150,11 @@ public class QuotationPersistenceAdapter implements QuotationRepository, Quotati
     }
 
     @Override
+    public Optional<QuotationView> lockQuotation(long id) {
+        return Optional.ofNullable(quotationMapper.selectByIdForUpdate(id)).map(QuotationPO::toView);
+    }
+
+    @Override
     public QuotationPageView getQuotationPage(QuotationPageQuery request) {
         QuotationPageQuery query = request == null ? QuotationPageQuery.defaultQuery() : request;
         LambdaQueryWrapper<QuotationPO> condition = Wrappers.<QuotationPO>lambdaQuery();

@@ -23,4 +23,13 @@ public interface OpportunityApi {
      * @param customerId    期望归属的客户 ID
      */
     void validateOpportunityBelongsToCustomer(long opportunityId, long customerId);
+
+    /**
+     * 在当前写事务内将进行中的商机推进为赢单（{@code WON}，赢率 100%）；
+     * 若商机已处于结束状态（赢单/输单/无效）则幂等返回。
+     * <p>供下游销售订单（{@code order}）审批通过时联动调用，必须在写事务内调用（{@code Propagation.MANDATORY}）。
+     */
+    default void markOpportunityWonIfOpen(long opportunityId) {
+        throw new UnsupportedOperationException("markOpportunityWonIfOpen 未实现");
+    }
 }

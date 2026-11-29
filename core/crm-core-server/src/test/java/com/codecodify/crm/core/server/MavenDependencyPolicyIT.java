@@ -27,6 +27,7 @@ class MavenDependencyPolicyIT {
             "crm-core-inquiry-api", "crm-core-inquiry",
             "crm-core-opportunity-api", "crm-core-opportunity",
             "crm-core-quotation-api", "crm-core-quotation",
+            "crm-core-order-api", "crm-core-order",
             "crm-core-composition", "crm-core-server");
 
     @TempDir
@@ -105,7 +106,7 @@ class MavenDependencyPolicyIT {
         if (windows) command.addAll(List.of("cmd.exe", "/d", "/c"));
         command.addAll(List.of(executable.toString(), "--offline", "--batch-mode", "--no-transfer-progress",
                 "-Dmaven.repo.local=" + System.getProperty("crm.local-repository"),
-                "-pl", "crm-core-common,crm-core-system-api,crm-core-customer-api,crm-core-activity-api,crm-core-product-api,crm-core-lead-api,crm-core-inquiry-api,crm-core-opportunity-api,crm-core-quotation-api", "-am", "validate"));
+                "-pl", "crm-core-common,crm-core-system-api,crm-core-customer-api,crm-core-activity-api,crm-core-product-api,crm-core-lead-api,crm-core-inquiry-api,crm-core-opportunity-api,crm-core-quotation-api,crm-core-order-api", "-am", "validate"));
         Path log = fixture.resolve("validation.log");
         var process = new ProcessBuilder(command).directory(fixture.toFile())
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();

@@ -19,6 +19,9 @@ public interface QuotationQueryPort {
     /** 按主键查询单条未删除报价单视图。 */
     Optional<QuotationView> getQuotation(long id);
 
+    /** 在当前写事务内对报价单行加排他锁并返回未删除报价单视图（视图直接取自加锁读到的那一行）。 */
+    Optional<QuotationView> lockQuotation(long id);
+
     /** 分页查询报价单列表（受部门数据权限拦截器约束）。 */
     QuotationPageView getQuotationPage(QuotationPageQuery query);
 

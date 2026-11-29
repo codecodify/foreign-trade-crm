@@ -9,6 +9,8 @@ import com.codecodify.crm.core.modules.lead.LeadErrorCodes;
 import com.codecodify.crm.core.modules.lead.api.LeadApi;
 import com.codecodify.crm.core.modules.opportunity.OpportunityErrorCodes;
 import com.codecodify.crm.core.modules.opportunity.api.OpportunityApi;
+import com.codecodify.crm.core.modules.order.OrderErrorCodes;
+import com.codecodify.crm.core.modules.order.api.OrderApi;
 import com.codecodify.crm.core.modules.product.ProductErrorCodes;
 import com.codecodify.crm.core.modules.product.api.ProductApi;
 import com.codecodify.crm.core.modules.quotation.QuotationErrorCodes;
@@ -90,6 +92,8 @@ class CustomerIT {
     private OpportunityApi opportunityApi;
     @Autowired
     private QuotationApi quotationApi;
+    @Autowired
+    private OrderApi orderApi;
     @Autowired
     private DataPermissionApi dataPermissionApi;
     @Autowired
@@ -3097,6 +3101,268 @@ class CustomerIT {
                 "SELECT customer_id FROM crm_inquiry WHERE id = ?", Long.class, inquiryId)).isNull();
     }
 
+    @Test
+    void orderCreationFromQuotationApprovalCustomerDealAndOpportunityWonConfirmLockFulfillmentAndHandoverWorkInRealDatabase() throws Exception {
+        clearReferencingDocuments();
+
+        // 1. 验证 V27 迁移菜单与按钮权限种子（id = 104..113）
+        Integer v27Menus = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_menu WHERE id BETWEEN 104 AND 113 AND deleted_millis = 0",
+                Integer.class);
+        assertThat(v27Menus).isEqualTo(10);
+
+        long orderDept = createDept("订单履约事业部", 100L);
+        StaffAccount manager = createStaff("order_mgr", "订单主管", orderDept, List.of(2L));
+        StaffAccount sales1 = createStaff("order_s1", "订单业务一", orderDept, List.of(3L));
+        StaffAccount sales2 = createStaff("order_s2", "订单业务二", orderDept, List.of(3L));
+        long productId = createPlainProduct(manager.token());
+
+        // 2. 新建 C 级私海客户、商机（SAMPLING 阶段）与报价单（提交免审 -> 转 PI）
+        String customerBody = mvc.perform(post("/admin-api/customer/create")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Rotterdam Renewable B.V.",
+                                  "countryCode": "NL",
+                                  "level": "C",
+                                  "stage": "INQUIRY",
+                                  "ownerUserId": "%d",
+                                  "primaryContact": {
+                                    "name": "Pieter De Vries",
+                                    "email": "pieter@rotterdam-renew.nl"
+                                  }
+                                }
+                                """.formatted(sales1.id())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long customerId = Long.parseLong(JsonPath.read(customerBody, "$.id"));
+
+        String oppBody = mvc.perform(post("/admin-api/opportunity/create")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "鹿特丹 200 件组件首单商机",
+                                  "customerId": "%d",
+                                  "stage": "SAMPLING",
+                                  "items": [{"productId": "%d", "quantity": 200, "unitPrice": 10.00}]
+                                }
+                                """.formatted(customerId, productId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long opportunityId = Long.parseLong(JsonPath.read(oppBody, "$.id"));
+
+        String quoteBody = mvc.perform(post("/admin-api/quotation/create")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "quoteNo": "QT-RTD-2026-01",
+                                  "customerId": "%d",
+                                  "opportunityId": "%d",
+                                  "currency": "USD",
+                                  "exchangeRate": 7.190000,
+                                  "incoterm": "CIF",
+                                  "freightAmount": 150.00,
+                                  "insuranceAmount": 30.00,
+                                  "items": [{"productId": "%d", "quantity": 200, "unitPrice": 10.00}]
+                                }
+                                """.formatted(customerId, opportunityId, productId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long quotationId = Long.parseLong(JsonPath.read(quoteBody, "$.id"));
+
+        // 草稿状态的报价单禁止转销售订单（1010001013）
+        mvc.perform(post("/admin-api/order/create-from-quotation")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"quotationId\":\"%d\"}".formatted(quotationId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(OrderErrorCodes.ORDER_QUOTATION_NOT_CONVERTIBLE.code()));
+
+        // 提交报价单（未低于底价，自动免审批准）并转形式发票 PI
+        mvc.perform(post("/admin-api/quotation/submit")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(quotationId)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/admin-api/quotation/convert-to-pi")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"piNo\":\"PI-RTD-2026-01\"}".formatted(quotationId)))
+                .andExpect(status().isOk());
+
+        // 3. 从已转 PI 的报价单一键生成销售订单草稿
+        String orderBody = mvc.perform(post("/admin-api/order/create-from-quotation")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "quotationId": "%d",
+                                  "orderNo": "so-rtd-2026-01",
+                                  "paymentTerms": "30%% T/T in advance, 70%% against B/L copy",
+                                  "orderDate": "2026-11-29",
+                                  "deliveryDate": "2026-12-28"
+                                }
+                                """.formatted(quotationId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long orderId = Long.parseLong(JsonPath.read(orderBody, "$.id"));
+
+        mvc.perform(get("/admin-api/order/get")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(orderId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderNo").value("SO-RTD-2026-01"))
+                .andExpect(jsonPath("$.customerId").value(Long.toString(customerId)))
+                .andExpect(jsonPath("$.opportunityId").value(Long.toString(opportunityId)))
+                .andExpect(jsonPath("$.quotationId").value(Long.toString(quotationId)))
+                .andExpect(jsonPath("$.incoterm").value("CIF"))
+                .andExpect(jsonPath("$.itemsTotalAmount").value(2000.0))
+                .andExpect(jsonPath("$.totalAmount").value(2180.0))
+                .andExpect(jsonPath("$.approvalStatus").value(0))
+                .andExpect(jsonPath("$.fulfillmentStatus").value(0))
+                .andExpect(jsonPath("$.locked").value(false))
+                .andExpect(jsonPath("$.ownerUserId").value(Long.toString(sales1.id())))
+                .andExpect(jsonPath("$.performanceOwnerUserId").value(Long.toString(sales1.id())))
+                .andExpect(jsonPath("$.items.length()").value(1));
+
+        // 4. 提交审批 -> 业务员无权审批（403）-> 主管驳回（无原因报 1010001009）-> 修改保存回草稿 -> 再次提交 -> 主管审批通过
+        mvc.perform(post("/admin-api/order/submit")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(orderId)))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/order/approve")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(orderId)))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/admin-api/order/reject")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"rejectReason\":\"   \"}".formatted(orderId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(OrderErrorCodes.ORDER_REJECT_REASON_REQUIRED.code()));
+
+        mvc.perform(post("/admin-api/order/reject")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"rejectReason\":\"请补充交货期违约条款\"}".formatted(orderId)))
+                .andExpect(status().isOk());
+
+        mvc.perform(put("/admin-api/order/update")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "id": "%d",
+                                  "title": "Rotterdam 200 件组件正式销售合同",
+                                  "opportunityId": "%d",
+                                  "quotationId": "%d",
+                                  "currency": "USD",
+                                  "exchangeRate": 7.190000,
+                                  "incoterm": "CIF",
+                                  "paymentTerms": "30%% T/T in advance, 70%% before shipment",
+                                  "orderDate": "2026-11-29",
+                                  "deliveryDate": "2026-12-28",
+                                  "freightAmount": 150.00,
+                                  "insuranceAmount": 30.00,
+                                  "remark": "已补充交货期条款",
+                                  "items": [{"productId": "%d", "quantity": 200, "unitPrice": 10.00}]
+                                }
+                                """.formatted(orderId, opportunityId, quotationId, productId)))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/order/submit")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(orderId)))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/order/approve")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(orderId)))
+                .andExpect(status().isOk());
+
+        // 5. 校验审批通过后的跨模块联动：客户已标记为成交且等级从 C 自动升为 B；关联商机自动推进为 WON（赢率 100%）
+        CustomerDto dealtCustomer = customerApi.getCustomer(customerId).orElseThrow();
+        assertThat(dealtCustomer.dealStatus()).isTrue();
+        assertThat(dealtCustomer.level()).isEqualTo("B");
+        assertThat(opportunityApi.getOpportunity(opportunityId)).isPresent().get().satisfies(opp -> {
+            assertThat(opp.stage()).isEqualTo("WON");
+            assertThat(opp.winRate()).isEqualTo(100);
+        });
+
+        // 6. 确认并锁定订单（/admin-api/order/confirm）：进入 CONFIRMED 状态且 locked = true，之后严禁修改、撤回或删除
+        mvc.perform(post("/admin-api/order/confirm")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(orderId)))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/admin-api/order/withdraw")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(orderId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(OrderErrorCodes.ORDER_LOCKED_IMMUTABLE.code()));
+
+        mvc.perform(delete("/admin-api/order/delete")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("id", Long.toString(orderId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(OrderErrorCodes.ORDER_LOCKED_IMMUTABLE.code()));
+
+        // 7. 外贸履约状态矩阵推进：从 CONFIRMED 直接跳 SHIPPED 报 1010001011；按 CONFIRMED -> IN_PRODUCTION -> READY_TO_SHIP -> SHIPPED 推进
+        mvc.perform(post("/admin-api/order/advance-status")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"targetFulfillmentStatus\":\"SHIPPED\"}".formatted(orderId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(OrderErrorCodes.ORDER_INVALID_FULFILLMENT_TRANSITION.code()));
+
+        for (String nextStage : List.of("IN_PRODUCTION", "READY_TO_SHIP", "SHIPPED")) {
+            mvc.perform(post("/admin-api/order/advance-status")
+                            .header("Authorization", "Bearer " + sales1.token())
+                            .contentType(APPLICATION_JSON)
+                            .content("{\"id\":\"%d\",\"targetFulfillmentStatus\":\"%s\"}".formatted(orderId, nextStage)))
+                    .andExpect(status().isOk());
+        }
+
+        // 8. 客户转移勾选 "order" 时：已审批通过的进行中订单，日常处理人移交给 sales2，但业绩归属人保持原负责人 sales1 不变
+        mvc.perform(post("/admin-api/customer/transfer")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerIds": ["%d"],
+                                  "targetOwnerUserId": "%d",
+                                  "oldOwnerPermissionStrategy": "REMOVE",
+                                  "cascadeBizTypes": ["order"]
+                                }
+                                """.formatted(customerId, sales2.id())))
+                .andExpect(status().isOk());
+
+        assertThat(orderApi.getOrder(orderId)).isPresent().get().satisfies(dto -> {
+            assertThat(dto.ownerUserId()).isEqualTo(sales2.id());
+            assertThat(dto.performanceOwnerUserId()).isEqualTo(sales1.id());
+            assertThat(dto.fulfillmentStatus()).isEqualTo(4);
+        });
+
+        // 新负责人 sales2 将已出运的订单推进至 COMPLETED（5）
+        mvc.perform(post("/admin-api/order/advance-status")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"targetFulfillmentStatus\":\"COMPLETED\"}".formatted(orderId)))
+                .andExpect(status().isOk());
+        assertThat(orderApi.getOrder(orderId).orElseThrow().fulfillmentStatus()).isEqualTo(5);
+    }
+
     /**
      * 模拟“父记录正在被删除、事务还没提交”的窗口：
      * 先在一个未提交的事务里执行父记录删除请求（删除已做完、行锁一直握着），再从另一个线程发起子单据写入请求，
@@ -3281,11 +3547,12 @@ class CustomerIT {
         return Long.parseLong(JsonPath.read(body, "$.id"));
     }
 
-    /** 清空会引用客户、产品、商机的业务表，供删除保护用例使用（每个用例自行重建所需数据）。 */
+    /** 清空会引用客户、产品、商机、报价单的业务表，供删除保护用例使用（每个用例自行重建所需数据）。 */
     private void clearReferencingDocuments() {
-        for (String table : List.of("crm_quotation_item", "crm_quotation", "crm_opportunity_item", "crm_opportunity",
-                "crm_inquiry", "crm_lead", "crm_follow_up", "crm_activity_task", "crm_product_price_tier",
-                "crm_product", "crm_product_category", "crm_contact", "crm_customer")) {
+        for (String table : List.of("crm_order_item", "crm_order", "crm_quotation_item", "crm_quotation",
+                "crm_opportunity_item", "crm_opportunity", "crm_inquiry", "crm_lead", "crm_follow_up",
+                "crm_activity_task", "crm_product_price_tier", "crm_product", "crm_product_category",
+                "crm_contact", "crm_customer")) {
             jdbcTemplate.update("DELETE FROM " + table);
         }
     }

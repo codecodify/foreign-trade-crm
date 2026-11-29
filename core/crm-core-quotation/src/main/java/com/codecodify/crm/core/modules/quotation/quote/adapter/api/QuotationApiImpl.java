@@ -26,6 +26,11 @@ public class QuotationApiImpl implements QuotationApi {
         return quotationService.getQuotationRaw(id).map(QuotationApiImpl::toDto);
     }
 
+    @Override
+    public Optional<QuotationDto> lockQuotation(long id) {
+        return quotationService.lockQuotationRaw(id).map(QuotationApiImpl::toDto);
+    }
+
     private static QuotationDto toDto(QuotationView view) {
         List<QuotationItemDto> items = view.items().stream()
                 .map(QuotationApiImpl::toItemDto)
