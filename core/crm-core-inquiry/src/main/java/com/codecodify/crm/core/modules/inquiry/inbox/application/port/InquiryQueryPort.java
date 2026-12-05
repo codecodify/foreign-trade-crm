@@ -2,6 +2,7 @@ package com.codecodify.crm.core.modules.inquiry.inbox.application.port;
 
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryPageQuery;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryPageView;
+import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryStatisticsView;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryView;
 
 import java.time.Instant;
@@ -35,4 +36,7 @@ public interface InquiryQueryPort {
 
     /** 加锁查询指定线索是否仍被未删除的询盘引用（供删除线索前的关联检查使用）。 */
     boolean existsActiveByLeadIdForUpdate(long leadId);
+
+    /** 汇总指定时间区间 [startTime, endTime) 内新建的询盘（供看板统计，受数据权限拦截器按当前用户范围过滤）。 */
+    InquiryStatisticsView getStatistics(Instant startTime, Instant endTime);
 }

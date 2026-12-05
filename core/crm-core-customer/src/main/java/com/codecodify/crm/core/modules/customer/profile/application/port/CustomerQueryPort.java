@@ -2,8 +2,10 @@ package com.codecodify.crm.core.modules.customer.profile.application.port;
 
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerPageQuery;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerPageView;
+import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerStatisticsView;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerView;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -21,6 +23,9 @@ public interface CustomerQueryPort {
      * 供下游模块写入关联该客户的记录之前调用。必须在写事务内调用。
      */
     Optional<CustomerView> lockCustomer(long id);
+
+    /** 汇总期内新增客户数、期末等级分布与新增客户数排行（供看板统计，受数据权限拦截器按当前用户范围过滤）。 */
+    CustomerStatisticsView getStatistics(Instant startTime, Instant endTime, int rankingLimit);
 
     /** 批量按主键查询未删除客户视图。 */
     List<CustomerView> getCustomers(Collection<Long> ids);

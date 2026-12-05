@@ -3,12 +3,15 @@ package com.codecodify.crm.core.modules.order.contract.adapter.api;
 import com.codecodify.crm.core.modules.order.api.OrderApi;
 import com.codecodify.crm.core.modules.order.api.dto.OrderDto;
 import com.codecodify.crm.core.modules.order.api.dto.OrderItemDto;
+import com.codecodify.crm.core.modules.order.api.dto.OrderStatisticsDto;
 import com.codecodify.crm.core.modules.order.contract.application.OrderApplicationService;
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderItemView;
+import com.codecodify.crm.core.modules.order.contract.application.dto.OrderStatisticsView;
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,6 +32,22 @@ public class OrderApiImpl implements OrderApi {
     @Override
     public Optional<OrderDto> lockOrder(long id) {
         return orderService.lockOrderRaw(id).map(OrderApiImpl::toDto);
+    }
+
+    @Override
+    public OrderStatisticsDto getStatistics(Instant startTime, Instant endTime, int rankingLimit) {
+        OrderStatisticsView view = orderService.getStatisticsRaw(startTime, endTime, rankingLimit);
+        return new OrderStatisticsDto(
+                view.periodApprovedOrders().stream()
+                        .map(item -> new OrderStatisticsDto.CurrencyAmount(item.currency(), item.count(), item.amount()))
+                        .toList(),
+                view.outstandingApprovedOrders().stream()
+                        .map(item -> new OrderStatisticsDto.CurrencyAmount(item.currency(), item.count(), item.amount()))
+                        .toList(),
+                view.orderAmountRanking().stream()
+                        .map(item -> new OrderStatisticsDto.OwnerAmount(
+                                item.ownerUserId(), item.count(), item.mainCurrencyAmount()))
+                        .toList());
     }
 
     private static OrderDto toDto(OrderView view) {

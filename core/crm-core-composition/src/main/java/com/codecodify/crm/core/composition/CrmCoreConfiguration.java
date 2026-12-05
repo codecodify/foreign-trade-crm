@@ -13,6 +13,7 @@ import com.codecodify.crm.core.modules.order.OrderModuleConfiguration;
 import com.codecodify.crm.core.modules.product.ProductModuleConfiguration;
 import com.codecodify.crm.core.modules.quotation.QuotationModuleConfiguration;
 import com.codecodify.crm.core.modules.receipt.ReceiptModuleConfiguration;
+import com.codecodify.crm.core.modules.statistics.StatisticsModuleConfiguration;
 import com.codecodify.crm.core.modules.system.SystemModuleConfiguration;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -21,7 +22,7 @@ import org.springframework.context.annotation.Import;
 @Import({SystemModuleConfiguration.class, CustomerModuleConfiguration.class, ActivityModuleConfiguration.class,
         ProductModuleConfiguration.class, LeadModuleConfiguration.class, InquiryModuleConfiguration.class,
         OpportunityModuleConfiguration.class, QuotationModuleConfiguration.class, OrderModuleConfiguration.class,
-        ReceiptModuleConfiguration.class, MybatisPlusConfiguration.class, WebErrorResponseHandler.class,
-        MaskingResponseAdvice.class, SecurityConfiguration.class})
+        ReceiptModuleConfiguration.class, StatisticsModuleConfiguration.class, MybatisPlusConfiguration.class,
+        WebErrorResponseHandler.class, MaskingResponseAdvice.class, SecurityConfiguration.class})
 public class CrmCoreConfiguration {
 }

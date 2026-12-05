@@ -29,6 +29,7 @@ class MavenDependencyPolicyIT {
             "crm-core-quotation-api", "crm-core-quotation",
             "crm-core-order-api", "crm-core-order",
             "crm-core-receipt-api", "crm-core-receipt",
+            "crm-core-statistics",
             "crm-core-composition", "crm-core-server");
 
     @TempDir

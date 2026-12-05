@@ -2,11 +2,14 @@ package com.codecodify.crm.core.modules.inquiry.inbox.adapter.api;
 
 import com.codecodify.crm.core.modules.inquiry.api.InquiryApi;
 import com.codecodify.crm.core.modules.inquiry.api.dto.InquiryDto;
+import com.codecodify.crm.core.modules.inquiry.api.dto.InquiryStatisticsDto;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.InquiryApplicationService;
+import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryStatisticsView;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.Optional;
 
 /**
@@ -21,6 +24,18 @@ public class InquiryApiImpl implements InquiryApi {
     @Override
     public Optional<InquiryDto> getInquiry(long id) {
         return inquiryService.getInquiryRaw(id).map(InquiryApiImpl::toDto);
+    }
+
+    @Override
+    public InquiryStatisticsDto getStatistics(Instant startTime, Instant endTime) {
+        InquiryStatisticsView view = inquiryService.getStatisticsRaw(startTime, endTime);
+        return new InquiryStatisticsDto(
+                view.createdCount(),
+                view.ignoredCount(),
+                view.validCount(),
+                view.convertedCount(),
+                view.repliedCount(),
+                view.avgFirstReplySeconds());
     }
 
     private static InquiryDto toDto(InquiryView view) {

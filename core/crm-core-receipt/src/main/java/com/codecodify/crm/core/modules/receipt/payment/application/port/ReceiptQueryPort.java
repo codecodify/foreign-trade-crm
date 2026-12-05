@@ -5,9 +5,11 @@ import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptPa
 import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptPlanPageQuery;
 import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptPlanPageView;
 import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptPlanView;
+import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptStatisticsView;
 import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptView;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -53,4 +55,7 @@ public interface ReceiptQueryPort {
 
     /** 加锁查询指定销售订单名下是否仍存在未删除的回款计划或回款单（供删除或取消销售订单前的关联检查使用）。 */
     boolean existsActiveByOrderIdForUpdate(long orderId);
+
+    /** 汇总期内审批通过回款、期末累计已回款与负责人排行（供看板统计，受数据权限拦截器按当前用户范围过滤）。 */
+    ReceiptStatisticsView getStatistics(Instant startTime, Instant endTime, int rankingLimit);
 }

@@ -3,6 +3,7 @@ package com.codecodify.crm.core.modules.opportunity.pipeline.application.port;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityItemView;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityPageQuery;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityPageView;
+import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityStatisticsView;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityView;
 
 import java.time.Instant;
@@ -43,4 +44,7 @@ public interface OpportunityQueryPort {
 
     /** 加锁查询指定产品是否仍被未删除的商机产品明细引用（供删除产品前的关联检查使用）。 */
     boolean existsActiveItemByProductIdForUpdate(long productId);
+
+    /** 汇总进行中商机的阶段漏斗与指定时间区间内的赢单输单数量（供看板统计，受数据权限拦截器按当前用户范围过滤）。 */
+    OpportunityStatisticsView getStatistics(Instant startTime, Instant endTime);
 }

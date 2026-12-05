@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryPageQuery;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryPageView;
+import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryStatisticsView;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryView;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.port.InquiryQueryPort;
 import com.codecodify.crm.core.modules.inquiry.inbox.domain.model.Inquiry;
@@ -186,6 +187,21 @@ public class InquiryPersistenceAdapter implements InquiryRepository, InquiryQuer
     @Override
     public boolean existsActiveByLeadIdForUpdate(long leadId) {
         return inquiryMapper.selectActiveIdByLeadForUpdate(leadId) != null;
+    }
+
+    @Override
+    public InquiryStatisticsView getStatistics(Instant startTime, Instant endTime) {
+        InquiryMapper.InquiryStatisticsRow row = inquiryMapper.selectStatisticsRow(startTime, endTime);
+        if (row == null) {
+            return InquiryStatisticsView.empty();
+        }
+        return new InquiryStatisticsView(
+                row.createdCount(),
+                row.ignoredCount(),
+                row.validCount(),
+                row.convertedCount(),
+                row.repliedCount(),
+                row.avgFirstReplySeconds());
     }
 
     @Override

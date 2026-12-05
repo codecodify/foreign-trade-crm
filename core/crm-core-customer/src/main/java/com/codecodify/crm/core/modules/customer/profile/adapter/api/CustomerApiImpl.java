@@ -5,12 +5,14 @@ import com.codecodify.crm.core.modules.customer.api.dto.CustomerCreateFromLeadDt
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDto;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupCheckQuery;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupMatchDto;
+import com.codecodify.crm.core.modules.customer.api.dto.CustomerStatisticsDto;
 import com.codecodify.crm.core.modules.customer.dedup.application.CustomerDedupService;
 import com.codecodify.crm.core.modules.customer.dedup.application.dto.DedupCheckQuery;
 import com.codecodify.crm.core.modules.customer.dedup.application.dto.DedupCheckResult;
 import com.codecodify.crm.core.modules.customer.dedup.application.dto.DedupMatchItem;
 import com.codecodify.crm.core.modules.customer.profile.application.CustomerApplicationService;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerCreateCommand;
+import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerStatisticsView;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -39,6 +41,19 @@ public class CustomerApiImpl implements CustomerApi {
     @Override
     public Optional<CustomerDto> lockCustomer(long id) {
         return customerService.lockCustomerRaw(id).map(CustomerApiImpl::toDto);
+    }
+
+    @Override
+    public CustomerStatisticsDto getStatistics(Instant startTime, Instant endTime, int rankingLimit) {
+        CustomerStatisticsView view = customerService.getStatisticsRaw(startTime, endTime, rankingLimit);
+        return new CustomerStatisticsDto(
+                view.newCustomerCount(),
+                view.levelDistribution().stream()
+                        .map(item -> new CustomerStatisticsDto.LevelCount(item.level(), item.count()))
+                        .toList(),
+                view.newCustomerRanking().stream()
+                        .map(item -> new CustomerStatisticsDto.OwnerCount(item.ownerUserId(), item.count()))
+                        .toList());
     }
 
     @Override

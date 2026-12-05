@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderItemView;
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderPageQuery;
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderPageView;
+import com.codecodify.crm.core.modules.order.contract.application.dto.OrderStatisticsView;
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderView;
 import com.codecodify.crm.core.modules.order.contract.application.port.OrderQueryPort;
 import com.codecodify.crm.core.modules.order.contract.domain.model.Order;
@@ -17,6 +18,7 @@ import com.codecodify.crm.core.modules.order.support.persistence.OrderSqlLikes;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -231,5 +233,22 @@ public class OrderPersistenceAdapter implements OrderRepository, OrderQueryPort 
     @Override
     public boolean existsActiveItemByProductIdForUpdate(long productId) {
         return itemMapper.selectActiveIdByProductIdForUpdate(productId) != null;
+    }
+
+    @Override
+    public OrderStatisticsView getStatistics(Instant startTime, Instant endTime, int rankingLimit) {
+        return new OrderStatisticsView(
+                toCurrencyAmounts(orderMapper.selectApprovedAmountRows(startTime, endTime)),
+                toCurrencyAmounts(orderMapper.selectOutstandingAmountRows(endTime)),
+                orderMapper.selectPerformanceRankingRows(startTime, endTime, rankingLimit).stream()
+                        .map(row -> new OrderStatisticsView.OwnerAmount(
+                                row.ownerUserId(), row.itemCount(), row.mainCurrencyAmount()))
+                        .toList());
+    }
+
+    private static List<OrderStatisticsView.CurrencyAmount> toCurrencyAmounts(List<OrderMapper.CurrencyAmountRow> rows) {
+        return rows.stream()
+                .map(row -> new OrderStatisticsView.CurrencyAmount(row.currency(), row.itemCount(), row.amount()))
+                .toList();
     }
 }

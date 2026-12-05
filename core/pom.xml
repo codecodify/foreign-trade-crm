@@ -37,6 +37,7 @@
         <module>crm-core-order</module>
         <module>crm-core-receipt-api</module>
         <module>crm-core-receipt</module>
+        <module>crm-core-statistics</module>
         <module>crm-core-composition</module>
         <module>crm-core-server</module>
     </modules>
@@ -152,6 +153,11 @@
             <dependency>
                 <groupId>com.codecodify.crm</groupId>
                 <artifactId>crm-core-receipt</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.codecodify.crm</groupId>
+                <artifactId>crm-core-statistics</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

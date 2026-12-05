@@ -1,7 +1,9 @@
 package com.codecodify.crm.core.modules.order.api;
 
 import com.codecodify.crm.core.modules.order.api.dto.OrderDto;
+import com.codecodify.crm.core.modules.order.api.dto.OrderStatisticsDto;
 
+import java.time.Instant;
 import java.util.Optional;
 
 /**
@@ -20,5 +22,18 @@ public interface OrderApi {
      */
     default Optional<OrderDto> lockOrder(long id) {
         throw new UnsupportedOperationException("lockOrder 未实现");
+    }
+
+    /**
+     * 供看板统计：汇总指定时间区间 [startTime, endTime) 内审批通过的订单、期末未结订单，以及按业绩归属人的订单金额排行。
+     * 结果只包含当前登录用户在 {@code order:order:query} 数据范围内的订单（以订单日常负责人与所属部门判定）；
+     * 当前用户不具备该功能权限时，查询会被数据权限拦截器拒绝。
+     *
+     * @param startTime    区间开始（含）
+     * @param endTime      区间结束（不含），必须晚于 startTime；期末未结订单统计到该时刻
+     * @param rankingLimit 排行最大条数（1..100）
+     */
+    default OrderStatisticsDto getStatistics(Instant startTime, Instant endTime, int rankingLimit) {
+        throw new UnsupportedOperationException("getStatistics 未实现");
     }
 }

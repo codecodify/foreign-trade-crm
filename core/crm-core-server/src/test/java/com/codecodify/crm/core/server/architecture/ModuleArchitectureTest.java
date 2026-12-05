@@ -43,11 +43,13 @@ class ModuleArchitectureTest {
             Map.entry("receipt-api", Set.of("common")),
             Map.entry("receipt", Set.of("receipt-api", "order-api", "customer-api",
                     "activity-api", "system-api", "common")),
+            Map.entry("statistics", Set.of("inquiry-api", "opportunity-api", "order-api", "receipt-api",
+                    "customer-api", "system-api", "common")),
             Map.entry("composition", Set.of("system", "system-api", "customer", "customer-api",
                     "activity", "activity-api", "product", "product-api", "lead", "lead-api",
                     "inquiry", "inquiry-api", "opportunity", "opportunity-api",
                     "quotation", "quotation-api", "order", "order-api",
-                    "receipt", "receipt-api", "common")),
+                    "receipt", "receipt-api", "statistics", "common")),
             Map.entry("server", Set.of("composition")));
 
     @Test
@@ -141,6 +143,7 @@ class ModuleArchitectureTest {
         if (isInPackage(type, ROOT + ".modules.order")) return "order";
         if (isInPackage(type, ROOT + ".modules.receipt.api")) return "receipt-api";
         if (isInPackage(type, ROOT + ".modules.receipt")) return "receipt";
+        if (isInPackage(type, ROOT + ".modules.statistics")) return "statistics";
         if (isInPackage(type, ROOT + ".composition")) return "composition";
         if (isInPackage(type, ROOT + ".server")) return "server";
         throw new AssertionError("生产类型缺少模块归属：" + type.getName());

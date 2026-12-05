@@ -14,6 +14,7 @@ import com.codecodify.crm.core.modules.order.contract.application.dto.OrderItemC
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderItemView;
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderPageQuery;
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderPageView;
+import com.codecodify.crm.core.modules.order.contract.application.dto.OrderStatisticsView;
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderTransferCommand;
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderUpdateCommand;
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderView;
@@ -80,6 +81,9 @@ public class OrderApplicationService {
     private static final String PERM_ORDER_ADVANCE = "order:order:advance-status";
     private static final String PERM_ORDER_CANCEL = "order:order:cancel";
     private static final String PERM_ORDER_TRANSFER = "order:order:transfer";
+
+    /** 供看板使用的排行最大条数。 */
+    static final int MAX_RANKING_LIMIT = 100;
 
     private final OrderRepository orderRepository;
     private final OrderQueryPort orderQueries;
@@ -496,6 +500,18 @@ public class OrderApplicationService {
         }
         return orderQueries.lockOrder(id)
                 .map(v -> enrichViews(List.of(v)).getFirst());
+    }
+
+    /** 供跨模块 OrderApi 汇总期内审批通过订单、期末未结订单与业绩归属人排行（供看板统计，受当前用户数据范围约束）。 */
+    @Transactional(readOnly = true)
+    public OrderStatisticsView getStatisticsRaw(Instant startTime, Instant endTime, int rankingLimit) {
+        if (startTime == null || endTime == null || !startTime.isBefore(endTime)) {
+            throw new InvalidParameterException("统计时间区间无效：startTime 必须早于 endTime");
+        }
+        if (rankingLimit <= 0 || rankingLimit > MAX_RANKING_LIMIT) {
+            throw new InvalidParameterException("排行条数必须在 1 到 " + MAX_RANKING_LIMIT + " 之间");
+        }
+        return orderQueries.getStatistics(startTime, endTime, rankingLimit);
     }
 
     private long persistNewOrder(Order order, OrderItems domainItems, Instant now) {

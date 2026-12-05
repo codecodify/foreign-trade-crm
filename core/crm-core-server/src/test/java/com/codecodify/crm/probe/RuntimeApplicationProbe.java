@@ -54,6 +54,8 @@ import com.codecodify.crm.core.modules.receipt.payment.domain.repository.Receipt
 import com.codecodify.crm.core.modules.receipt.payment.domain.repository.ReceiptRepository;
 import com.codecodify.crm.core.modules.receipt.payment.infrastructure.persistence.ReceiptMapper;
 import com.codecodify.crm.core.modules.receipt.payment.infrastructure.persistence.ReceiptPlanMapper;
+import com.codecodify.crm.core.modules.statistics.StatisticsModuleConfiguration;
+import com.codecodify.crm.core.modules.statistics.dashboard.adapter.web.DashboardController;
 import com.codecodify.crm.core.modules.lead.api.LeadApi;
 import com.codecodify.crm.core.modules.lead.lead.application.port.LeadQueryPort;
 import com.codecodify.crm.core.modules.lead.lead.domain.repository.LeadRepository;
@@ -280,6 +282,8 @@ public final class RuntimeApplicationProbe {
             require(context.getBeansOfType(PricingCalculator.class).size() == 1, "PricingCalculator 必须唯一");
             require(context.getBeansOfType(OrderApi.class).size() == 1, "OrderApi 必须唯一");
             require(context.getBeansOfType(ReceiptApi.class).size() == 1, "ReceiptApi 必须唯一");
+            require(context.getBeansOfType(DashboardController.class).size() == 1,
+                    "正式包必须注册一个基础看板入口");
             require(context.getBeansOfType(CustomerReferenceDeleteGuard.class).keySet().equals(Set.of(
                             "activityCustomerReferenceDeleteGuard", "leadCustomerReferenceDeleteGuard",
                             "inquiryCustomerReferenceDeleteGuard", "opportunityCustomerReferenceDeleteGuard",
@@ -337,6 +341,7 @@ public final class RuntimeApplicationProbe {
                         LeadModuleConfiguration.class, InquiryModuleConfiguration.class,
                         OpportunityModuleConfiguration.class, QuotationModuleConfiguration.class,
                         OrderModuleConfiguration.class, ReceiptModuleConfiguration.class,
+                        StatisticsModuleConfiguration.class,
                         MybatisPlusConfiguration.class, WebErrorResponseHandler.class,
                         MaskingResponseAdvice.class, SecurityConfiguration.class));
 
@@ -468,6 +473,16 @@ public final class RuntimeApplicationProbe {
                         && receiptMappers.annotationClass() == Mapper.class && receiptMappers.markerInterface() == Class.class,
                 "Receipt Mapper 扫描必须仅锚定持久化包并按 Mapper 注解过滤");
 
+        // 看板没有自己的业务表与 Mapper：只允许组件扫描，不得再登记任何 Mapper
+        ComponentScan statistics = onlyComponentScan(StatisticsModuleConfiguration.class);
+        require(statistics.value().length == 0 && statistics.basePackages().length == 0
+                        && Arrays.equals(statistics.basePackageClasses(), new Class<?>[]{StatisticsModuleConfiguration.class})
+                        && statistics.useDefaultFilters() && statistics.includeFilters().length == 0,
+                "Statistics 组件扫描必须仅锚定 StatisticsModuleConfiguration 所在包");
+        require(hasTestExcludeFilter(statistics), "Statistics 必须保留 TypeExcludeFilter");
+        require(!StatisticsModuleConfiguration.class.isAnnotationPresent(MapperScan.class),
+                "Statistics 没有业务表，不得登记 Mapper 扫描");
+
         ComponentScan system = onlyComponentScan(SystemModuleConfiguration.class);
         require(system.value().length == 0 && system.basePackages().length == 0
                         && Arrays.equals(system.basePackageClasses(), new Class<?>[]{SystemModuleConfiguration.class})
@@ -487,7 +502,7 @@ public final class RuntimeApplicationProbe {
                 ProductModuleConfiguration.class, LeadModuleConfiguration.class,
                 InquiryModuleConfiguration.class, OpportunityModuleConfiguration.class,
                 QuotationModuleConfiguration.class, OrderModuleConfiguration.class,
-                ReceiptModuleConfiguration.class)) {
+                ReceiptModuleConfiguration.class, StatisticsModuleConfiguration.class)) {
             Configuration configuration = type.getAnnotation(Configuration.class);
             require(configuration != null && !configuration.proxyBeanMethods(), "模块配置不应代理 Bean 方法：" + type);
         }

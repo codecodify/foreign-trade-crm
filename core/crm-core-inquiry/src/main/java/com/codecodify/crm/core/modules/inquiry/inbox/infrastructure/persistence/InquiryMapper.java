@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -191,4 +192,35 @@ public interface InquiryMapper extends BaseMapper<InquiryPO> {
                                 @Param("targetDeptId") Long targetDeptId,
                                 @Param("operator") long operator,
                                 @Param("updateTime") Instant updateTime);
+
+    /**
+     * 供看板统计：汇总指定时间区间内新建的询盘。本语句不登记数据权限豁免，
+     * 数据权限拦截器会按当前登录用户的范围追加行级条件，结果只包含其可见的询盘。
+     */
+    @Select("""
+            SELECT COUNT(*) AS createdCount,
+                   COALESCE(SUM(CASE WHEN status = 6 THEN 1 ELSE 0 END), 0) AS ignoredCount,
+                   COALESCE(SUM(CASE WHEN status <> 6 AND grade <> 'SPAM' THEN 1 ELSE 0 END), 0) AS validCount,
+                   COALESCE(SUM(CASE WHEN status = 5 THEN 1 ELSE 0 END), 0) AS convertedCount,
+                   COALESCE(SUM(CASE WHEN first_reply_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS repliedCount,
+                   ROUND(AVG(CASE WHEN first_reply_at IS NOT NULL
+                                  THEN UNIX_TIMESTAMP(first_reply_at) - UNIX_TIMESTAMP(create_time) END), 3)
+                       AS avgFirstReplySeconds
+            FROM crm_inquiry
+            WHERE deleted_millis = 0
+              AND create_time >= #{startTime}
+              AND create_time < #{endTime}
+            """)
+    InquiryStatisticsRow selectStatisticsRow(@Param("startTime") Instant startTime,
+                                             @Param("endTime") Instant endTime);
+
+    /** 看板询盘概览统计行（平均首响时长按自然时间的秒数计，没有已回复询盘时为 null）。 */
+    record InquiryStatisticsRow(
+            long createdCount,
+            long ignoredCount,
+            long validCount,
+            long convertedCount,
+            long repliedCount,
+            BigDecimal avgFirstReplySeconds) {
+    }
 }

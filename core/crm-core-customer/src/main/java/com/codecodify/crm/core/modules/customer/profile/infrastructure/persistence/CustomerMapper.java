@@ -289,4 +289,51 @@ public interface CustomerMapper extends BaseMapper<CustomerPO> {
                                @Param("remark") String remark,
                                @Param("operator") long operator,
                                @Param("updateTime") Instant updateTime);
+
+    /**
+     * 供看板统计：统计指定时间区间内新建的客户数。本语句与下面两条统计语句都不登记数据权限豁免，
+     * 数据权限拦截器会按当前登录用户的范围追加行级条件。
+     */
+    @Select("""
+            SELECT COUNT(*)
+            FROM crm_customer
+            WHERE deleted_millis = 0
+              AND create_time >= #{startTime}
+              AND create_time < #{endTime}
+            """)
+    long selectNewCustomerCount(@Param("startTime") Instant startTime, @Param("endTime") Instant endTime);
+
+    /** 供看板统计：指定时刻之前创建的客户按等级计数。 */
+    @Select("""
+            SELECT level AS level, COUNT(*) AS itemCount
+            FROM crm_customer
+            WHERE deleted_millis = 0
+              AND create_time < #{asOfTime}
+            GROUP BY level
+            ORDER BY level ASC
+            """)
+    List<LevelCountRow> selectLevelCountRows(@Param("asOfTime") Instant asOfTime);
+
+    /** 供看板统计：指定时间区间内新建的客户按负责人计数并降序排列。 */
+    @Select("""
+            SELECT owner_user_id AS ownerUserId, COUNT(*) AS itemCount
+            FROM crm_customer
+            WHERE deleted_millis = 0
+              AND create_time >= #{startTime}
+              AND create_time < #{endTime}
+            GROUP BY owner_user_id
+            ORDER BY itemCount DESC, ownerUserId ASC
+            LIMIT #{limit}
+            """)
+    List<OwnerCountRow> selectNewCustomerRankingRows(@Param("startTime") Instant startTime,
+                                                     @Param("endTime") Instant endTime,
+                                                     @Param("limit") int limit);
+
+    /** 看板客户按等级计数统计行。 */
+    record LevelCountRow(String level, long itemCount) {
+    }
+
+    /** 看板客户按负责人计数统计行（负责人为空表示客户当前在公海）。 */
+    record OwnerCountRow(Long ownerUserId, long itemCount) {
+    }
 }

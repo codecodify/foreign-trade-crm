@@ -151,4 +151,62 @@ public interface ReceiptMapper extends BaseMapper<ReceiptPO> {
                                @Param("operator") long operator,
                                @Param("updateTime") Instant updateTime,
                                @Param("deletedMillis") long deletedMillis);
+
+    /**
+     * 供看板统计：按币种汇总指定时间区间内审批通过的回款。
+     * 本语句与下面两条统计语句都不登记数据权限豁免，数据权限拦截器会按当前登录用户的范围追加行级条件。
+     */
+    @Select("""
+            SELECT currency AS currency, COUNT(*) AS itemCount, COALESCE(SUM(amount), 0) AS amount
+            FROM crm_receipt
+            WHERE deleted_millis = 0
+              AND status = 2
+              AND approve_time >= #{startTime}
+              AND approve_time < #{endTime}
+            GROUP BY currency
+            ORDER BY currency ASC
+            """)
+    List<CurrencyAmountRow> selectApprovedAmountRows(@Param("startTime") Instant startTime,
+                                                     @Param("endTime") Instant endTime);
+
+    /** 供看板统计：按币种汇总指定时刻之前审批通过的回款（期末累计已回款）。 */
+    @Select("""
+            SELECT currency AS currency, COUNT(*) AS itemCount, COALESCE(SUM(amount), 0) AS amount
+            FROM crm_receipt
+            WHERE deleted_millis = 0
+              AND status = 2
+              AND approve_time < #{endTime}
+            GROUP BY currency
+            ORDER BY currency ASC
+            """)
+    List<CurrencyAmountRow> selectReceivedAmountRows(@Param("endTime") Instant endTime);
+
+    /**
+     * 供看板统计：指定时间区间内审批通过的回款按负责人汇总，
+     * 金额按各回款单到账时锁定的汇率折算到主币种后降序排列。
+     */
+    @Select("""
+            SELECT owner_user_id AS ownerUserId,
+                   COUNT(*) AS itemCount,
+                   COALESCE(SUM(amount * exchange_rate), 0) AS mainCurrencyAmount
+            FROM crm_receipt
+            WHERE deleted_millis = 0
+              AND status = 2
+              AND approve_time >= #{startTime}
+              AND approve_time < #{endTime}
+            GROUP BY owner_user_id
+            ORDER BY mainCurrencyAmount DESC, ownerUserId ASC
+            LIMIT #{limit}
+            """)
+    List<OwnerAmountRow> selectOwnerRankingRows(@Param("startTime") Instant startTime,
+                                                @Param("endTime") Instant endTime,
+                                                @Param("limit") int limit);
+
+    /** 看板回款按币种汇总统计行。 */
+    record CurrencyAmountRow(String currency, long itemCount, BigDecimal amount) {
+    }
+
+    /** 看板回款按负责人汇总统计行（金额已折算到主币种）。 */
+    record OwnerAmountRow(long ownerUserId, long itemCount, BigDecimal mainCurrencyAmount) {
+    }
 }

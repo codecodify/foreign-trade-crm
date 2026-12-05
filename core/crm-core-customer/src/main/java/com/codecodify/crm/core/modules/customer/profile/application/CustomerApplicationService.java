@@ -9,6 +9,7 @@ import com.codecodify.crm.core.modules.customer.profile.application.dto.Customer
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerPageQuery;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerPageView;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerUpdateCommand;
+import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerStatisticsView;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerView;
 import com.codecodify.crm.core.modules.customer.profile.application.port.ContactQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerDedupGuard;
@@ -48,6 +49,9 @@ import java.util.Optional;
 public class CustomerApplicationService {
 
     static final int EXPORT_MAX_ROWS = 2_000;
+
+    /** 供看板使用的排行最大条数。 */
+    static final int MAX_RANKING_LIMIT = 100;
 
     private final CustomerRepository customerRepository;
     private final CustomerQueryPort customerQueries;
@@ -247,6 +251,18 @@ public class CustomerApplicationService {
             return Optional.empty();
         }
         return customerQueries.lockCustomer(id);
+    }
+
+    /** 供跨模块 CustomerApi 汇总期内新增客户、期末等级分布与新增客户排行（供看板统计，受当前用户数据范围约束）。 */
+    @Transactional(readOnly = true)
+    public CustomerStatisticsView getStatisticsRaw(Instant startTime, Instant endTime, int rankingLimit) {
+        if (startTime == null || endTime == null || !startTime.isBefore(endTime)) {
+            throw new InvalidParameterException("统计时间区间无效：startTime 必须早于 endTime");
+        }
+        if (rankingLimit <= 0 || rankingLimit > MAX_RANKING_LIMIT) {
+            throw new InvalidParameterException("排行条数必须在 1 到 " + MAX_RANKING_LIMIT + " 之间");
+        }
+        return customerQueries.getStatistics(startTime, endTime, rankingLimit);
     }
 
     /** 供跨模块 CustomerApi 批量按主键查询未删除客户。 */

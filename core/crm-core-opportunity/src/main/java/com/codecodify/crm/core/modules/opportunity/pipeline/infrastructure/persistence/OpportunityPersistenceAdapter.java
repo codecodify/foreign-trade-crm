@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityItemView;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityPageQuery;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityPageView;
+import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityStatisticsView;
+import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityStatisticsView.StageAmount;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityView;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.port.OpportunityQueryPort;
 import com.codecodify.crm.core.modules.opportunity.pipeline.domain.model.Opportunity;
@@ -212,5 +214,18 @@ public class OpportunityPersistenceAdapter implements OpportunityRepository, Opp
     @Override
     public boolean existsActiveItemByProductIdForUpdate(long productId) {
         return itemMapper.selectActiveIdByProductIdForUpdate(productId) != null;
+    }
+
+    @Override
+    public OpportunityStatisticsView getStatistics(Instant startTime, Instant endTime) {
+        List<StageAmount> funnel = opportunityMapper.selectFunnelRows(endTime).stream()
+                .map(row -> new StageAmount(
+                        row.stage(), row.currency(), row.opportunityCount(),
+                        row.expectedAmount(), row.weightedAmount()))
+                .toList();
+        OpportunityMapper.OpportunityWinLossRow winLoss = opportunityMapper.selectWinLossRow(startTime, endTime);
+        long wonCount = winLoss == null ? 0L : winLoss.wonCount();
+        long lostCount = winLoss == null ? 0L : winLoss.lostCount();
+        return new OpportunityStatisticsView(funnel, wonCount, lostCount);
     }
 }

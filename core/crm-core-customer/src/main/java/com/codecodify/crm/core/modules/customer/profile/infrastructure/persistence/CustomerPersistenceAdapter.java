@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerPageQuery;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerPageView;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerSceneType;
+import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerStatisticsView;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerView;
 import com.codecodify.crm.core.modules.customer.profile.application.port.CustomerQueryPort;
 import com.codecodify.crm.core.modules.customer.profile.domain.model.Customer;
@@ -181,6 +182,18 @@ public class CustomerPersistenceAdapter implements CustomerRepository, CustomerQ
     @Override
     public Optional<CustomerView> lockCustomer(long id) {
         return Optional.ofNullable(mapper.selectByIdForUpdate(id)).map(CustomerPO::toView);
+    }
+
+    @Override
+    public CustomerStatisticsView getStatistics(Instant startTime, Instant endTime, int rankingLimit) {
+        return new CustomerStatisticsView(
+                mapper.selectNewCustomerCount(startTime, endTime),
+                mapper.selectLevelCountRows(endTime).stream()
+                        .map(row -> new CustomerStatisticsView.LevelCount(row.level(), row.itemCount()))
+                        .toList(),
+                mapper.selectNewCustomerRankingRows(startTime, endTime, rankingLimit).stream()
+                        .map(row -> new CustomerStatisticsView.OwnerCount(row.ownerUserId(), row.itemCount()))
+                        .toList());
     }
 
     @Override

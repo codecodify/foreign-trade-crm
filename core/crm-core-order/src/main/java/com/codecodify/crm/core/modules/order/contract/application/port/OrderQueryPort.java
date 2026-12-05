@@ -3,8 +3,10 @@ package com.codecodify.crm.core.modules.order.contract.application.port;
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderItemView;
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderPageQuery;
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderPageView;
+import com.codecodify.crm.core.modules.order.contract.application.dto.OrderStatisticsView;
 import com.codecodify.crm.core.modules.order.contract.application.dto.OrderView;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -41,4 +43,7 @@ public interface OrderQueryPort {
 
     /** 加锁查询指定产品是否仍被未删除的销售订单产品明细引用（供删除产品前的关联检查使用）。 */
     boolean existsActiveItemByProductIdForUpdate(long productId);
+
+    /** 汇总期内审批通过订单、期末未结订单与业绩归属人排行（供看板统计，受数据权限拦截器按当前用户范围过滤）。 */
+    OrderStatisticsView getStatistics(Instant startTime, Instant endTime, int rankingLimit);
 }

@@ -4,6 +4,7 @@ import com.codecodify.crm.core.modules.customer.api.dto.CustomerCreateFromLeadDt
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDto;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupCheckQuery;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupMatchDto;
+import com.codecodify.crm.core.modules.customer.api.dto.CustomerStatisticsDto;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -106,5 +107,18 @@ public interface CustomerApi {
      */
     default Optional<CustomerDto> lockCustomer(long id) {
         throw new UnsupportedOperationException("lockCustomer 未实现");
+    }
+
+    /**
+     * 供看板统计：汇总指定时间区间 [startTime, endTime) 内新建的客户数、期末客户等级分布，以及按负责人的新增客户数排行。
+     * 结果只包含当前登录用户在 {@code customer:customer:query} 数据范围内的客户；
+     * 当前用户不具备该功能权限时，查询会被数据权限拦截器拒绝。
+     *
+     * @param startTime    区间开始（含）
+     * @param endTime      区间结束（不含），必须晚于 startTime；等级分布统计到该时刻
+     * @param rankingLimit 排行最大条数（1..100）
+     */
+    default CustomerStatisticsDto getStatistics(Instant startTime, Instant endTime, int rankingLimit) {
+        throw new UnsupportedOperationException("getStatistics 未实现");
     }
 }

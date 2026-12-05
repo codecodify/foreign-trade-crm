@@ -53,6 +53,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -3658,6 +3659,305 @@ class CustomerIT {
                         .content("{\"id\":\"%d\",\"cancelReason\":\"尝试取消已有回款的订单\"}".formatted(orderId)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(OrderErrorCodes.ORDER_REFERENCED_BY_BIZ.code()));
+    }
+
+    @Test
+    void dashboardAggregatesEachDomainWithinCallersDataScopeAndMarksCardsWithoutPermission() throws Exception {
+        clearReferencingDocuments();
+
+        // 1. 验证 V30 迁移菜单与权限种子：看板入口授予全部 5 个预置角色
+        Integer dashboardMenus = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_menu WHERE id = 124 AND perms = 'statistics:dashboard:query' AND deleted_millis = 0",
+                Integer.class);
+        assertThat(dashboardMenus).isEqualTo(1);
+        Integer dashboardGrants = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_role_menu WHERE menu_id = 124 AND role_id IN (1, 2, 3, 4, 5) AND deleted_millis = 0",
+                Integer.class);
+        assertThat(dashboardGrants).isEqualTo(5);
+
+        long boardDept = createDept("看板事业部", 100L);
+        StaffAccount manager = createStaff("board_mgr", "看板主管", boardDept, List.of(2L));
+        StaffAccount sales1 = createStaff("board_s1", "看板业务一", boardDept, List.of(3L));
+        StaffAccount sales2 = createStaff("board_s2", "看板业务二", boardDept, List.of(3L));
+        StaffAccount finance = createStaff("board_fin", "看板财务", boardDept, List.of(5L));
+        StaffAccount merchandiser = createStaff("board_merch", "看板跟单", boardDept, List.of(4L));
+        // 只有看板入口权限、没有任何业务域查询权限的账号（数据范围取仅本部门）
+        long viewOnlyRole = createCustomRoleWithScope(
+                "BOARD_VIEW_ONLY", "仅看板角色", 3, List.of(), List.of("124"));
+        StaffAccount viewer = createStaff("board_viewer", "仅看板账号", boardDept, List.of(viewOnlyRole));
+        long productId = createPlainProduct(manager.token());
+        String today = jdbcTemplate.queryForObject("SELECT DATE_FORMAT(UTC_DATE(), '%Y-%m-%d')", String.class);
+        String rangeStart = jdbcTemplate.queryForObject(
+                "SELECT CONCAT(DATE_FORMAT(DATE_SUB(UTC_DATE(), INTERVAL 7 DAY), '%Y-%m-%d'), 'T00:00:00Z')", String.class);
+        String rangeEnd = jdbcTemplate.queryForObject(
+                "SELECT CONCAT(DATE_FORMAT(DATE_ADD(UTC_DATE(), INTERVAL 1 DAY), '%Y-%m-%d'), 'T00:00:00Z')", String.class);
+        List<String> cards = List.of("inquiry", "opportunity", "orderPerformance", "receipt", "receivable", "customer");
+
+        // 2. 询盘：sales1 名下 1 条已回复的有效询盘与 1 条已忽略询盘；sales2 名下 1 条分级为垃圾的询盘
+        long repliedInquiry = createManualInquiry(sales1.token(), "Quotation for 500 panels",
+                "Please quote 500 panels delivered to Hamburg", "board-a@buyer.example");
+        mvc.perform(post("/admin-api/inquiry/classify")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"grade\":\"A\",\"gradeReason\":\"产品与数量明确\"}".formatted(repliedInquiry)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/admin-api/inquiry/reply")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(repliedInquiry)))
+                .andExpect(status().isOk());
+        long ignoredInquiry = createManualInquiry(sales1.token(), "Cheap replica promotion",
+                "We sell cheap replicas, contact us for prices", "board-promo@buyer.example");
+        mvc.perform(post("/admin-api/inquiry/ignore")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"ignoreReason\":\"推销广告\"}".formatted(ignoredInquiry)))
+                .andExpect(status().isOk());
+        long spamInquiry = createManualInquiry(sales2.token(), "Need more details",
+                "Please send more details about your panels", "board-c@buyer.example");
+        mvc.perform(post("/admin-api/inquiry/classify")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"grade\":\"SPAM\",\"gradeReason\":\"疑似群发推销\"}".formatted(spamInquiry)))
+                .andExpect(status().isOk());
+
+        // 3. 客户：sales1 与 sales2 各 1 个私海客户
+        long customer1 = createCustomerByAdmin("Dashboard Alpha GmbH", sales1.id());
+        long customer2 = createCustomerByAdmin("Dashboard Beta B.V.", sales2.id());
+
+        // 4. 商机：sales1 名下 1 条进行中（需求确认，1000 USD）与 1 条输单；sales2 名下 1 条赢单
+        mvc.perform(post("/admin-api/opportunity/create")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"name": "看板进行中商机", "customerId": "%d", "stage": "REQUIREMENT_CONFIRM",
+                                 "items": [{"productId": "%d", "quantity": 100, "unitPrice": 10.00}]}
+                                """.formatted(customer1, productId)))
+                .andExpect(status().isOk());
+        String wonOpportunityJson = mvc.perform(post("/admin-api/opportunity/create")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"name": "看板赢单商机", "customerId": "%d", "stage": "SAMPLING", "expectedAmount": 800.00}
+                                """.formatted(customer2)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long wonOpportunityId = Long.parseLong(JsonPath.read(wonOpportunityJson, "$.id"));
+        mvc.perform(post("/admin-api/opportunity/advance-stage")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\",\"targetStage\":\"WON\"}".formatted(wonOpportunityId)))
+                .andExpect(status().isOk());
+        String lostOpportunityJson = mvc.perform(post("/admin-api/opportunity/create")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"name": "看板输单商机", "customerId": "%d", "stage": "NEGOTIATION", "expectedAmount": 300.00}
+                                """.formatted(customer1)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long lostOpportunityId = Long.parseLong(JsonPath.read(lostOpportunityJson, "$.id"));
+        mvc.perform(post("/admin-api/opportunity/advance-stage")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"id": "%d", "targetStage": "LOST", "loseReason": "客户选择了其他供应商"}
+                                """.formatted(lostOpportunityId)))
+                .andExpect(status().isOk());
+
+        // 5. 订单 2000 USD（建单汇率 7.2，由 sales1 建单、主管审批通过）；回款 600 USD（到账汇率 7.21，财务审批通过）
+        String orderJson = mvc.perform(post("/admin-api/order/create")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "orderNo": "SO-BOARD-2026-01",
+                                  "title": "看板销售合同",
+                                  "customerId": "%d",
+                                  "currency": "USD",
+                                  "exchangeRate": 7.200000,
+                                  "incoterm": "FOB",
+                                  "orderDate": "%s",
+                                  "items": [{"productId": "%d", "quantity": 200, "unitPrice": 10.00}]
+                                }
+                                """.formatted(customer1, today, productId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long orderId = Long.parseLong(JsonPath.read(orderJson, "$.id"));
+        mvc.perform(post("/admin-api/order/submit")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(orderId)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/admin-api/order/approve")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(orderId)))
+                .andExpect(status().isOk());
+        String receiptJson = mvc.perform(post("/admin-api/receipt/create")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "receiptNo": "RC-BOARD-2026-01",
+                                  "customerId": "%d",
+                                  "orderId": "%d",
+                                  "paymentType": "DEPOSIT",
+                                  "paymentMethod": "TT",
+                                  "exchangeRate": 7.210000,
+                                  "amount": 600.00,
+                                  "bankFeeAmount": 15.00
+                                }
+                                """.formatted(customer1, orderId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long receiptId = Long.parseLong(JsonPath.read(receiptJson, "$.id"));
+        mvc.perform(post("/admin-api/receipt/submit")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(receiptId)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/admin-api/receipt/approve")
+                        .header("Authorization", "Bearer " + finance.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"id\":\"%d\"}".formatted(receiptId)))
+                .andExpect(status().isOk());
+
+        // 6. 老板（全公司范围）：六张卡片都可查看，数字与准备的数据一致
+        String bossBoard = getDashboard(adminToken, rangeStart, rangeEnd);
+        for (String card : cards) {
+            assertThat(JsonPath.<Boolean>read(bossBoard, "$." + card + ".permitted"))
+                    .as("老板应能查看卡片 %s", card).isTrue();
+        }
+        // 3 条新建询盘：排除 1 条已忽略后剩 2 条，再排除 1 条垃圾分级后有效询盘为 1 条，有效率 33.33%
+        assertThat(number(bossBoard, "$.inquiry.data.createdCount")).isEqualTo(3.0);
+        assertThat(number(bossBoard, "$.inquiry.data.ignoredCount")).isEqualTo(1.0);
+        assertThat(number(bossBoard, "$.inquiry.data.effectiveInquiryCount")).isEqualTo(2.0);
+        assertThat(number(bossBoard, "$.inquiry.data.validCount")).isEqualTo(1.0);
+        assertThat(number(bossBoard, "$.inquiry.data.validRate")).isCloseTo(33.33, within(0.001));
+        assertThat(number(bossBoard, "$.inquiry.data.convertedCount")).isEqualTo(0.0);
+        assertThat(number(bossBoard, "$.inquiry.data.conversionRate")).isEqualTo(0.0);
+        assertThat(number(bossBoard, "$.inquiry.data.repliedCount")).isEqualTo(1.0);
+        assertThat(number(bossBoard, "$.inquiry.data.avgFirstReplySeconds")).isGreaterThanOrEqualTo(0.0);
+        // 漏斗只剩 1 条进行中商机：预计 1000，加权 1000 × 10% = 100；赢单 1、输单 1，赢单率 50%
+        assertThat(JsonPath.<List<?>>read(bossBoard, "$.opportunity.data.stages")).hasSize(1);
+        assertThat(number(bossBoard, "$.opportunity.data.stages[0].opportunityCount")).isEqualTo(1.0);
+        assertThat(number(bossBoard, "$.opportunity.data.stages[0].expectedAmount")).isCloseTo(1000.0, within(0.001));
+        assertThat(number(bossBoard, "$.opportunity.data.stages[0].weightedAmount")).isCloseTo(100.0, within(0.0001));
+        assertThat(number(bossBoard, "$.opportunity.data.wonCount")).isEqualTo(1.0);
+        assertThat(number(bossBoard, "$.opportunity.data.lostCount")).isEqualTo(1.0);
+        assertThat(number(bossBoard, "$.opportunity.data.winRate")).isCloseTo(50.0, within(0.001));
+        // 订单金额排行按建单汇率折算：2000 × 7.2 = 14400；回款排行按到账汇率折算：600 × 7.21 = 4326；应收 2000 − 600 = 1400 USD
+        assertThat(JsonPath.<List<?>>read(bossBoard, "$.orderPerformance.data.periodApprovedOrders")).hasSize(1);
+        assertThat((String) JsonPath.read(bossBoard, "$.orderPerformance.data.periodApprovedOrders[0].currency"))
+                .isEqualTo("USD");
+        assertThat(number(bossBoard, "$.orderPerformance.data.periodApprovedOrders[0].amount"))
+                .isCloseTo(2000.0, within(0.001));
+        assertThat(JsonPath.<List<?>>read(bossBoard, "$.orderPerformance.data.orderAmountRanking")).hasSize(1);
+        assertThat((String) JsonPath.read(bossBoard, "$.orderPerformance.data.orderAmountRanking[0].ownerUserId"))
+                .isEqualTo(Long.toString(sales1.id()));
+        assertThat((String) JsonPath.read(bossBoard, "$.orderPerformance.data.orderAmountRanking[0].ownerUserName"))
+                .isEqualTo("看板业务一");
+        assertThat(number(bossBoard, "$.orderPerformance.data.orderAmountRanking[0].amount"))
+                .isCloseTo(14400.0, within(0.001));
+        assertThat(number(bossBoard, "$.receipt.data.periodApprovedReceipts[0].amount")).isCloseTo(600.0, within(0.001));
+        assertThat(number(bossBoard, "$.receipt.data.receiptAmountRanking[0].amount")).isCloseTo(4326.0, within(0.001));
+        assertThat(JsonPath.<List<?>>read(bossBoard, "$.receivable.data.items")).hasSize(1);
+        assertThat((String) JsonPath.read(bossBoard, "$.receivable.data.items[0].currency")).isEqualTo("USD");
+        assertThat(number(bossBoard, "$.receivable.data.items[0].outstandingOrderAmount")).isCloseTo(2000.0, within(0.001));
+        assertThat(number(bossBoard, "$.receivable.data.items[0].receivedAmount")).isCloseTo(600.0, within(0.001));
+        assertThat(number(bossBoard, "$.receivable.data.items[0].receivableAmount")).isCloseTo(1400.0, within(0.001));
+        assertThat(number(bossBoard, "$.customer.data.newCustomerCount")).isEqualTo(2.0);
+        assertThat(JsonPath.<List<?>>read(bossBoard, "$.customer.data.newCustomerRanking")).hasSize(2);
+
+        // 7. 业务员（仅本人范围）：每张卡片都只剩自己负责的记录
+        String sales1Board = getDashboard(sales1.token(), rangeStart, rangeEnd);
+        assertThat(number(sales1Board, "$.inquiry.data.createdCount")).isEqualTo(2.0);
+        assertThat(number(sales1Board, "$.inquiry.data.ignoredCount")).isEqualTo(1.0);
+        assertThat(number(sales1Board, "$.inquiry.data.validCount")).isEqualTo(1.0);
+        assertThat(JsonPath.<List<?>>read(sales1Board, "$.opportunity.data.stages")).hasSize(1);
+        assertThat(number(sales1Board, "$.opportunity.data.wonCount")).isEqualTo(0.0);
+        assertThat(number(sales1Board, "$.opportunity.data.lostCount")).isEqualTo(1.0);
+        assertThat(number(sales1Board, "$.opportunity.data.winRate")).isEqualTo(0.0);
+        assertThat(JsonPath.<List<?>>read(sales1Board, "$.orderPerformance.data.orderAmountRanking")).hasSize(1);
+        assertThat((String) JsonPath.read(sales1Board, "$.orderPerformance.data.orderAmountRanking[0].ownerUserId"))
+                .isEqualTo(Long.toString(sales1.id()));
+        assertThat(JsonPath.<List<?>>read(sales1Board, "$.receivable.data.items")).hasSize(1);
+        assertThat(number(sales1Board, "$.receivable.data.items[0].receivableAmount")).isCloseTo(1400.0, within(0.001));
+        assertThat(number(sales1Board, "$.customer.data.newCustomerCount")).isEqualTo(1.0);
+
+        String sales2Board = getDashboard(sales2.token(), rangeStart, rangeEnd);
+        assertThat(number(sales2Board, "$.inquiry.data.createdCount")).isEqualTo(1.0);
+        assertThat(number(sales2Board, "$.inquiry.data.validCount")).isEqualTo(0.0);
+        assertThat(number(sales2Board, "$.inquiry.data.validRate")).isEqualTo(0.0);
+        assertThat(JsonPath.<List<?>>read(sales2Board, "$.opportunity.data.stages")).isEmpty();
+        assertThat(number(sales2Board, "$.opportunity.data.wonCount")).isEqualTo(1.0);
+        assertThat(number(sales2Board, "$.opportunity.data.winRate")).isCloseTo(100.0, within(0.001));
+        assertThat(JsonPath.<List<?>>read(sales2Board, "$.orderPerformance.data.periodApprovedOrders")).isEmpty();
+        assertThat(JsonPath.<List<?>>read(sales2Board, "$.receipt.data.receiptAmountRanking")).isEmpty();
+        assertThat(JsonPath.<List<?>>read(sales2Board, "$.receivable.data.items")).isEmpty();
+        assertThat(number(sales2Board, "$.customer.data.newCustomerCount")).isEqualTo(1.0);
+
+        // 8. 只有看板入口权限的账号：接口可以访问，但六张卡片全部标记为无权查看且不带数据
+        String viewerBoard = getDashboard(viewer.token(), rangeStart, rangeEnd);
+        for (String card : cards) {
+            assertThat(JsonPath.<Boolean>read(viewerBoard, "$." + card + ".permitted"))
+                    .as("没有业务域查询权限时卡片 %s 应标记为无权查看", card).isFalse();
+            assertThat((Object) JsonPath.read(viewerBoard, "$." + card + ".data")).isNull();
+        }
+
+        // 9. 跟单有订单查询权限但没有回款查询权限：订单卡片可查看，回款与应收卡片无权查看
+        String merchandiserBoard = getDashboard(merchandiser.token(), rangeStart, rangeEnd);
+        assertThat(JsonPath.<Boolean>read(merchandiserBoard, "$.orderPerformance.permitted")).isTrue();
+        assertThat(JsonPath.<Boolean>read(merchandiserBoard, "$.receipt.permitted")).isFalse();
+        assertThat(JsonPath.<Boolean>read(merchandiserBoard, "$.receivable.permitted")).isFalse();
+
+        // 10. 不传时间时默认统计最近 30 天；时间格式不合法或开始时间不早于结束时间时报参数错误
+        String defaultBoard = getDashboard(sales1.token(), null, null);
+        assertThat((String) JsonPath.read(defaultBoard, "$.startTime")).isNotBlank();
+        assertThat((String) JsonPath.read(defaultBoard, "$.endTime")).isNotBlank();
+        assertThat(number(defaultBoard, "$.customer.data.newCustomerCount")).isEqualTo(1.0);
+
+        mvc.perform(get("/admin-api/statistics/dashboard")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("startTime", rangeEnd)
+                        .param("endTime", rangeStart))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/admin-api/statistics/dashboard")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .param("startTime", "2026-11-01"))
+                .andExpect(status().isBadRequest());
+    }
+
+    /** 以指定账号调用基础看板并返回响应 JSON；时间为空时不传该参数。 */
+    private String getDashboard(String token, String startTime, String endTime) throws Exception {
+        var request = get("/admin-api/statistics/dashboard").header("Authorization", "Bearer " + token);
+        if (startTime != null) {
+            request.param("startTime", startTime);
+        }
+        if (endTime != null) {
+            request.param("endTime", endTime);
+        }
+        return mvc.perform(request)
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private static double number(String json, String path) {
+        return ((Number) JsonPath.read(json, path)).doubleValue();
+    }
+
+    /** 新建一条手动录入的询盘（归录入人负责），返回询盘 ID。 */
+    private long createManualInquiry(String token, String subject, String content, String email) throws Exception {
+        String body = mvc.perform(post("/admin-api/inquiry/create")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"source": "MANUAL", "subject": "%s", "content": "%s", "email": "%s"}
+                                """.formatted(subject, content, email)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return Long.parseLong(JsonPath.read(body, "$.id"));
     }
 
     /**

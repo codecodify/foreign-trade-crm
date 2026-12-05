@@ -14,6 +14,7 @@ import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptPl
 import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptPlanPageView;
 import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptPlanUpdateCommand;
 import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptPlanView;
+import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptStatisticsView;
 import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptUpdateCommand;
 import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptView;
 import com.codecodify.crm.core.modules.receipt.payment.application.port.ReceiptQueryPort;
@@ -68,6 +69,9 @@ public class ReceiptApplicationService {
     private static final String PERM_RECEIPT_DELETE = "receipt:receipt:delete";
     private static final String PERM_RECEIPT_SUBMIT = "receipt:receipt:submit";
     private static final String PERM_RECEIPT_APPROVE = "receipt:receipt:approve";
+
+    /** 供看板使用的排行最大条数。 */
+    static final int MAX_RANKING_LIMIT = 100;
 
     private final ReceiptPlanRepository planRepository;
     private final ReceiptRepository receiptRepository;
@@ -539,6 +543,18 @@ public class ReceiptApplicationService {
             return ReceiptAmounts.ZERO_AMOUNT;
         }
         return receiptQueries.sumApprovedReceiptAmountByOrderId(orderId);
+    }
+
+    /** 供跨模块 ReceiptApi 汇总期内审批通过回款、期末累计已回款与负责人排行（供看板统计，受当前用户数据范围约束）。 */
+    @Transactional(readOnly = true)
+    public ReceiptStatisticsView getStatisticsRaw(Instant startTime, Instant endTime, int rankingLimit) {
+        if (startTime == null || endTime == null || !startTime.isBefore(endTime)) {
+            throw new InvalidParameterException("统计时间区间无效：startTime 必须早于 endTime");
+        }
+        if (rankingLimit <= 0 || rankingLimit > MAX_RANKING_LIMIT) {
+            throw new InvalidParameterException("排行条数必须在 1 到 " + MAX_RANKING_LIMIT + " 之间");
+        }
+        return receiptQueries.getStatistics(startTime, endTime, rankingLimit);
     }
 
     // ==================== 4. 内部防超收与计划校验助手 ====================

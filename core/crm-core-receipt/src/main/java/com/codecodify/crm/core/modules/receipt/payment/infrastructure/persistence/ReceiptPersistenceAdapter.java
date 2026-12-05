@@ -9,6 +9,7 @@ import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptPa
 import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptPlanPageQuery;
 import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptPlanPageView;
 import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptPlanView;
+import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptStatisticsView;
 import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptView;
 import com.codecodify.crm.core.modules.receipt.payment.application.port.ReceiptQueryPort;
 import com.codecodify.crm.core.modules.receipt.payment.domain.model.Receipt;
@@ -339,5 +340,22 @@ public class ReceiptPersistenceAdapter implements ReceiptPlanRepository, Receipt
     public boolean existsActiveByOrderIdForUpdate(long orderId) {
         return planMapper.selectActiveIdByOrderIdForUpdate(orderId) != null
                 || receiptMapper.selectActiveIdByOrderIdForUpdate(orderId) != null;
+    }
+
+    @Override
+    public ReceiptStatisticsView getStatistics(Instant startTime, Instant endTime, int rankingLimit) {
+        return new ReceiptStatisticsView(
+                toCurrencyAmounts(receiptMapper.selectApprovedAmountRows(startTime, endTime)),
+                toCurrencyAmounts(receiptMapper.selectReceivedAmountRows(endTime)),
+                receiptMapper.selectOwnerRankingRows(startTime, endTime, rankingLimit).stream()
+                        .map(row -> new ReceiptStatisticsView.OwnerAmount(
+                                row.ownerUserId(), row.itemCount(), row.mainCurrencyAmount()))
+                        .toList());
+    }
+
+    private static List<ReceiptStatisticsView.CurrencyAmount> toCurrencyAmounts(List<ReceiptMapper.CurrencyAmountRow> rows) {
+        return rows.stream()
+                .map(row -> new ReceiptStatisticsView.CurrencyAmount(row.currency(), row.itemCount(), row.amount()))
+                .toList();
     }
 }

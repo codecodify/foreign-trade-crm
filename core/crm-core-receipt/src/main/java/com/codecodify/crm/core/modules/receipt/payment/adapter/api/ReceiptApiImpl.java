@@ -3,13 +3,16 @@ package com.codecodify.crm.core.modules.receipt.payment.adapter.api;
 import com.codecodify.crm.core.modules.receipt.api.ReceiptApi;
 import com.codecodify.crm.core.modules.receipt.api.dto.ReceiptDto;
 import com.codecodify.crm.core.modules.receipt.api.dto.ReceiptPlanDto;
+import com.codecodify.crm.core.modules.receipt.api.dto.ReceiptStatisticsDto;
 import com.codecodify.crm.core.modules.receipt.payment.application.ReceiptApplicationService;
 import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptPlanView;
+import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptStatisticsView;
 import com.codecodify.crm.core.modules.receipt.payment.application.dto.ReceiptView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -49,6 +52,22 @@ public class ReceiptApiImpl implements ReceiptApi {
     @Override
     public BigDecimal sumApprovedReceiptAmountByOrderId(long orderId) {
         return receiptService.sumApprovedReceiptAmountByOrderIdRaw(orderId);
+    }
+
+    @Override
+    public ReceiptStatisticsDto getStatistics(Instant startTime, Instant endTime, int rankingLimit) {
+        ReceiptStatisticsView view = receiptService.getStatisticsRaw(startTime, endTime, rankingLimit);
+        return new ReceiptStatisticsDto(
+                view.periodApprovedReceipts().stream()
+                        .map(item -> new ReceiptStatisticsDto.CurrencyAmount(item.currency(), item.count(), item.amount()))
+                        .toList(),
+                view.totalReceived().stream()
+                        .map(item -> new ReceiptStatisticsDto.CurrencyAmount(item.currency(), item.count(), item.amount()))
+                        .toList(),
+                view.receiptAmountRanking().stream()
+                        .map(item -> new ReceiptStatisticsDto.OwnerAmount(
+                                item.ownerUserId(), item.count(), item.mainCurrencyAmount()))
+                        .toList());
     }
 
     private static ReceiptDto toReceiptDto(ReceiptView view) {

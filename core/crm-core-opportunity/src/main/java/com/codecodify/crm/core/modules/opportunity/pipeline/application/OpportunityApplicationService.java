@@ -15,6 +15,7 @@ import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.Oppo
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityItemView;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityPageQuery;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityPageView;
+import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityStatisticsView;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityUpdateCommand;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityView;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.port.OpportunityQueryPort;
@@ -283,6 +284,15 @@ public class OpportunityApplicationService {
         }
         return opportunityQueries.getOpportunity(id)
                 .map(v -> enrichViews(List.of(v)).getFirst());
+    }
+
+    /** 供跨模块 OpportunityApi 汇总阶段漏斗与期内赢单输单（供看板统计，受当前用户数据范围约束）。 */
+    @Transactional(readOnly = true)
+    public OpportunityStatisticsView getStatisticsRaw(Instant startTime, Instant endTime) {
+        if (startTime == null || endTime == null || !startTime.isBefore(endTime)) {
+            throw new InvalidParameterException("统计时间区间无效：startTime 必须早于 endTime");
+        }
+        return opportunityQueries.getStatistics(startTime, endTime);
     }
 
     /**

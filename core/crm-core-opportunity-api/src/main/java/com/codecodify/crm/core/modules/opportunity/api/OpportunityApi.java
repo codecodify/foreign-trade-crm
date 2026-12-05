@@ -1,7 +1,9 @@
 package com.codecodify.crm.core.modules.opportunity.api;
 
 import com.codecodify.crm.core.modules.opportunity.api.dto.OpportunityDto;
+import com.codecodify.crm.core.modules.opportunity.api.dto.OpportunityStatisticsDto;
 
+import java.time.Instant;
 import java.util.Optional;
 
 /**
@@ -31,5 +33,17 @@ public interface OpportunityApi {
      */
     default void markOpportunityWonIfOpen(long opportunityId) {
         throw new UnsupportedOperationException("markOpportunityWonIfOpen 未实现");
+    }
+
+    /**
+     * 供看板统计：返回当前进行中商机的阶段漏斗，以及指定时间区间 [startTime, endTime) 内结束（按 close_time）的赢单与输单数量。
+     * 结果只包含当前登录用户在 {@code opportunity:opportunity:query} 数据范围内的商机；
+     * 当前用户不具备该功能权限时，查询会被数据权限拦截器拒绝。
+     *
+     * @param startTime 区间开始（含）
+     * @param endTime   区间结束（不含），必须晚于 startTime；漏斗只统计该时刻之前创建的进行中商机
+     */
+    default OpportunityStatisticsDto getStatistics(Instant startTime, Instant endTime) {
+        throw new UnsupportedOperationException("getStatistics 未实现");
     }
 }

@@ -61,6 +61,7 @@ import com.codecodify.crm.core.modules.receipt.payment.domain.repository.Receipt
 import com.codecodify.crm.core.modules.receipt.payment.infrastructure.persistence.ReceiptMapper;
 import com.codecodify.crm.core.modules.receipt.payment.infrastructure.persistence.ReceiptPersistenceAdapter;
 import com.codecodify.crm.core.modules.receipt.payment.infrastructure.persistence.ReceiptPlanMapper;
+import com.codecodify.crm.core.modules.statistics.StatisticsModuleConfiguration;
 import com.codecodify.crm.core.modules.lead.api.LeadApi;
 import com.codecodify.crm.core.modules.lead.lead.application.port.LeadQueryPort;
 import com.codecodify.crm.core.modules.lead.lead.domain.repository.LeadRepository;
@@ -177,6 +178,7 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(QuotationModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(OrderModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(ReceiptModuleConfiguration.class)).hasSize(1);
+        assertThat(context.getBeansOfType(StatisticsModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(DataSource.class)).hasSize(1);
         assertThat(context.containsBean("unselectedMarker")).isFalse();
         assertThat(context.getBeansOfType(MybatisPlusInterceptor.class)).hasSize(1);
@@ -484,6 +486,32 @@ class ModuleAssemblyTest {
                     .as("客户合并的归并语句必须存在：%s", statementId).isTrue();
             assertThat(queryConfiguration.isStatementExempted(statementId))
                     .as("客户合并的归并语句必须豁免数据权限：%s", statementId).isTrue();
+        }
+    }
+
+    @Test
+    void dashboardStatisticsStatementsStayUnderRowLevelDataPermission() {
+        // 看板不查业务表，数字全部来自各业务域的聚合语句。这些语句必须留在数据权限拦截之下，
+        // 一旦被登记豁免，业务员就会在自己的看板上看到全公司的数字，所以逐条确认它们存在且没有豁免。
+        var queryConfiguration = context.getBean(DataPermissionQueryConfiguration.class);
+        var mappedStatements = context.getBean(SqlSessionFactory.class).getConfiguration();
+        for (String statementId : List.of(
+                InquiryMapper.class.getName() + ".selectStatisticsRow",
+                OpportunityMapper.class.getName() + ".selectFunnelRows",
+                OpportunityMapper.class.getName() + ".selectWinLossRow",
+                OrderMapper.class.getName() + ".selectApprovedAmountRows",
+                OrderMapper.class.getName() + ".selectOutstandingAmountRows",
+                OrderMapper.class.getName() + ".selectPerformanceRankingRows",
+                ReceiptMapper.class.getName() + ".selectApprovedAmountRows",
+                ReceiptMapper.class.getName() + ".selectReceivedAmountRows",
+                ReceiptMapper.class.getName() + ".selectOwnerRankingRows",
+                CustomerMapper.class.getName() + ".selectNewCustomerCount",
+                CustomerMapper.class.getName() + ".selectLevelCountRows",
+                CustomerMapper.class.getName() + ".selectNewCustomerRankingRows")) {
+            assertThat(mappedStatements.hasStatement(statementId))
+                    .as("看板统计语句必须存在：%s", statementId).isTrue();
+            assertThat(queryConfiguration.isStatementExempted(statementId))
+                    .as("看板统计语句必须受数据权限过滤，不得登记豁免：%s", statementId).isFalse();
         }
     }
 }

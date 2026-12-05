@@ -12,6 +12,7 @@ import com.codecodify.crm.core.modules.inquiry.api.dto.InquiryGrade;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryCreateCommand;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryPageQuery;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryPageView;
+import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryStatisticsView;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryView;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.port.InquiryQueryPort;
 import com.codecodify.crm.core.modules.inquiry.inbox.domain.model.Inquiry;
@@ -405,6 +406,15 @@ public class InquiryApplicationService {
             return Optional.empty();
         }
         return inquiryQueries.getInquiry(id);
+    }
+
+    /** 供跨模块 InquiryApi 汇总指定时间区间内新建的询盘（供看板统计，受当前用户数据范围约束）。 */
+    @Transactional(readOnly = true)
+    public InquiryStatisticsView getStatisticsRaw(Instant startTime, Instant endTime) {
+        if (startTime == null || endTime == null || !startTime.isBefore(endTime)) {
+            throw new InvalidParameterException("统计时间区间无效：startTime 必须早于 endTime");
+        }
+        return inquiryQueries.getStatistics(startTime, endTime);
     }
 
     private List<InquiryView> enrichOwnerNames(List<InquiryView> views) {

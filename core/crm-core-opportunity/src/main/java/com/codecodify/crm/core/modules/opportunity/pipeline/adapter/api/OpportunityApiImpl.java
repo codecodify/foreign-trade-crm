@@ -3,12 +3,15 @@ package com.codecodify.crm.core.modules.opportunity.pipeline.adapter.api;
 import com.codecodify.crm.core.modules.opportunity.api.OpportunityApi;
 import com.codecodify.crm.core.modules.opportunity.api.dto.OpportunityDto;
 import com.codecodify.crm.core.modules.opportunity.api.dto.OpportunityItemDto;
+import com.codecodify.crm.core.modules.opportunity.api.dto.OpportunityStatisticsDto;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.OpportunityApplicationService;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityItemView;
+import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityStatisticsView;
 import com.codecodify.crm.core.modules.opportunity.pipeline.application.dto.OpportunityView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,6 +37,17 @@ public class OpportunityApiImpl implements OpportunityApi {
     @Override
     public void markOpportunityWonIfOpen(long opportunityId) {
         opportunityService.markOpportunityWonIfOpen(opportunityId);
+    }
+
+    @Override
+    public OpportunityStatisticsDto getStatistics(Instant startTime, Instant endTime) {
+        OpportunityStatisticsView view = opportunityService.getStatisticsRaw(startTime, endTime);
+        List<OpportunityStatisticsDto.StageFunnel> funnel = view.funnel().stream()
+                .map(item -> new OpportunityStatisticsDto.StageFunnel(
+                        item.stage(), item.currency(), item.opportunityCount(),
+                        item.expectedAmount(), item.weightedAmount()))
+                .toList();
+        return new OpportunityStatisticsDto(funnel, view.wonCount(), view.lostCount());
     }
 
     private static OpportunityDto toDto(OpportunityView view) {

@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -128,4 +129,48 @@ public interface OpportunityMapper extends BaseMapper<OpportunityPO> {
                                @Param("operator") long operator,
                                @Param("updateTime") Instant updateTime,
                                @Param("deletedMillis") long deletedMillis);
+
+    /**
+     * 供看板统计：按阶段与币种汇总当前进行中的商机（不含已结束的赢单、输单、无效）。
+     * 本语句不登记数据权限豁免，数据权限拦截器会按当前登录用户的范围追加行级条件。
+     */
+    @Select("""
+            SELECT stage AS stage, currency AS currency,
+                   COUNT(*) AS opportunityCount,
+                   COALESCE(SUM(expected_amount), 0) AS expectedAmount,
+                   ROUND(COALESCE(SUM(expected_amount * win_rate / 100), 0), 4) AS weightedAmount
+            FROM crm_opportunity
+            WHERE deleted_millis = 0
+              AND stage NOT IN ('WON', 'LOST', 'INVALID')
+              AND create_time < #{asOfTime}
+            GROUP BY stage, currency
+            ORDER BY stage ASC, currency ASC
+            """)
+    List<OpportunityFunnelRow> selectFunnelRows(@Param("asOfTime") Instant asOfTime);
+
+    /** 供看板统计：汇总指定时间区间内结束的赢单与输单商机数量（不计无效），同样受数据权限拦截器过滤。 */
+    @Select("""
+            SELECT COALESCE(SUM(CASE WHEN stage = 'WON' THEN 1 ELSE 0 END), 0) AS wonCount,
+                   COALESCE(SUM(CASE WHEN stage = 'LOST' THEN 1 ELSE 0 END), 0) AS lostCount
+            FROM crm_opportunity
+            WHERE deleted_millis = 0
+              AND stage IN ('WON', 'LOST')
+              AND close_time >= #{startTime}
+              AND close_time < #{endTime}
+            """)
+    OpportunityWinLossRow selectWinLossRow(@Param("startTime") Instant startTime,
+                                           @Param("endTime") Instant endTime);
+
+    /** 看板商机漏斗统计行：同一阶段、同一币种的商机汇总。 */
+    record OpportunityFunnelRow(
+            String stage,
+            String currency,
+            long opportunityCount,
+            BigDecimal expectedAmount,
+            BigDecimal weightedAmount) {
+    }
+
+    /** 看板商机赢单输单统计行。 */
+    record OpportunityWinLossRow(long wonCount, long lostCount) {
+    }
 }
