@@ -42,6 +42,7 @@ class StatisticsArchitectureTest {
                                 ROOT + ".modules.order.api",
                                 ROOT + ".modules.receipt.api",
                                 ROOT + ".modules.customer.api",
+                                ROOT + ".modules.activity.api",
                                 ROOT + ".modules.system.api",
                                 "org.springframework.stereotype",
                                 "org.springframework.security.access",

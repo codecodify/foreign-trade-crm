@@ -7,6 +7,7 @@ import com.codecodify.crm.core.modules.customer.pool.application.dto.OwnerRecord
 import com.codecodify.crm.core.modules.customer.pool.application.dto.PoolAssignCommand;
 import com.codecodify.crm.core.modules.customer.pool.application.dto.PoolClaimCommand;
 import com.codecodify.crm.core.modules.customer.pool.application.dto.PoolPutBackCommand;
+import com.codecodify.crm.core.modules.customer.pool.application.dto.PoolTurnoverView;
 import com.codecodify.crm.core.modules.customer.pool.application.port.CustomerClaimLogPort;
 import com.codecodify.crm.core.modules.customer.pool.application.port.CustomerOwnerRecordPort;
 import com.codecodify.crm.core.modules.customer.pool.domain.model.CustomerPoolPolicy;
@@ -24,10 +25,12 @@ import com.codecodify.crm.core.modules.customer.support.audit.CustomerAuditOpera
 import com.codecodify.crm.core.modules.customer.support.transaction.CustomerWriteTransactions;
 import com.codecodify.crm.core.modules.system.api.datapermission.BizMemberDto;
 import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
+import com.codecodify.crm.core.modules.system.api.datapermission.DataScopeDto;
 import com.codecodify.crm.core.modules.system.api.datapermission.ResourcePermissionContext;
 import com.codecodify.crm.core.modules.system.api.user.UserApi;
 import com.codecodify.crm.core.modules.system.api.user.UserDto;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -83,6 +86,45 @@ public class CustomerPoolService implements CustomerPoolLifecyclePort {
                 operatorUserId,
                 "客户建档",
                 now);
+    }
+
+    /**
+     * 供看板统计：公海周转。归属流水表没有标准的负责人列，数据权限拦截器管不到，
+     * 所以这里先解析当前用户在客户查询权限下的数据范围，再按流水的变更前负责人（回收）或领取人（领取）过滤：
+     * 全公司范围不过滤；其余范围只统计本人以及数据范围内各部门员工（含已停用员工）的流水。
+     * 当前用户不具备客户查询权限时抛出访问拒绝。
+     */
+    public PoolTurnoverView getPoolStatisticsRaw(Instant startTime, Instant endTime) {
+        if (startTime == null || endTime == null || !startTime.isBefore(endTime)) {
+            throw new InvalidParameterException("统计时间区间无效：startTime 必须早于 endTime");
+        }
+        DataScopeDto scope = dataPermissionApi.resolveDataScope(PERM_CUSTOMER_QUERY);
+        if (!scope.permitted()) {
+            throw new AccessDeniedException("缺少数据访问功能权限：" + PERM_CUSTOMER_QUERY);
+        }
+        Set<Long> visibleUserIds = scope.allAccess() ? null : resolveVisibleUserIds(scope);
+
+        long autoRecycledCount = ownerRecordPort.countByFromUser(
+                List.of(OwnerActionType.AUTO_RECYCLE.code()), startTime, endTime, visibleUserIds);
+        long putBackCount = ownerRecordPort.countByFromUser(
+                List.of(OwnerActionType.PUT_BACK.code()), startTime, endTime, visibleUserIds);
+        long claimedCount = ownerRecordPort.countByToUser(
+                List.of(OwnerActionType.CLAIM.code()), startTime, endTime, visibleUserIds);
+        long claimedThenDealtCount = ownerRecordPort.countClaimedThenDealt(startTime, endTime, visibleUserIds);
+        return new PoolTurnoverView(
+                autoRecycledCount + putBackCount, autoRecycledCount, putBackCount,
+                claimedCount, claimedThenDealtCount);
+    }
+
+    private Set<Long> resolveVisibleUserIds(DataScopeDto scope) {
+        Set<Long> userIds = new HashSet<>();
+        userIds.add(scope.currentUserId());
+        if (!scope.deptIds().isEmpty()) {
+            for (UserDto user : userApi.getUsersByDeptIds(scope.deptIds())) {
+                userIds.add(user.id());
+            }
+        }
+        return userIds;
     }
 
     /** 分页查询公海客户列表（仅 owner_user_id IS NULL）。 */

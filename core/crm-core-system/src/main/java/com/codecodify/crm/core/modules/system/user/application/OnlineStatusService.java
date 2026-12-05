@@ -3,6 +3,8 @@ package com.codecodify.crm.core.modules.system.user.application;
 import com.codecodify.crm.core.common.error.BusinessException;
 import com.codecodify.crm.core.modules.system.SystemErrorCodes;
 import com.codecodify.crm.core.modules.system.support.status.EnableStatus;
+import com.codecodify.crm.core.modules.system.user.application.dto.UserView;
+import com.codecodify.crm.core.modules.system.user.application.dto.WorkScheduleView;
 import com.codecodify.crm.core.modules.system.user.application.dto.WorkTimeView;
 import com.codecodify.crm.core.modules.system.user.application.port.UserQueryPort;
 import com.codecodify.crm.core.modules.system.user.application.port.UserTokenPort;
@@ -16,6 +18,8 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -89,5 +93,41 @@ public class OnlineStatusService {
         LocalTime end = user.workEndTime() != null ? user.workEndTime() : workTimeProperties.getEnd();
         LocalTime time = instant.atZone(zoneId).toLocalTime();
         return !time.isBefore(start) && time.isBefore(end);
+    }
+
+    /** 全局工作作息：工作日、时区与默认班次起止。 */
+    @Transactional(readOnly = true)
+    public WorkScheduleView getGlobalWorkSchedule() {
+        return new WorkScheduleView(workTimeProperties.getWorkDays(), workTimeProperties.getZoneId(),
+                workTimeProperties.getStart(), workTimeProperties.getEnd());
+    }
+
+    /** 用户工作作息：工作日与时区沿用全局配置，班次起止优先取个人覆盖；用户缺失或已删除时抛业务异常。 */
+    @Transactional(readOnly = true)
+    public WorkScheduleView getWorkSchedule(long userId) {
+        var user = queries.getUser(userId)
+                .orElseThrow(() -> new BusinessException(SystemErrorCodes.USER_NOT_FOUND));
+        return toWorkSchedule(user.workStartTime(), user.workEndTime());
+    }
+
+    /** 批量查询用户工作作息（以用户 ID 为键）；不存在或已删除的用户不出现在结果中，禁用用户仍返回。 */
+    @Transactional(readOnly = true)
+    public Map<Long, WorkScheduleView> getWorkSchedules(Collection<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, WorkScheduleView> schedules = new LinkedHashMap<>();
+        for (UserView user : queries.getUsers(userIds)) {
+            schedules.put(user.id(), toWorkSchedule(user.workStartTime(), user.workEndTime()));
+        }
+        return Map.copyOf(schedules);
+    }
+
+    private WorkScheduleView toWorkSchedule(LocalTime workStartTime, LocalTime workEndTime) {
+        return new WorkScheduleView(
+                workTimeProperties.getWorkDays(),
+                workTimeProperties.getZoneId(),
+                workStartTime != null ? workStartTime : workTimeProperties.getStart(),
+                workStartTime != null ? workEndTime : workTimeProperties.getEnd());
     }
 }

@@ -10,6 +10,7 @@ import com.codecodify.crm.core.modules.inquiry.api.dto.InquiryClassificationResu
 import com.codecodify.crm.core.modules.inquiry.api.dto.InquiryClassifyContext;
 import com.codecodify.crm.core.modules.inquiry.api.dto.InquiryGrade;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryCreateCommand;
+import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryFirstReplyView;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryPageQuery;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryPageView;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryStatisticsView;
@@ -27,15 +28,20 @@ import com.codecodify.crm.core.modules.lead.api.LeadApi;
 import com.codecodify.crm.core.modules.lead.api.dto.LeadCreateDto;
 import com.codecodify.crm.core.modules.product.api.ProductApi;
 import com.codecodify.crm.core.modules.product.api.dto.ProductDto;
+import com.codecodify.crm.core.modules.system.api.user.OnlineStatusApi;
 import com.codecodify.crm.core.modules.system.api.user.UserApi;
 import com.codecodify.crm.core.modules.system.api.user.UserDto;
+import com.codecodify.crm.core.modules.system.api.user.WorkSchedule;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -73,6 +79,7 @@ public class InquiryApplicationService {
     private final CustomerApi customerApi;
     private final ProductApi productApi;
     private final UserApi userApi;
+    private final OnlineStatusApi onlineStatusApi;
     private final InquiryAuditOperatorResolver operatorResolver;
     private final InquiryWriteTransactions writeTransactions;
     private final Clock clock;
@@ -414,7 +421,34 @@ public class InquiryApplicationService {
         if (startTime == null || endTime == null || !startTime.isBefore(endTime)) {
             throw new InvalidParameterException("统计时间区间无效：startTime 必须早于 endTime");
         }
-        return inquiryQueries.getStatistics(startTime, endTime);
+        InquiryStatisticsView statistics = inquiryQueries.getStatistics(startTime, endTime);
+        if (statistics.repliedCount() <= 0L) {
+            return statistics;
+        }
+        // 平均首响时长（工作时间）：逐条按负责人当时的班次截取工作日内的秒数再求平均
+        List<InquiryFirstReplyView> firstReplies = inquiryQueries.listFirstReplies(startTime, endTime);
+        if (firstReplies.isEmpty()) {
+            return statistics;
+        }
+        Set<Long> ownerIds = new HashSet<>();
+        for (InquiryFirstReplyView reply : firstReplies) {
+            if (reply.ownerUserId() != null) {
+                ownerIds.add(reply.ownerUserId());
+            }
+        }
+        WorkSchedule globalSchedule = onlineStatusApi.getGlobalWorkSchedule();
+        // 负责人已删除的询盘查不到个人作息，按全局作息计算
+        Map<Long, WorkSchedule> schedules = onlineStatusApi.getWorkSchedules(ownerIds);
+        long totalWorkingSeconds = 0L;
+        for (InquiryFirstReplyView reply : firstReplies) {
+            WorkSchedule schedule = reply.ownerUserId() == null
+                    ? globalSchedule
+                    : schedules.getOrDefault(reply.ownerUserId(), globalSchedule);
+            totalWorkingSeconds += schedule.workingSecondsBetween(reply.createTime(), reply.firstReplyAt());
+        }
+        BigDecimal averageWorkingSeconds = BigDecimal.valueOf(totalWorkingSeconds)
+                .divide(BigDecimal.valueOf(firstReplies.size()), 3, RoundingMode.HALF_UP);
+        return statistics.withWorkingTimeAverage(averageWorkingSeconds, firstReplies.size());
     }
 
     private List<InquiryView> enrichOwnerNames(List<InquiryView> views) {

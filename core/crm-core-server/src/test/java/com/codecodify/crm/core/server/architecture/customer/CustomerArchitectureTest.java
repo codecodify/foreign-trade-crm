@@ -61,6 +61,7 @@ class CustomerArchitectureTest {
                                 PROFILE + ".adapter",
                                 PROFILE + ".application.dto",
                                 ROOT + ".modules.customer.dedup.application.dto",
+                                ROOT + ".modules.customer.pool.application.dto",
                                 ROOT + ".modules.customer.support.web.binding",
                                 ROOT + ".modules.customer.support.web.response",
                                 "org.springframework.stereotype",
@@ -72,20 +73,24 @@ class CustomerArchitectureTest {
                         Set.of(CUSTOMER_ERRORS,
                                 PROFILE + ".application.CustomerApplicationService",
                                 PROFILE + ".application.ContactApplicationService",
-                                ROOT + ".modules.customer.dedup.application.CustomerDedupService"))).check(PRODUCTION);
+                                ROOT + ".modules.customer.dedup.application.CustomerDedupService",
+                                ROOT + ".modules.customer.pool.application.CustomerPoolService"))).check(PRODUCTION);
     }
 
     @Test
     void customerProfileApiAdapterDoesNotDependOnHttpOrInternalPorts() {
+        // 客户公开 API 既汇总本子域的档案统计，也转出查重结果与公海周转，后两者分别调用查重、公海子域的应用服务。
         classes().that().resideInAPackage(PROFILE + ".adapter.api..")
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".modules.customer.api", PROFILE + ".adapter.api",
                                 PROFILE + ".application.dto",
                                 ROOT + ".modules.customer.dedup.application.dto",
+                                ROOT + ".modules.customer.pool.application.dto",
                                 "org.springframework.stereotype", "lombok"),
                         Set.of(PROFILE + ".application.CustomerApplicationService",
                                 PROFILE + ".application.ContactApplicationService",
-                                ROOT + ".modules.customer.dedup.application.CustomerDedupService")))
+                                ROOT + ".modules.customer.dedup.application.CustomerDedupService",
+                                ROOT + ".modules.customer.pool.application.CustomerPoolService")))
                 .check(PRODUCTION);
     }
 

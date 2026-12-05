@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpPageQuery;
 import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpPageView;
+import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpPlanStatisticsView;
 import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpView;
 import com.codecodify.crm.core.modules.activity.followup.application.port.FollowUpQueryPort;
 import com.codecodify.crm.core.modules.activity.followup.domain.model.FollowUp;
@@ -15,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -145,5 +147,13 @@ public class FollowUpPersistenceAdapter implements FollowUpRepository, FollowUpQ
     @Override
     public long countByOwnerAndTimeRange(long ownerUserId, Instant startTime, Instant endTime) {
         return mapper.countByOwnerAndTimeRange(ownerUserId, startTime, endTime);
+    }
+
+    @Override
+    public FollowUpPlanStatisticsView getPlanStatistics(
+            Instant startTime, Instant endTime, long currentUserId, Collection<Long> deptIds) {
+        return new FollowUpPlanStatisticsView(
+                mapper.countDuePlans(startTime, endTime, currentUserId, deptIds),
+                mapper.countDonePlans(startTime, endTime, currentUserId, deptIds));
     }
 }

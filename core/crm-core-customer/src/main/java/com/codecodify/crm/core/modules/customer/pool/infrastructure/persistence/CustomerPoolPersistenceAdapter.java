@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -89,6 +90,23 @@ public class CustomerPoolPersistenceAdapter
         return ownerRecordMapper.selectList(condition).stream()
                 .map(CustomerOwnerRecordPO::toView)
                 .toList();
+    }
+
+    @Override
+    public long countByFromUser(Collection<Integer> actionTypes, Instant startTime, Instant endTime,
+                                Collection<Long> userIds) {
+        return ownerRecordMapper.countByFromUser(actionTypes, startTime, endTime, userIds);
+    }
+
+    @Override
+    public long countByToUser(Collection<Integer> actionTypes, Instant startTime, Instant endTime,
+                              Collection<Long> userIds) {
+        return ownerRecordMapper.countByToUser(actionTypes, startTime, endTime, userIds);
+    }
+
+    @Override
+    public long countClaimedThenDealt(Instant startTime, Instant endTime, Collection<Long> userIds) {
+        return ownerRecordMapper.countClaimedThenDealt(startTime, endTime, userIds);
     }
 
     @Override

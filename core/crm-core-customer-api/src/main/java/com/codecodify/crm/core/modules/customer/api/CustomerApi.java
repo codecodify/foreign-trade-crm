@@ -4,6 +4,7 @@ import com.codecodify.crm.core.modules.customer.api.dto.CustomerCreateFromLeadDt
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDto;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupCheckQuery;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupMatchDto;
+import com.codecodify.crm.core.modules.customer.api.dto.CustomerPoolStatisticsDto;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerStatisticsDto;
 
 import java.time.Instant;
@@ -120,5 +121,18 @@ public interface CustomerApi {
      */
     default CustomerStatisticsDto getStatistics(Instant startTime, Instant endTime, int rankingLimit) {
         throw new UnsupportedOperationException("getStatistics 未实现");
+    }
+
+    /**
+     * 供看板统计：指定时间区间 [startTime, endTime) 内的公海周转——回收数（手动退回 + 超时自动回收）、领取数，
+     * 以及期内被领取且当前已成交的客户数。回收按流水的变更前负责人、领取按领取人，
+     * 只统计当前登录用户在 {@code customer:customer:query} 数据范围内用户的数据；
+     * 当前用户不具备该功能权限时抛出访问拒绝。
+     *
+     * @param startTime 区间开始（含）
+     * @param endTime   区间结束（不含），必须晚于 startTime
+     */
+    default CustomerPoolStatisticsDto getPoolStatistics(Instant startTime, Instant endTime) {
+        throw new UnsupportedOperationException("getPoolStatistics 未实现");
     }
 }

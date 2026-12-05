@@ -355,7 +355,8 @@ public class ReceiptPersistenceAdapter implements ReceiptPlanRepository, Receipt
 
     private static List<ReceiptStatisticsView.CurrencyAmount> toCurrencyAmounts(List<ReceiptMapper.CurrencyAmountRow> rows) {
         return rows.stream()
-                .map(row -> new ReceiptStatisticsView.CurrencyAmount(row.currency(), row.itemCount(), row.amount()))
+                .map(row -> new ReceiptStatisticsView.CurrencyAmount(
+                        row.currency(), row.itemCount(), row.amount(), row.mainCurrencyAmount()))
                 .toList();
     }
 }

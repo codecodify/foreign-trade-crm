@@ -203,7 +203,7 @@ public interface InquiryMapper extends BaseMapper<InquiryPO> {
                    COALESCE(SUM(CASE WHEN status <> 6 AND grade <> 'SPAM' THEN 1 ELSE 0 END), 0) AS validCount,
                    COALESCE(SUM(CASE WHEN status = 5 THEN 1 ELSE 0 END), 0) AS convertedCount,
                    COALESCE(SUM(CASE WHEN first_reply_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS repliedCount,
-                   ROUND(AVG(CASE WHEN first_reply_at IS NOT NULL
+                   ROUND(AVG(CASE WHEN first_reply_at IS NOT NULL AND status <> 6 AND grade <> 'SPAM'
                                   THEN UNIX_TIMESTAMP(first_reply_at) - UNIX_TIMESTAMP(create_time) END), 3)
                        AS avgFirstReplySeconds
             FROM crm_inquiry
@@ -214,7 +214,10 @@ public interface InquiryMapper extends BaseMapper<InquiryPO> {
     InquiryStatisticsRow selectStatisticsRow(@Param("startTime") Instant startTime,
                                              @Param("endTime") Instant endTime);
 
-    /** 看板询盘概览统计行（平均首响时长按自然时间的秒数计，没有已回复询盘时为 null）。 */
+    /**
+     * 看板询盘概览统计行。平均首响时长只统计有效询盘（未忽略且分级不是垃圾），按自然时间的秒数计，
+     * 没有已回复的有效询盘时为 null。
+     */
     record InquiryStatisticsRow(
             long createdCount,
             long ignoredCount,
@@ -222,5 +225,26 @@ public interface InquiryMapper extends BaseMapper<InquiryPO> {
             long convertedCount,
             long repliedCount,
             BigDecimal avgFirstReplySeconds) {
+    }
+
+    /**
+     * 供看板统计：取出指定时间区间内已登记首次回复的有效询盘（未忽略且分级不是垃圾）的负责人、创建时刻与首次回复时刻，
+     * 供应用层按各负责人的工作作息计算工作时间内的首响时长。与 selectStatisticsRow 一样受数据权限拦截器过滤。
+     */
+    @Select("""
+            SELECT owner_user_id AS ownerUserId, create_time AS createTime, first_reply_at AS firstReplyAt
+            FROM crm_inquiry
+            WHERE deleted_millis = 0
+              AND first_reply_at IS NOT NULL
+              AND status <> 6
+              AND grade <> 'SPAM'
+              AND create_time >= #{startTime}
+              AND create_time < #{endTime}
+            """)
+    List<InquiryFirstReplyRow> selectFirstReplyRows(@Param("startTime") Instant startTime,
+                                                     @Param("endTime") Instant endTime);
+
+    /** 看板询盘首响时长计算行。 */
+    record InquiryFirstReplyRow(Long ownerUserId, Instant createTime, Instant firstReplyAt) {
     }
 }

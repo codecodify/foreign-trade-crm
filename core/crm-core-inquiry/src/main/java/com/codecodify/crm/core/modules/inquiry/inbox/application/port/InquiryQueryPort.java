@@ -2,10 +2,12 @@ package com.codecodify.crm.core.modules.inquiry.inbox.application.port;
 
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryPageQuery;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryPageView;
+import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryFirstReplyView;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryStatisticsView;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryView;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -39,4 +41,10 @@ public interface InquiryQueryPort {
 
     /** 汇总指定时间区间 [startTime, endTime) 内新建的询盘（供看板统计，受数据权限拦截器按当前用户范围过滤）。 */
     InquiryStatisticsView getStatistics(Instant startTime, Instant endTime);
+
+    /**
+     * 查询指定时间区间内已登记首次回复的询盘的负责人、创建时刻与首次回复时刻，
+     * 供按各负责人的工作作息计算工作时间内的首响时长（受数据权限拦截器按当前用户范围过滤）。
+     */
+    List<InquiryFirstReplyView> listFirstReplies(Instant startTime, Instant endTime);
 }

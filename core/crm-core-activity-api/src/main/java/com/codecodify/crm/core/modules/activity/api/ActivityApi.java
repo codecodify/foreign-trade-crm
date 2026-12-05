@@ -1,6 +1,7 @@
 package com.codecodify.crm.core.modules.activity.api;
 
 import com.codecodify.crm.core.modules.activity.api.dto.FollowUpDto;
+import com.codecodify.crm.core.modules.activity.api.dto.FollowUpStatisticsDto;
 
 import java.time.Instant;
 import java.util.List;
@@ -36,6 +37,16 @@ public interface ActivityApi {
      * 统计指定员工在给定时间区间 [startTime, endTime) 内创建的有效跟进次数（供看板统计使用）。
      */
     long countFollowUpsByOwner(long ownerUserId, Instant startTime, Instant endTime);
+
+    /**
+     * 供看板统计：指定时间区间 [startTime, endTime) 内到期的跟进计划数与其中已完成的计划数。
+     * 跟进记录表不会由数据权限拦截器自动过滤，这里按当前登录用户在 {@code activity:follow-up:query} 下的数据范围显式限定：
+     * 记录人是本人，或记录人当时的所属部门在范围内；不具备该功能权限时抛出访问拒绝。
+     *
+     * @param startTime 区间开始（含）
+     * @param endTime   区间结束（不含），必须晚于 startTime
+     */
+    FollowUpStatisticsDto getFollowUpStatistics(Instant startTime, Instant endTime);
 
     /**
      * 在调用方写事务内加锁检查指定业务对象（{@code bizType + bizId}，如 {@code "lead"}、{@code "opportunity"}）

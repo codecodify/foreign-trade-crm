@@ -2,7 +2,9 @@ package com.codecodify.crm.core.modules.activity.followup.adapter.api;
 
 import com.codecodify.crm.core.modules.activity.api.ActivityApi;
 import com.codecodify.crm.core.modules.activity.api.dto.FollowUpDto;
+import com.codecodify.crm.core.modules.activity.api.dto.FollowUpStatisticsDto;
 import com.codecodify.crm.core.modules.activity.followup.application.FollowUpApplicationService;
+import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpPlanStatisticsView;
 import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -43,6 +45,12 @@ public class ActivityApiImpl implements ActivityApi {
     @Override
     public long countFollowUpsByOwner(long ownerUserId, Instant startTime, Instant endTime) {
         return followUpService.countFollowUpsByOwner(ownerUserId, startTime, endTime);
+    }
+
+    @Override
+    public FollowUpStatisticsDto getFollowUpStatistics(Instant startTime, Instant endTime) {
+        FollowUpPlanStatisticsView view = followUpService.getFollowUpStatisticsRaw(startTime, endTime);
+        return new FollowUpStatisticsDto(view.dueCount(), view.doneCount());
     }
 
     @Override

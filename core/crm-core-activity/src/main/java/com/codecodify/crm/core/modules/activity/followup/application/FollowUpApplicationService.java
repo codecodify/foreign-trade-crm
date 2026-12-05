@@ -7,6 +7,7 @@ import com.codecodify.crm.core.modules.activity.api.FollowUpBizTargetHandler;
 import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpCreateCommand;
 import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpPageQuery;
 import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpPageView;
+import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpPlanStatisticsView;
 import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpUpdateCommand;
 import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpView;
 import com.codecodify.crm.core.modules.activity.followup.application.port.FollowUpQueryPort;
@@ -21,9 +22,12 @@ import com.codecodify.crm.core.modules.activity.support.transaction.ActivityWrit
 import com.codecodify.crm.core.modules.customer.api.ContactApi;
 import com.codecodify.crm.core.modules.customer.api.CustomerApi;
 import com.codecodify.crm.core.modules.customer.api.dto.ContactDto;
+import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
+import com.codecodify.crm.core.modules.system.api.datapermission.DataScopeDto;
 import com.codecodify.crm.core.modules.system.api.user.UserApi;
 import com.codecodify.crm.core.modules.system.api.user.UserDto;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -51,6 +56,7 @@ public class FollowUpApplicationService {
 
     private static final String PERM_FOLLOW_UP_UPDATE = "activity:follow-up:update";
     private static final String PERM_FOLLOW_UP_DELETE = "activity:follow-up:delete";
+    private static final String PERM_FOLLOW_UP_QUERY = "activity:follow-up:query";
 
     private final FollowUpRepository followUpRepository;
     private final FollowUpQueryPort followUpQueries;
@@ -60,6 +66,7 @@ public class FollowUpApplicationService {
     private final CustomerApi customerApi;
     private final ContactApi contactApi;
     private final UserApi userApi;
+    private final DataPermissionApi dataPermissionApi;
     private final ActivityAuditOperatorResolver operatorResolver;
     private final ActivityWriteTransactions writeTransactions;
     private final Clock clock;
@@ -287,6 +294,25 @@ public class FollowUpApplicationService {
             return 0L;
         }
         return followUpQueries.countByOwnerAndTimeRange(ownerUserId, startTime, endTime);
+    }
+
+    /**
+     * 供跨模块 ActivityApi 统计指定时间区间内到期的跟进计划与其中已完成的数量。
+     * 跟进记录表不会由数据权限拦截器自动过滤，这里先解析当前登录用户的跟进数据范围，再按与拦截器一致的规则限定：
+     * 记录人是本人，或记录人当时的所属部门在范围内。不具备跟进查询权限时抛出访问拒绝。
+     */
+    @Transactional(readOnly = true)
+    public FollowUpPlanStatisticsView getFollowUpStatisticsRaw(Instant startTime, Instant endTime) {
+        if (startTime == null || endTime == null || !startTime.isBefore(endTime)) {
+            throw new InvalidParameterException("统计时间区间无效：startTime 必须早于 endTime");
+        }
+        DataScopeDto scope = dataPermissionApi.resolveDataScope(PERM_FOLLOW_UP_QUERY);
+        if (!scope.permitted()) {
+            throw new AccessDeniedException("缺少数据访问功能权限：" + PERM_FOLLOW_UP_QUERY);
+        }
+        // 全部数据范围传 null，SQL 不再按记录人过滤
+        Collection<Long> deptIds = scope.allAccess() ? null : scope.deptIds();
+        return followUpQueries.getPlanStatistics(startTime, endTime, scope.currentUserId(), deptIds);
     }
 
     /**

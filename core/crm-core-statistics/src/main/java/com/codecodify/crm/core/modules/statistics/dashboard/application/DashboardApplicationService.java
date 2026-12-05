@@ -1,6 +1,9 @@
 package com.codecodify.crm.core.modules.statistics.dashboard.application;
 
+import com.codecodify.crm.core.modules.activity.api.ActivityApi;
+import com.codecodify.crm.core.modules.activity.api.dto.FollowUpStatisticsDto;
 import com.codecodify.crm.core.modules.customer.api.CustomerApi;
+import com.codecodify.crm.core.modules.customer.api.dto.CustomerPoolStatisticsDto;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerStatisticsDto;
 import com.codecodify.crm.core.modules.inquiry.api.InquiryApi;
 import com.codecodify.crm.core.modules.inquiry.api.dto.InquiryStatisticsDto;
@@ -11,19 +14,12 @@ import com.codecodify.crm.core.modules.order.api.dto.OrderStatisticsDto;
 import com.codecodify.crm.core.modules.receipt.api.ReceiptApi;
 import com.codecodify.crm.core.modules.receipt.api.dto.ReceiptStatisticsDto;
 import com.codecodify.crm.core.modules.statistics.dashboard.application.dto.CardView;
-import com.codecodify.crm.core.modules.statistics.dashboard.application.dto.CurrencyAmountItemView;
-import com.codecodify.crm.core.modules.statistics.dashboard.application.dto.CustomerOverviewView;
 import com.codecodify.crm.core.modules.statistics.dashboard.application.dto.DashboardQuery;
 import com.codecodify.crm.core.modules.statistics.dashboard.application.dto.DashboardView;
-import com.codecodify.crm.core.modules.statistics.dashboard.application.dto.InquiryOverviewView;
-import com.codecodify.crm.core.modules.statistics.dashboard.application.dto.LevelCountItemView;
-import com.codecodify.crm.core.modules.statistics.dashboard.application.dto.OpportunityFunnelView;
-import com.codecodify.crm.core.modules.statistics.dashboard.application.dto.OrderPerformanceView;
-import com.codecodify.crm.core.modules.statistics.dashboard.application.dto.OwnerRankingItemView;
-import com.codecodify.crm.core.modules.statistics.dashboard.application.dto.ReceivableItemView;
-import com.codecodify.crm.core.modules.statistics.dashboard.application.dto.ReceableView;
-import com.codecodify.crm.core.modules.statistics.dashboard.application.dto.ReceiptSummaryView;
-import com.codecodify.crm.core.modules.statistics.dashboard.application.dto.StageFunnelItemView;
+import com.codecodify.crm.core.modules.statistics.dashboard.application.dto.ReceivableView;
+import com.codecodify.crm.core.modules.system.api.currency.CurrencyApi;
+import com.codecodify.crm.core.modules.system.api.dept.DeptApi;
+import com.codecodify.crm.core.modules.system.api.dept.DeptDto;
 import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
 import com.codecodify.crm.core.modules.system.api.user.UserApi;
 import com.codecodify.crm.core.modules.system.api.user.UserDto;
@@ -31,8 +27,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -42,15 +36,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * 基础看板应用服务：
- * 逐张卡片判断当前用户是否具备对应业务域的查询权限并调用其只读统计方法，再完成比率换算、应收计算与排行姓名填充。
+ * 基础看板应用服务：确定统计区间，逐张卡片判断当前用户是否具备对应业务域的查询权限并调用其只读统计方法，
+ * 再把结果、主币种设置和人员部门名称交给 {@link DashboardCardAssembler} 组装成卡片。
  * 各业务域的统计只返回当前用户数据范围内的记录，本服务不接触任何业务表。
  */
 @Service
@@ -65,18 +57,17 @@ public class DashboardApplicationService {
     private static final String PERM_ORDER_QUERY = "order:order:query";
     private static final String PERM_RECEIPT_QUERY = "receipt:receipt:query";
     private static final String PERM_CUSTOMER_QUERY = "customer:customer:query";
-
-    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
-    private static final BigDecimal SECONDS_PER_HOUR = BigDecimal.valueOf(3_600);
-    private static final int RATE_SCALE = 2;
-    private static final BigDecimal ZERO_AMOUNT = BigDecimal.ZERO;
+    private static final String PERM_FOLLOW_UP_QUERY = "activity:follow-up:query";
 
     private final InquiryApi inquiryApi;
     private final OpportunityApi opportunityApi;
     private final OrderApi orderApi;
     private final ReceiptApi receiptApi;
     private final CustomerApi customerApi;
+    private final ActivityApi activityApi;
+    private final CurrencyApi currencyApi;
     private final UserApi userApi;
+    private final DeptApi deptApi;
     private final PermissionChecker permissionChecker;
     private final Clock clock;
 
@@ -104,28 +95,38 @@ public class DashboardApplicationService {
                 PERM_RECEIPT_QUERY, () -> receiptApi.getStatistics(start, end, limit));
         Optional<CustomerStatisticsDto> customer = loadIfPermitted(
                 PERM_CUSTOMER_QUERY, () -> customerApi.getStatistics(start, end, limit));
+        // 公海周转与客户概览用同一个查询权限；归属流水表不会被拦截器自动过滤，范围由客户域按这个权限显式限定
+        Optional<CustomerPoolStatisticsDto> poolTurnover = loadIfPermitted(
+                PERM_CUSTOMER_QUERY, () -> customerApi.getPoolStatistics(start, end));
+        Optional<FollowUpStatisticsDto> followUp = loadIfPermitted(
+                PERM_FOLLOW_UP_QUERY, () -> activityApi.getFollowUpStatistics(start, end));
 
+        MainCurrencyConversion conversion = MainCurrencyConversion.from(currencyApi.getCurrencyConfig());
         Map<Long, String> userNames = resolveUserNames(collectRankingOwnerIds(order, receipt, customer));
+        Map<Long, String> deptNames = resolveDeptNames(order);
 
         // 应收要同时用到订单与回款两边的数字，缺任何一边的查询权限都不给出
-        CardView<ReceableView> receivable = order.isPresent() && receipt.isPresent()
-                ? CardView.of(toReceivable(order.get(), receipt.get()))
+        CardView<ReceivableView> receivable = order.isPresent() && receipt.isPresent()
+                ? CardView.of(DashboardCardAssembler.toReceivable(order.get(), receipt.get()))
                 : CardView.denied();
 
         return new DashboardView(
                 start,
                 end,
-                toCard(inquiry, DashboardApplicationService::toInquiryOverview),
-                toCard(opportunity, DashboardApplicationService::toOpportunityFunnel),
-                toCard(order, dto -> toOrderPerformance(dto, userNames)),
-                toCard(receipt, dto -> toReceiptSummary(dto, userNames)),
+                conversion.mainCurrency(),
+                toCard(inquiry, DashboardCardAssembler::toInquiryOverview),
+                toCard(opportunity, dto -> DashboardCardAssembler.toOpportunityFunnel(dto, conversion)),
+                toCard(order, dto -> DashboardCardAssembler.toOrderPerformance(dto, userNames, deptNames)),
+                toCard(receipt, dto -> DashboardCardAssembler.toReceiptSummary(dto, userNames)),
                 receivable,
-                toCard(customer, dto -> toCustomerOverview(dto, userNames)));
+                toCard(customer, dto -> DashboardCardAssembler.toCustomerOverview(dto, userNames)),
+                toCard(poolTurnover, DashboardCardAssembler::toPoolTurnover),
+                toCard(followUp, DashboardCardAssembler::toFollowUpCompletion));
     }
 
     /**
      * 当前用户具备指定功能权限时才调用对应业务域的统计，不具备时不发起查询。
-     * 数据权限拦截器仍可能在 SQL 层拒绝查询，这类拒绝同样只让对应卡片按无权查看处理。
+     * 数据权限拦截器或业务域仍可能在查询时拒绝访问，这类拒绝同样只让对应卡片按无权查看处理。
      */
     private <T> Optional<T> loadIfPermitted(String requiredPermission, Supplier<T> loader) {
         if (!permissionChecker.hasPermission(requiredPermission)) {
@@ -142,89 +143,6 @@ public class DashboardApplicationService {
         return statistics
                 .map(dto -> CardView.<R>of(mapper.apply(dto)))
                 .orElseGet(CardView::denied);
-    }
-
-    private static InquiryOverviewView toInquiryOverview(InquiryStatisticsDto dto) {
-        return new InquiryOverviewView(
-                dto.createdCount(),
-                dto.ignoredCount(),
-                dto.createdCount() - dto.ignoredCount(),
-                dto.validCount(),
-                percent(dto.validCount(), dto.createdCount()),
-                dto.convertedCount(),
-                percent(dto.convertedCount(), dto.validCount()),
-                dto.repliedCount(),
-                dto.avgFirstReplySeconds(),
-                toHours(dto.avgFirstReplySeconds()));
-    }
-
-    private static OpportunityFunnelView toOpportunityFunnel(OpportunityStatisticsDto dto) {
-        List<StageFunnelItemView> stages = dto.funnel().stream()
-                .map(item -> new StageFunnelItemView(
-                        item.stage(), item.currency(), item.opportunityCount(),
-                        item.expectedAmount(), item.weightedAmount()))
-                .toList();
-        return new OpportunityFunnelView(
-                stages, dto.wonCount(), dto.lostCount(), percent(dto.wonCount(), dto.wonCount() + dto.lostCount()));
-    }
-
-    private static OrderPerformanceView toOrderPerformance(OrderStatisticsDto dto, Map<Long, String> userNames) {
-        List<CurrencyAmountItemView> periodApprovedOrders = dto.periodApprovedOrders().stream()
-                .map(item -> new CurrencyAmountItemView(item.currency(), item.count(), item.amount()))
-                .toList();
-        List<OwnerRankingItemView> ranking = dto.orderAmountRanking().stream()
-                .map(item -> toRankingItem(item.ownerUserId(), item.count(), item.mainCurrencyAmount(), userNames))
-                .toList();
-        return new OrderPerformanceView(periodApprovedOrders, ranking);
-    }
-
-    private static ReceiptSummaryView toReceiptSummary(ReceiptStatisticsDto dto, Map<Long, String> userNames) {
-        List<CurrencyAmountItemView> periodApprovedReceipts = dto.periodApprovedReceipts().stream()
-                .map(item -> new CurrencyAmountItemView(item.currency(), item.count(), item.amount()))
-                .toList();
-        List<OwnerRankingItemView> ranking = dto.receiptAmountRanking().stream()
-                .map(item -> toRankingItem(item.ownerUserId(), item.count(), item.mainCurrencyAmount(), userNames))
-                .toList();
-        return new ReceiptSummaryView(periodApprovedReceipts, ranking);
-    }
-
-    private static CustomerOverviewView toCustomerOverview(CustomerStatisticsDto dto, Map<Long, String> userNames) {
-        List<LevelCountItemView> levelDistribution = dto.levelDistribution().stream()
-                .map(item -> new LevelCountItemView(item.level(), item.count()))
-                .toList();
-        // 负责人为空的客户当前在公海，不计入人员排行
-        List<OwnerRankingItemView> ranking = dto.newCustomerRanking().stream()
-                .filter(item -> item.ownerUserId() != null)
-                .map(item -> toRankingItem(item.ownerUserId(), item.count(), BigDecimal.valueOf(item.count()), userNames))
-                .toList();
-        return new CustomerOverviewView(dto.newCustomerCount(), levelDistribution, ranking);
-    }
-
-    private static ReceableView toReceivable(OrderStatisticsDto order, ReceiptStatisticsDto receipt) {
-        Map<String, BigDecimal> outstanding = order.outstandingApprovedOrders().stream()
-                .collect(Collectors.toMap(
-                        OrderStatisticsDto.CurrencyAmount::currency, OrderStatisticsDto.CurrencyAmount::amount,
-                        (first, _) -> first, TreeMap::new));
-        Map<String, BigDecimal> received = receipt.totalReceived().stream()
-                .collect(Collectors.toMap(
-                        ReceiptStatisticsDto.CurrencyAmount::currency, ReceiptStatisticsDto.CurrencyAmount::amount,
-                        (first, _) -> first, TreeMap::new));
-        Set<String> currencies = new TreeSet<>(outstanding.keySet());
-        currencies.addAll(received.keySet());
-        List<ReceivableItemView> items = currencies.stream()
-                .map(currency -> {
-                    BigDecimal outstandingAmount = outstanding.getOrDefault(currency, ZERO_AMOUNT);
-                    BigDecimal receivedAmount = received.getOrDefault(currency, ZERO_AMOUNT);
-                    return new ReceivableItemView(
-                            currency, outstandingAmount, receivedAmount, outstandingAmount.subtract(receivedAmount));
-                })
-                .toList();
-        return new ReceableView(items);
-    }
-
-    private static OwnerRankingItemView toRankingItem(
-            long ownerUserId, long count, BigDecimal amount, Map<Long, String> userNames) {
-        return new OwnerRankingItemView(ownerUserId, userNames.get(ownerUserId), count, amount);
     }
 
     private static Set<Long> collectRankingOwnerIds(
@@ -256,20 +174,19 @@ public class DashboardApplicationService {
                         (first, _) -> first));
     }
 
-    /** 百分比，保留两位小数；分母为 0 时返回空。 */
-    private static BigDecimal percent(long part, long total) {
-        if (total <= 0L) {
-            return null;
+    private Map<Long, String> resolveDeptNames(Optional<OrderStatisticsDto> order) {
+        Set<Long> deptIds = new HashSet<>();
+        order.ifPresent(dto -> dto.performanceDeptAmounts().stream()
+                .map(OrderStatisticsDto.DeptAmount::deptId)
+                .filter(Objects::nonNull)
+                .forEach(deptIds::add));
+        if (deptIds.isEmpty()) {
+            return Map.of();
         }
-        return BigDecimal.valueOf(part)
-                .multiply(HUNDRED)
-                .divide(BigDecimal.valueOf(total), RATE_SCALE, RoundingMode.HALF_UP);
-    }
-
-    private static BigDecimal toHours(BigDecimal seconds) {
-        if (seconds == null) {
-            return null;
-        }
-        return seconds.divide(SECONDS_PER_HOUR, RATE_SCALE, RoundingMode.HALF_UP);
+        return deptApi.getDepts(deptIds).stream()
+                .collect(Collectors.toMap(
+                        DeptDto::id,
+                        dept -> dept.name() == null ? "" : dept.name(),
+                        (first, _) -> first));
     }
 }

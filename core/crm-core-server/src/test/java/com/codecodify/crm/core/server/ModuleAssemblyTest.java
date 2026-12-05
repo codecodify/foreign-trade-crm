@@ -105,6 +105,7 @@ import com.codecodify.crm.core.modules.customer.profile.infrastructure.persisten
 import com.codecodify.crm.core.modules.customer.profile.infrastructure.persistence.CustomerPersistenceAdapter;
 import com.codecodify.crm.core.modules.system.SystemModuleConfiguration;
 import com.codecodify.crm.core.modules.system.api.auth.CurrentUserAccessor;
+import com.codecodify.crm.core.modules.system.api.currency.CurrencyApi;
 import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
 import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
 import com.codecodify.crm.core.modules.system.api.role.RoleApi;
@@ -116,6 +117,10 @@ import com.codecodify.crm.core.modules.system.datapermission.application.DataPer
 import com.codecodify.crm.core.modules.system.datapermission.application.port.BizMemberPort;
 import com.codecodify.crm.core.modules.system.datapermission.infrastructure.persistence.BizMemberMapper;
 import com.codecodify.crm.core.modules.system.datapermission.infrastructure.persistence.BizMemberPersistenceAdapter;
+import com.codecodify.crm.core.modules.system.currency.domain.repository.CurrencyConfigRepository;
+import com.codecodify.crm.core.modules.system.currency.infrastructure.persistence.CurrencyConfigMapper;
+import com.codecodify.crm.core.modules.system.currency.infrastructure.persistence.CurrencyPersistenceAdapter;
+import com.codecodify.crm.core.modules.system.currency.infrastructure.persistence.CurrencyRateMapper;
 import com.codecodify.crm.core.modules.system.dept.application.port.DeptQueryPort;
 import com.codecodify.crm.core.modules.system.dept.domain.repository.DeptRepository;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptMapper;
@@ -215,7 +220,8 @@ class ModuleAssemblyTest {
         assertThat(scan).isNotNull();
         assertThat(scan.basePackageClasses()).containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class,
                 UserTokenMapper.class, LoginLogMapper.class, RoleMapper.class, MenuMapper.class,
-                UserRoleMapper.class, RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class);
+                UserRoleMapper.class, RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class,
+                CurrencyConfigMapper.class, CurrencyRateMapper.class);
         assertThat(scan.basePackages()).isEmpty();
         assertThat(scan.value()).isEmpty();
         assertThat(scan.annotationClass()).isEqualTo(Mapper.class);
@@ -259,6 +265,7 @@ class ModuleAssemblyTest {
                 .containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class, UserTokenMapper.class,
                         LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class,
                         RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class,
+                        CurrencyConfigMapper.class, CurrencyRateMapper.class,
                         CustomerMapper.class, ContactMapper.class, CustomerBlacklistMapper.class,
                         CustomerPoolConfigMapper.class, CustomerOwnerRecordMapper.class, CustomerClaimLogMapper.class,
                         FollowUpMapper.class, ActivityTaskMapper.class,
@@ -507,11 +514,51 @@ class ModuleAssemblyTest {
                 ReceiptMapper.class.getName() + ".selectOwnerRankingRows",
                 CustomerMapper.class.getName() + ".selectNewCustomerCount",
                 CustomerMapper.class.getName() + ".selectLevelCountRows",
-                CustomerMapper.class.getName() + ".selectNewCustomerRankingRows")) {
+                CustomerMapper.class.getName() + ".selectNewCustomerRankingRows",
+                CustomerMapper.class.getName() + ".selectCountryCountRows",
+                CustomerMapper.class.getName() + ".selectSourceCountRows",
+                InquiryMapper.class.getName() + ".selectFirstReplyRows",
+                OrderMapper.class.getName() + ".selectDeptAmountRows")) {
             assertThat(mappedStatements.hasStatement(statementId))
                     .as("看板统计语句必须存在：%s", statementId).isTrue();
             assertThat(queryConfiguration.isStatementExempted(statementId))
                     .as("看板统计语句必须受数据权限过滤，不得登记豁免：%s", statementId).isFalse();
         }
+    }
+
+    @Test
+    void statisticsOnTablesWithoutOwnerColumnKeepTheirExplicitlyScopedStatements() {
+        // 跟进记录与客户归属流水没有登记行级规则，拦截器不会自动过滤。看板在这两张表上的统计语句必须存在，
+        // 它们由应用层按当前登录用户的数据范围显式限定记录人或原负责人、领取人；真实的范围效果由集成测试覆盖。
+        var queryConfiguration = context.getBean(DataPermissionQueryConfiguration.class);
+        for (String table : List.of("crm_follow_up", "crm_customer_owner_record")) {
+            assertThat(queryConfiguration.isExempted(table)).as("表 %s 应保持豁免", table).isTrue();
+        }
+        var mappedStatements = context.getBean(SqlSessionFactory.class).getConfiguration();
+        for (String statementId : List.of(
+                FollowUpMapper.class.getName() + ".countDuePlans",
+                FollowUpMapper.class.getName() + ".countDonePlans",
+                CustomerOwnerRecordMapper.class.getName() + ".countByFromUser",
+                CustomerOwnerRecordMapper.class.getName() + ".countByToUser",
+                CustomerOwnerRecordMapper.class.getName() + ".countClaimedThenDealt")) {
+            assertThat(mappedStatements.hasStatement(statementId))
+                    .as("看板在豁免表上的统计语句必须存在：%s", statementId).isTrue();
+        }
+    }
+
+    @Test
+    void currencyConfigBeansAreUniqueAndItsTablesStayOutsideRowLevelFiltering() {
+        var adapter = context.getBean(CurrencyPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(CurrencyConfigRepository.class))
+                .containsOnlyKeys("currencyPersistenceAdapter");
+        assertThat(context.getBean(CurrencyConfigRepository.class)).isSameAs(adapter);
+        assertThat(context.getBeansOfType(CurrencyApi.class)).hasSize(1);
+        assertThat(context.getBeansOfType(CurrencyConfigMapper.class)).containsOnlyKeys("currencyConfigMapper");
+        assertThat(context.getBeansOfType(CurrencyRateMapper.class)).containsOnlyKeys("currencyRateMapper");
+
+        // 币种设置全公司共享，按功能权限控制，不按行级数据范围过滤
+        var queryConfiguration = context.getBean(DataPermissionQueryConfiguration.class);
+        assertThat(queryConfiguration.isExempted("sys_currency_config")).isTrue();
+        assertThat(queryConfiguration.isExempted("sys_currency_rate")).isTrue();
     }
 }

@@ -5,11 +5,14 @@ import com.codecodify.crm.core.modules.customer.api.dto.CustomerCreateFromLeadDt
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDto;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupCheckQuery;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupMatchDto;
+import com.codecodify.crm.core.modules.customer.api.dto.CustomerPoolStatisticsDto;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerStatisticsDto;
 import com.codecodify.crm.core.modules.customer.dedup.application.CustomerDedupService;
 import com.codecodify.crm.core.modules.customer.dedup.application.dto.DedupCheckQuery;
 import com.codecodify.crm.core.modules.customer.dedup.application.dto.DedupCheckResult;
 import com.codecodify.crm.core.modules.customer.dedup.application.dto.DedupMatchItem;
+import com.codecodify.crm.core.modules.customer.pool.application.CustomerPoolService;
+import com.codecodify.crm.core.modules.customer.pool.application.dto.PoolTurnoverView;
 import com.codecodify.crm.core.modules.customer.profile.application.CustomerApplicationService;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerCreateCommand;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerStatisticsView;
@@ -32,6 +35,7 @@ public class CustomerApiImpl implements CustomerApi {
 
     private final CustomerApplicationService customerService;
     private final CustomerDedupService dedupService;
+    private final CustomerPoolService customerPoolService;
 
     @Override
     public Optional<CustomerDto> getCustomer(long id) {
@@ -53,7 +57,24 @@ public class CustomerApiImpl implements CustomerApi {
                         .toList(),
                 view.newCustomerRanking().stream()
                         .map(item -> new CustomerStatisticsDto.OwnerCount(item.ownerUserId(), item.count()))
+                        .toList(),
+                view.countryDistribution().stream()
+                        .map(item -> new CustomerStatisticsDto.LabelCount(item.label(), item.count()))
+                        .toList(),
+                view.sourceDistribution().stream()
+                        .map(item -> new CustomerStatisticsDto.LabelCount(item.label(), item.count()))
                         .toList());
+    }
+
+    @Override
+    public CustomerPoolStatisticsDto getPoolStatistics(Instant startTime, Instant endTime) {
+        PoolTurnoverView view = customerPoolService.getPoolStatisticsRaw(startTime, endTime);
+        return new CustomerPoolStatisticsDto(
+                view.recycledCount(),
+                view.autoRecycledCount(),
+                view.putBackCount(),
+                view.claimedCount(),
+                view.claimedThenDealtCount());
     }
 
     @Override

@@ -35,7 +35,9 @@ public class InquiryApiImpl implements InquiryApi {
                 view.validCount(),
                 view.convertedCount(),
                 view.repliedCount(),
-                view.avgFirstReplySeconds());
+                view.avgFirstReplySeconds(),
+                view.avgFirstReplyWorkingSeconds(),
+                view.workingTimeSampleCount());
     }
 
     private static InquiryDto toDto(InquiryView view) {

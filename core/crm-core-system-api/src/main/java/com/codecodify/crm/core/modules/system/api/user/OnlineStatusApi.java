@@ -3,6 +3,7 @@ package com.codecodify.crm.core.modules.system.api.user;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -26,4 +27,19 @@ public interface OnlineStatusApi {
 
     /** 时刻落在配置时区的工作日且在班次 [start, end) 内时返回 true；用户缺失或已删除返回 false。 */
     boolean isInWorkTime(long userId, Instant instant);
+
+    /** 返回全局工作作息：工作日、时区与默认班次起止。 */
+    WorkSchedule getGlobalWorkSchedule();
+
+    /**
+     * 返回用户的工作作息（全局工作日与时区，加上个人覆盖或全局默认的班次起止），供按工作时间计算时长。
+     * 用户缺失或已删除时抛业务异常。
+     */
+    WorkSchedule getWorkSchedule(long userId);
+
+    /**
+     * 批量返回用户的工作作息（以用户 ID 为键）；入参为 null 或空集合时返回空映射，
+     * 不存在或已删除的用户不出现在结果中（禁用用户仍返回）。
+     */
+    Map<Long, WorkSchedule> getWorkSchedules(Collection<Long> userIds);
 }

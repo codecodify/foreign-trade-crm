@@ -1,14 +1,18 @@
 package com.codecodify.crm.core.modules.system.user.adapter.api;
 
 import com.codecodify.crm.core.modules.system.api.user.OnlineStatusApi;
+import com.codecodify.crm.core.modules.system.api.user.WorkSchedule;
 import com.codecodify.crm.core.modules.system.api.user.WorkTimeRangeDto;
 import com.codecodify.crm.core.modules.system.user.application.OnlineStatusService;
+import com.codecodify.crm.core.modules.system.user.application.dto.WorkScheduleView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 
 /** 在线状态公开 API 实现；工作时间范围与配置时区由应用服务组装。 */
@@ -42,5 +46,29 @@ public class OnlineStatusApiImpl implements OnlineStatusApi {
     @Override
     public boolean isInWorkTime(long userId, Instant instant) {
         return onlineStatusService.isInWorkTime(userId, instant);
+    }
+
+    /** 返回全局工作作息。 */
+    @Override
+    public WorkSchedule getGlobalWorkSchedule() {
+        return toSchedule(onlineStatusService.getGlobalWorkSchedule());
+    }
+
+    /** 返回用户工作作息。 */
+    @Override
+    public WorkSchedule getWorkSchedule(long userId) {
+        return toSchedule(onlineStatusService.getWorkSchedule(userId));
+    }
+
+    /** 批量返回用户工作作息（不可变映射）。 */
+    @Override
+    public Map<Long, WorkSchedule> getWorkSchedules(Collection<Long> userIds) {
+        Map<Long, WorkSchedule> schedules = new LinkedHashMap<>();
+        onlineStatusService.getWorkSchedules(userIds).forEach((userId, view) -> schedules.put(userId, toSchedule(view)));
+        return Map.copyOf(schedules);
+    }
+
+    private static WorkSchedule toSchedule(WorkScheduleView view) {
+        return new WorkSchedule(view.workDays(), view.zoneId(), view.start(), view.end());
     }
 }

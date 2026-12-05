@@ -17,8 +17,8 @@ public record ReceiptStatisticsView(
         receiptAmountRanking = receiptAmountRanking == null ? List.of() : List.copyOf(receiptAmountRanking);
     }
 
-    /** 同一币种的回款汇总（金额为冲抵订单的回款金额）。 */
-    public record CurrencyAmount(String currency, long count, BigDecimal amount) {
+    /** 同一币种的回款汇总（金额为冲抵订单的回款金额；mainCurrencyAmount 为按到账汇率折算到主币种的金额）。 */
+    public record CurrencyAmount(String currency, long count, BigDecimal amount, BigDecimal mainCurrencyAmount) {
     }
 
     /** 同一负责人的回款汇总（金额已按到账时锁定的汇率折算到主币种）。 */

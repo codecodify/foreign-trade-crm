@@ -193,7 +193,15 @@ public class CustomerPersistenceAdapter implements CustomerRepository, CustomerQ
                         .toList(),
                 mapper.selectNewCustomerRankingRows(startTime, endTime, rankingLimit).stream()
                         .map(row -> new CustomerStatisticsView.OwnerCount(row.ownerUserId(), row.itemCount()))
-                        .toList());
+                        .toList(),
+                toLabelCounts(mapper.selectCountryCountRows(endTime)),
+                toLabelCounts(mapper.selectSourceCountRows(endTime)));
+    }
+
+    private static List<CustomerStatisticsView.LabelCount> toLabelCounts(List<CustomerMapper.LabelCountRow> rows) {
+        return rows.stream()
+                .map(row -> new CustomerStatisticsView.LabelCount(row.label(), row.itemCount()))
+                .toList();
     }
 
     @Override

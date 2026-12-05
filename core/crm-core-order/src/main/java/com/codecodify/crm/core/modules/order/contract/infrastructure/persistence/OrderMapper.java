@@ -135,7 +135,8 @@ public interface OrderMapper extends BaseMapper<OrderPO> {
      * 本语句与下面两条统计语句都不登记数据权限豁免，数据权限拦截器会按当前登录用户的范围追加行级条件。
      */
     @Select("""
-            SELECT currency AS currency, COUNT(*) AS itemCount, COALESCE(SUM(total_amount), 0) AS amount
+            SELECT currency AS currency, COUNT(*) AS itemCount, COALESCE(SUM(total_amount), 0) AS amount,
+                   COALESCE(SUM(total_amount * exchange_rate), 0) AS mainCurrencyAmount
             FROM crm_order
             WHERE deleted_millis = 0
               AND approval_status = 2
@@ -150,7 +151,8 @@ public interface OrderMapper extends BaseMapper<OrderPO> {
 
     /** 供看板统计：按币种汇总指定时刻之前审批通过且未取消的订单（期末未结订单）。 */
     @Select("""
-            SELECT currency AS currency, COUNT(*) AS itemCount, COALESCE(SUM(total_amount), 0) AS amount
+            SELECT currency AS currency, COUNT(*) AS itemCount, COALESCE(SUM(total_amount), 0) AS amount,
+                   COALESCE(SUM(total_amount * exchange_rate), 0) AS mainCurrencyAmount
             FROM crm_order
             WHERE deleted_millis = 0
               AND approval_status = 2
@@ -183,11 +185,36 @@ public interface OrderMapper extends BaseMapper<OrderPO> {
                                                       @Param("endTime") Instant endTime,
                                                       @Param("limit") int limit);
 
-    /** 看板订单按币种汇总统计行。 */
-    record CurrencyAmountRow(String currency, long itemCount, BigDecimal amount) {
+    /**
+     * 供看板统计：指定时间区间内审批通过且未取消的订单按业绩归属部门汇总，
+     * 金额按各订单建单时锁定的汇率折算到主币种后降序排列；未设置业绩归属部门的订单归为一组。
+     */
+    @Select("""
+            SELECT performance_dept_id AS deptId,
+                   COUNT(*) AS itemCount,
+                   COALESCE(SUM(total_amount * exchange_rate), 0) AS mainCurrencyAmount
+            FROM crm_order
+            WHERE deleted_millis = 0
+              AND approval_status = 2
+              AND fulfillment_status <> 6
+              AND approve_time >= #{startTime}
+              AND approve_time < #{endTime}
+            GROUP BY performance_dept_id
+            ORDER BY mainCurrencyAmount DESC, deptId ASC
+            """)
+    List<DeptAmountRow> selectDeptAmountRows(@Param("startTime") Instant startTime,
+                                             @Param("endTime") Instant endTime);
+
+    /** 看板订单按币种汇总统计行（mainCurrencyAmount 为按建单汇率折算到主币种的金额）。 */
+    record CurrencyAmountRow(
+            String currency, long itemCount, BigDecimal amount, BigDecimal mainCurrencyAmount) {
     }
 
     /** 看板订单按业绩归属人汇总统计行（金额已折算到主币种）。 */
     record OwnerAmountRow(long ownerUserId, long itemCount, BigDecimal mainCurrencyAmount) {
+    }
+
+    /** 看板订单按业绩归属部门汇总统计行（金额已折算到主币种；deptId 为空表示未设置业绩归属部门）。 */
+    record DeptAmountRow(Long deptId, long itemCount, BigDecimal mainCurrencyAmount) {
     }
 }

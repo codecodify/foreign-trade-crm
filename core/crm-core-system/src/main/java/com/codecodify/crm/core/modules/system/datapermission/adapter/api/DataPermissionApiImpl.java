@@ -6,6 +6,7 @@ import com.codecodify.crm.core.modules.system.api.auth.LoginUser;
 import com.codecodify.crm.core.modules.system.api.datapermission.BizMemberAddCommand;
 import com.codecodify.crm.core.modules.system.api.datapermission.BizMemberDto;
 import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
+import com.codecodify.crm.core.modules.system.api.datapermission.DataScopeDto;
 import com.codecodify.crm.core.modules.system.api.datapermission.ResourcePermissionContext;
 import com.codecodify.crm.core.modules.system.datapermission.application.BizMemberService;
 import com.codecodify.crm.core.modules.system.datapermission.application.DataScopeResolver;
@@ -38,6 +39,15 @@ public class DataPermissionApiImpl implements DataPermissionApi {
     @Override
     public void checkWritePermission(ResourcePermissionContext resource, String permission) {
         checkPermission(resource, permission, true);
+    }
+
+    @Override
+    public DataScopeDto resolveDataScope(String permission) {
+        if (permission == null || permission.isBlank()) {
+            throw new InvalidParameterException("permission 不能为空");
+        }
+        ResolvedDataScope scope = dataScopeResolver.resolve(currentUserAccessor.getCurrentUser().orElse(null), permission);
+        return new DataScopeDto(scope.permitted(), scope.allAccess(), scope.deptIds(), scope.currentUserId());
     }
 
     @Override

@@ -157,7 +157,8 @@ public interface ReceiptMapper extends BaseMapper<ReceiptPO> {
      * 本语句与下面两条统计语句都不登记数据权限豁免，数据权限拦截器会按当前登录用户的范围追加行级条件。
      */
     @Select("""
-            SELECT currency AS currency, COUNT(*) AS itemCount, COALESCE(SUM(amount), 0) AS amount
+            SELECT currency AS currency, COUNT(*) AS itemCount, COALESCE(SUM(amount), 0) AS amount,
+                   COALESCE(SUM(amount * exchange_rate), 0) AS mainCurrencyAmount
             FROM crm_receipt
             WHERE deleted_millis = 0
               AND status = 2
@@ -171,7 +172,8 @@ public interface ReceiptMapper extends BaseMapper<ReceiptPO> {
 
     /** 供看板统计：按币种汇总指定时刻之前审批通过的回款（期末累计已回款）。 */
     @Select("""
-            SELECT currency AS currency, COUNT(*) AS itemCount, COALESCE(SUM(amount), 0) AS amount
+            SELECT currency AS currency, COUNT(*) AS itemCount, COALESCE(SUM(amount), 0) AS amount,
+                   COALESCE(SUM(amount * exchange_rate), 0) AS mainCurrencyAmount
             FROM crm_receipt
             WHERE deleted_millis = 0
               AND status = 2
@@ -202,8 +204,9 @@ public interface ReceiptMapper extends BaseMapper<ReceiptPO> {
                                                 @Param("endTime") Instant endTime,
                                                 @Param("limit") int limit);
 
-    /** 看板回款按币种汇总统计行。 */
-    record CurrencyAmountRow(String currency, long itemCount, BigDecimal amount) {
+    /** 看板回款按币种汇总统计行（mainCurrencyAmount 为按到账汇率折算到主币种的金额）。 */
+    record CurrencyAmountRow(
+            String currency, long itemCount, BigDecimal amount, BigDecimal mainCurrencyAmount) {
     }
 
     /** 看板回款按负责人汇总统计行（金额已折算到主币种）。 */

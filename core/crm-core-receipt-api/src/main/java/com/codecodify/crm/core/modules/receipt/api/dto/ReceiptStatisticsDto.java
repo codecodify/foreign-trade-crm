@@ -21,8 +21,12 @@ public record ReceiptStatisticsDto(
         receiptAmountRanking = receiptAmountRanking == null ? List.of() : List.copyOf(receiptAmountRanking);
     }
 
-    /** 同一币种的回款汇总（金额为冲抵订单的回款金额，不扣银行手续费）。 */
-    public record CurrencyAmount(String currency, long count, BigDecimal amount) {
+    /**
+     * 同一币种的回款汇总（金额为冲抵订单的回款金额，不扣银行手续费）。
+     *
+     * @param mainCurrencyAmount 按各回款单到账时锁定的汇率折算到主币种的金额合计
+     */
+    public record CurrencyAmount(String currency, long count, BigDecimal amount, BigDecimal mainCurrencyAmount) {
     }
 
     /** 同一负责人的回款汇总（金额已按各回款单到账时锁定的汇率折算到主币种）。 */

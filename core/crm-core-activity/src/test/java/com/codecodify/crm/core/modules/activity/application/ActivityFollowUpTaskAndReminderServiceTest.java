@@ -2,6 +2,7 @@ package com.codecodify.crm.core.modules.activity.application;
 
 import com.codecodify.crm.core.common.change.FieldChange;
 import com.codecodify.crm.core.common.error.BusinessException;
+import com.codecodify.crm.core.common.error.InvalidParameterException;
 import com.codecodify.crm.core.modules.activity.ActivityErrorCodes;
 import com.codecodify.crm.core.modules.activity.api.ReminderProvider;
 import com.codecodify.crm.core.modules.activity.api.dto.ReminderItemDto;
@@ -9,6 +10,7 @@ import com.codecodify.crm.core.modules.activity.api.dto.ReminderPageDto;
 import com.codecodify.crm.core.modules.activity.api.dto.ReminderType;
 import com.codecodify.crm.core.modules.activity.followup.application.FollowUpApplicationService;
 import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpCreateCommand;
+import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpPlanStatisticsView;
 import com.codecodify.crm.core.modules.activity.followup.application.dto.FollowUpUpdateCommand;
 import com.codecodify.crm.core.modules.activity.followup.application.port.FollowUpQueryPort;
 import com.codecodify.crm.core.modules.activity.followup.application.port.FollowUpTaskCreationPort;
@@ -27,6 +29,7 @@ import com.codecodify.crm.core.modules.customer.api.dto.CustomerDto;
 import com.codecodify.crm.core.modules.system.api.auth.CurrentUserAccessor;
 import com.codecodify.crm.core.modules.system.api.auth.LoginUser;
 import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
+import com.codecodify.crm.core.modules.system.api.datapermission.DataScopeDto;
 import com.codecodify.crm.core.modules.system.api.datapermission.ResourcePermissionContext;
 import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
 import com.codecodify.crm.core.modules.system.api.user.UserApi;
@@ -53,9 +56,11 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -99,7 +104,7 @@ class ActivityFollowUpTaskAndReminderServiceTest {
         serviceCtor.setAccessible(true);
         followUpService = serviceCtor.newInstance(
                 followUpRepository, followUpQueries, Optional.of(taskCreationPort), List.of(), authorizer,
-                customerApi, contactApi, userApi, operatorResolver, writeTransactions, clock);
+                customerApi, contactApi, userApi, dataPermissionApi, operatorResolver, writeTransactions, clock);
 
         when(currentUserAccessor.getCurrentUser()).thenReturn(Optional.of(
                 new LoginUser(10L, 100L, Set.of("activity:follow-up:create"), Set.of("SALES"), false)));
@@ -194,6 +199,45 @@ class ActivityFollowUpTaskAndReminderServiceTest {
                 List.of(p1, new StubReminderProvider(ReminderType.TODAY_TASK, 1L)),
                 currentUserAccessor))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void followUpStatisticsPassTheResolvedDataScopeToTheQuery() {
+        Instant start = Instant.parse("2026-11-01T00:00:00Z");
+        Instant end = Instant.parse("2026-12-01T00:00:00Z");
+        // 业务主管：只统计本人、或记录人当时所属部门在数据范围内的跟进计划
+        when(dataPermissionApi.resolveDataScope("activity:follow-up:query"))
+                .thenReturn(new DataScopeDto(true, false, Set.of(100L, 101L), 10L));
+        when(followUpQueries.getPlanStatistics(start, end, 10L, Set.of(100L, 101L)))
+                .thenReturn(new FollowUpPlanStatisticsView(12L, 9L));
+
+        assertThat(followUpService.getFollowUpStatisticsRaw(start, end))
+                .isEqualTo(new FollowUpPlanStatisticsView(12L, 9L));
+    }
+
+    @Test
+    void followUpStatisticsSkipOwnerFilterForAllAccessAndRejectMissingPermission() {
+        Instant start = Instant.parse("2026-11-01T00:00:00Z");
+        Instant end = Instant.parse("2026-12-01T00:00:00Z");
+        // 老板：全部数据范围，不再按记录人过滤
+        when(dataPermissionApi.resolveDataScope("activity:follow-up:query"))
+                .thenReturn(new DataScopeDto(true, true, Set.of(), 1L));
+        when(followUpQueries.getPlanStatistics(start, end, 1L, null))
+                .thenReturn(new FollowUpPlanStatisticsView(3L, 3L));
+        assertThat(followUpService.getFollowUpStatisticsRaw(start, end))
+                .isEqualTo(new FollowUpPlanStatisticsView(3L, 3L));
+
+        // 缺少跟进查询权限：直接拒绝，不发起统计
+        clearInvocations(followUpQueries);
+        when(dataPermissionApi.resolveDataScope("activity:follow-up:query"))
+                .thenReturn(new DataScopeDto(false, false, Set.of(), 10L));
+        assertThatThrownBy(() -> followUpService.getFollowUpStatisticsRaw(start, end))
+                .isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(followUpQueries);
+
+        // 统计区间无效
+        assertThatThrownBy(() -> followUpService.getFollowUpStatisticsRaw(end, start))
+                .isInstanceOf(InvalidParameterException.class);
     }
 
     private record StubReminderProvider(ReminderType reminderType, long count) implements ReminderProvider {

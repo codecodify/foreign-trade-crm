@@ -59,10 +59,12 @@ public class ReceiptApiImpl implements ReceiptApi {
         ReceiptStatisticsView view = receiptService.getStatisticsRaw(startTime, endTime, rankingLimit);
         return new ReceiptStatisticsDto(
                 view.periodApprovedReceipts().stream()
-                        .map(item -> new ReceiptStatisticsDto.CurrencyAmount(item.currency(), item.count(), item.amount()))
+                        .map(item -> new ReceiptStatisticsDto.CurrencyAmount(
+                                item.currency(), item.count(), item.amount(), item.mainCurrencyAmount()))
                         .toList(),
                 view.totalReceived().stream()
-                        .map(item -> new ReceiptStatisticsDto.CurrencyAmount(item.currency(), item.count(), item.amount()))
+                        .map(item -> new ReceiptStatisticsDto.CurrencyAmount(
+                                item.currency(), item.count(), item.amount(), item.mainCurrencyAmount()))
                         .toList(),
                 view.receiptAmountRanking().stream()
                         .map(item -> new ReceiptStatisticsDto.OwnerAmount(

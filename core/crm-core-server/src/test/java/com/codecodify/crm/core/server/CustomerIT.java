@@ -23,6 +23,7 @@ import com.codecodify.crm.core.modules.customer.api.dto.ContactDto;
 import com.codecodify.crm.core.modules.customer.api.dto.CustomerDto;
 import com.codecodify.crm.core.modules.system.api.datapermission.BizMemberAddCommand;
 import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
+import com.codecodify.crm.core.modules.system.SystemErrorCodes;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeAll;
@@ -34,6 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -41,7 +43,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.nio.charset.StandardCharsets;
+import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -1610,6 +1619,9 @@ class CustomerIT {
                 .andExpect(jsonPath("$.ownerUserName").value("北欧业务员"));
 
         // 3. 业务员对该线索新增第一条跟进记录（bizType = "lead"） -> 同事务自动推进线索状态由 0（未跟进）变为 1（跟进中）
+        // 下次联系时间必须晚于跟进时刻：取数据库当前 UTC 时间的次日同一时刻，不写死日期，避免用例随时间推移失效
+        String leadNextContactTime = jdbcTemplate.queryForObject(
+                "SELECT DATE_FORMAT(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 DAY), '%Y-%m-%dT%H:%i:%sZ')", String.class);
         mvc.perform(post("/admin-api/activity/follow-up/create")
                         .header("Authorization", "Bearer " + sales.token())
                         .contentType(APPLICATION_JSON)
@@ -1619,9 +1631,9 @@ class CustomerIT {
                                   "bizId": "%d",
                                   "followUpWay": "EMAIL",
                                   "content": "发送产品目录与阶梯报价表，客户反馈下周确认样品订单",
-                                  "nextContactTime": "2026-12-05T10:00:00Z"
+                                  "nextContactTime": "%s"
                                 }
-                                """.formatted(leadId)))
+                                """.formatted(leadId, leadNextContactTime)))
                 .andExpect(status().isOk());
 
         mvc.perform(get("/admin-api/lead/get")
@@ -1630,7 +1642,7 @@ class CustomerIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value(1))
                 .andExpect(jsonPath("$.contactLastTime").isNotEmpty())
-                .andExpect(jsonPath("$.contactNextTime").value("2026-12-05T10:00:00Z"));
+                .andExpect(jsonPath("$.contactNextTime").value(leadNextContactTime));
 
         // 4. 标记无效（必填无效原因）与主管恢复权限验证：
         // 普通业务员可标记无效，但无 lead:lead:reopen 权限（返回 403），由主管恢复后回到“跟进中（1）”
@@ -3675,6 +3687,10 @@ class CustomerIT {
                 Integer.class);
         assertThat(dashboardGrants).isEqualTo(5);
 
+        // 看板折算用到企业币种设置：主币种 CNY，固定汇率 USD 7.1、EUR 7.8。主币种只能设置一次，这里兼容已被其他用例设置的情况
+        ensureMainCurrencyCnyWithRates(
+                "{\"currency\":\"USD\",\"rate\":7.100000},{\"currency\":\"EUR\",\"rate\":7.800000}");
+
         long boardDept = createDept("看板事业部", 100L);
         StaffAccount manager = createStaff("board_mgr", "看板主管", boardDept, List.of(2L));
         StaffAccount sales1 = createStaff("board_s1", "看板业务一", boardDept, List.of(3L));
@@ -3691,7 +3707,8 @@ class CustomerIT {
                 "SELECT CONCAT(DATE_FORMAT(DATE_SUB(UTC_DATE(), INTERVAL 7 DAY), '%Y-%m-%d'), 'T00:00:00Z')", String.class);
         String rangeEnd = jdbcTemplate.queryForObject(
                 "SELECT CONCAT(DATE_FORMAT(DATE_ADD(UTC_DATE(), INTERVAL 1 DAY), '%Y-%m-%d'), 'T00:00:00Z')", String.class);
-        List<String> cards = List.of("inquiry", "opportunity", "orderPerformance", "receipt", "receivable", "customer");
+        List<String> cards = List.of("inquiry", "opportunity", "orderPerformance", "receipt", "receivable",
+                "customer", "poolTurnover", "followUpCompletion");
 
         // 2. 询盘：sales1 名下 1 条已回复的有效询盘与 1 条已忽略询盘；sales2 名下 1 条分级为垃圾的询盘
         long repliedInquiry = createManualInquiry(sales1.token(), "Quotation for 500 panels",
@@ -3706,6 +3723,12 @@ class CustomerIT {
                         .contentType(APPLICATION_JSON)
                         .content("{\"id\":\"%d\"}".formatted(repliedInquiry)))
                 .andExpect(status().isOk());
+        // 把这条已回复询盘的收件与回复时刻改到确定的班次边界：周五 20:00（上海时间）收到、下周一 10:00 回复。
+        // 自然时间共 62 小时，工作时间只计周一 9:00–10:00 的 1 小时
+        Instant inquiryCreated = firstFridayEveningFrom(rangeStart);
+        Instant inquiryReplied = inquiryCreated.plus(62, ChronoUnit.HOURS);
+        jdbcTemplate.update("UPDATE crm_inquiry SET create_time = ?, first_reply_at = ? WHERE id = ?",
+                utcDateTime(inquiryCreated), utcDateTime(inquiryReplied), repliedInquiry);
         long ignoredInquiry = createManualInquiry(sales1.token(), "Cheap replica promotion",
                 "We sell cheap replicas, contact us for prices", "board-promo@buyer.example");
         mvc.perform(post("/admin-api/inquiry/ignore")
@@ -3724,6 +3747,9 @@ class CustomerIT {
         // 3. 客户：sales1 与 sales2 各 1 个私海客户
         long customer1 = createCustomerByAdmin("Dashboard Alpha GmbH", sales1.id());
         long customer2 = createCustomerByAdmin("Dashboard Beta B.V.", sales2.id());
+        // 客户画像按国家与来源分布，直接补齐这两个档案字段
+        jdbcTemplate.update("UPDATE crm_customer SET country_code = 'DE', source = 'EXHIBITION' WHERE id = ?", customer1);
+        jdbcTemplate.update("UPDATE crm_customer SET country_code = 'NL', source = 'INQUIRY' WHERE id = ?", customer2);
 
         // 4. 商机：sales1 名下 1 条进行中（需求确认，1000 USD）与 1 条输单；sales2 名下 1 条赢单
         mvc.perform(post("/admin-api/opportunity/create")
@@ -3823,7 +3849,15 @@ class CustomerIT {
                         .content("{\"id\":\"%d\"}".formatted(receiptId)))
                 .andExpect(status().isOk());
 
-        // 6. 老板（全公司范围）：六张卡片都可查看，数字与准备的数据一致
+        // 跟进计划：sales1 在客户 1 上登记一条到期计划，之后又跟进了（已完成）；
+        // sales2 在客户 2 上登记一条到期计划，但没有后续跟进
+        String planFollowUpTime = Instant.parse(rangeStart).plus(1, ChronoUnit.HOURS).toString();
+        String planDueTime = Instant.parse(rangeStart).plus(2, ChronoUnit.HOURS).toString();
+        createDashboardFollowUp(sales1.token(), customer1, "看板：登记下周回访计划", planFollowUpTime, planDueTime);
+        createDashboardFollowUp(sales1.token(), customer1, "看板：按计划完成回访", null, null);
+        createDashboardFollowUp(sales2.token(), customer2, "看板：尚未回访的计划", planFollowUpTime, planDueTime);
+
+        // 6. 老板（全公司范围）：每张卡片都可查看，数字与准备的数据一致
         String bossBoard = getDashboard(adminToken, rangeStart, rangeEnd);
         for (String card : cards) {
             assertThat(JsonPath.<Boolean>read(bossBoard, "$." + card + ".permitted"))
@@ -3838,7 +3872,7 @@ class CustomerIT {
         assertThat(number(bossBoard, "$.inquiry.data.convertedCount")).isEqualTo(0.0);
         assertThat(number(bossBoard, "$.inquiry.data.conversionRate")).isEqualTo(0.0);
         assertThat(number(bossBoard, "$.inquiry.data.repliedCount")).isEqualTo(1.0);
-        assertThat(number(bossBoard, "$.inquiry.data.avgFirstReplySeconds")).isGreaterThanOrEqualTo(0.0);
+        assertThat(number(bossBoard, "$.inquiry.data.repliedCount")).isEqualTo(1.0);
         // 漏斗只剩 1 条进行中商机：预计 1000，加权 1000 × 10% = 100；赢单 1、输单 1，赢单率 50%
         assertThat(JsonPath.<List<?>>read(bossBoard, "$.opportunity.data.stages")).hasSize(1);
         assertThat(number(bossBoard, "$.opportunity.data.stages[0].opportunityCount")).isEqualTo(1.0);
@@ -3869,6 +3903,50 @@ class CustomerIT {
         assertThat(number(bossBoard, "$.receivable.data.items[0].receivableAmount")).isCloseTo(1400.0, within(0.001));
         assertThat(number(bossBoard, "$.customer.data.newCustomerCount")).isEqualTo(2.0);
         assertThat(JsonPath.<List<?>>read(bossBoard, "$.customer.data.newCustomerRanking")).hasSize(2);
+        // 平均首响只统计有效询盘：周五 20:00 收到、周一 10:00 回复，工作时间 3600 秒（1 小时），自然时间 62 小时
+        assertThat(number(bossBoard, "$.inquiry.data.avgFirstReplySampleCount")).isEqualTo(1.0);
+        assertThat(number(bossBoard, "$.inquiry.data.avgFirstReplyWorkingSeconds")).isEqualTo(3600.0);
+        assertThat(number(bossBoard, "$.inquiry.data.avgFirstReplyWorkingHours")).isEqualTo(1.0);
+        assertThat(number(bossBoard, "$.inquiry.data.avgFirstReplySeconds")).isEqualTo(223200.0);
+        assertThat(number(bossBoard, "$.inquiry.data.avgFirstReplyHours")).isEqualTo(62.0);
+        // 商机没有单据汇率，按固定汇率折算：1000 USD × 7.1 = 7100 CNY，加权 100 × 7.1 = 710
+        assertThat((String) JsonPath.read(bossBoard, "$.mainCurrency")).isEqualTo("CNY");
+        assertThat(number(bossBoard, "$.opportunity.data.stages[0].exchangeRate")).isCloseTo(7.1, within(0.0001));
+        assertThat(number(bossBoard, "$.opportunity.data.stages[0].mainCurrencyExpectedAmount")).isCloseTo(7100.0, within(0.001));
+        assertThat(number(bossBoard, "$.opportunity.data.stages[0].mainCurrencyWeightedAmount")).isCloseTo(710.0, within(0.001));
+        assertThat(number(bossBoard, "$.opportunity.data.mainCurrencyExpectedAmount")).isCloseTo(7100.0, within(0.001));
+        assertThat(number(bossBoard, "$.opportunity.data.mainCurrencyWeightedAmount")).isCloseTo(710.0, within(0.001));
+        assertThat(JsonPath.<List<?>>read(bossBoard, "$.opportunity.data.unconvertedCurrencies")).isEmpty();
+        // 订单、回款按单据锁定的汇率折算：2000 × 7.2 = 14400；600 × 7.21 = 4326；应收 14400 − 4326 = 10074
+        assertThat(number(bossBoard, "$.orderPerformance.data.periodApprovedOrders[0].mainCurrencyAmount"))
+                .isCloseTo(14400.0, within(0.001));
+        assertThat(number(bossBoard, "$.orderPerformance.data.mainCurrencyTotalAmount")).isCloseTo(14400.0, within(0.001));
+        assertThat(number(bossBoard, "$.receipt.data.periodApprovedReceipts[0].mainCurrencyAmount"))
+                .isCloseTo(4326.0, within(0.001));
+        assertThat(number(bossBoard, "$.receipt.data.mainCurrencyTotalAmount")).isCloseTo(4326.0, within(0.001));
+        assertThat(number(bossBoard, "$.receivable.data.items[0].mainCurrencyReceivableAmount"))
+                .isCloseTo(10074.0, within(0.001));
+        assertThat(number(bossBoard, "$.receivable.data.mainCurrencyTotalAmount")).isCloseTo(10074.0, within(0.001));
+        // 按业绩归属部门统计：订单没有单独指定业绩归属，按建单人所在部门归集，部门名称由部门接口补齐
+        assertThat(JsonPath.<List<?>>read(bossBoard, "$.orderPerformance.data.deptAmountRanking")).hasSize(1);
+        assertThat((String) JsonPath.read(bossBoard, "$.orderPerformance.data.deptAmountRanking[0].deptId"))
+                .isEqualTo(Long.toString(boardDept));
+        assertThat((String) JsonPath.read(bossBoard, "$.orderPerformance.data.deptAmountRanking[0].deptName"))
+                .isEqualTo("看板事业部");
+        assertThat(number(bossBoard, "$.orderPerformance.data.deptAmountRanking[0].amount"))
+                .isCloseTo(14400.0, within(0.001));
+        // 客户画像：按国家、来源各分布 1 个
+        assertThat((String) JsonPath.read(bossBoard, "$.customer.data.countryDistribution[0].label")).isEqualTo("DE");
+        assertThat((String) JsonPath.read(bossBoard, "$.customer.data.countryDistribution[1].label")).isEqualTo("NL");
+        assertThat((String) JsonPath.read(bossBoard, "$.customer.data.sourceDistribution[0].label")).isEqualTo("EXHIBITION");
+        assertThat((String) JsonPath.read(bossBoard, "$.customer.data.sourceDistribution[1].label")).isEqualTo("INQUIRY");
+        // 跟进完成率：2 个到期计划、完成 1 个 -> 50%
+        assertThat(number(bossBoard, "$.followUpCompletion.data.dueCount")).isEqualTo(2.0);
+        assertThat(number(bossBoard, "$.followUpCompletion.data.doneCount")).isEqualTo(1.0);
+        assertThat(number(bossBoard, "$.followUpCompletion.data.completionRate")).isCloseTo(50.0, within(0.001));
+        // 公海周转：此时还没有退回与领取
+        assertThat(number(bossBoard, "$.poolTurnover.data.recycledCount")).isEqualTo(0.0);
+        assertThat(number(bossBoard, "$.poolTurnover.data.claimedCount")).isEqualTo(0.0);
 
         // 7. 业务员（仅本人范围）：每张卡片都只剩自己负责的记录
         String sales1Board = getDashboard(sales1.token(), rangeStart, rangeEnd);
@@ -3884,6 +3962,15 @@ class CustomerIT {
                 .isEqualTo(Long.toString(sales1.id()));
         assertThat(JsonPath.<List<?>>read(sales1Board, "$.receivable.data.items")).hasSize(1);
         assertThat(number(sales1Board, "$.receivable.data.items[0].receivableAmount")).isCloseTo(1400.0, within(0.001));
+        assertThat(number(sales1Board, "$.receivable.data.items[0].mainCurrencyReceivableAmount"))
+                .isCloseTo(10074.0, within(0.001));
+        // 跟进完成率只看自己的计划：1 个到期、已完成 -> 100%；客户画像只剩自己的客户
+        assertThat(number(sales1Board, "$.inquiry.data.avgFirstReplyWorkingSeconds")).isEqualTo(3600.0);
+        assertThat(number(sales1Board, "$.followUpCompletion.data.dueCount")).isEqualTo(1.0);
+        assertThat(number(sales1Board, "$.followUpCompletion.data.doneCount")).isEqualTo(1.0);
+        assertThat(number(sales1Board, "$.followUpCompletion.data.completionRate")).isEqualTo(100.0);
+        assertThat(JsonPath.<List<?>>read(sales1Board, "$.customer.data.countryDistribution")).hasSize(1);
+        assertThat((String) JsonPath.read(sales1Board, "$.customer.data.countryDistribution[0].label")).isEqualTo("DE");
         assertThat(number(sales1Board, "$.customer.data.newCustomerCount")).isEqualTo(1.0);
 
         String sales2Board = getDashboard(sales2.token(), rangeStart, rangeEnd);
@@ -3897,8 +3984,18 @@ class CustomerIT {
         assertThat(JsonPath.<List<?>>read(sales2Board, "$.receipt.data.receiptAmountRanking")).isEmpty();
         assertThat(JsonPath.<List<?>>read(sales2Board, "$.receivable.data.items")).isEmpty();
         assertThat(number(sales2Board, "$.customer.data.newCustomerCount")).isEqualTo(1.0);
+        // sales2 的计划到期了但没有跟进 -> 0%
+        assertThat(number(sales2Board, "$.followUpCompletion.data.dueCount")).isEqualTo(1.0);
+        assertThat(number(sales2Board, "$.followUpCompletion.data.doneCount")).isEqualTo(0.0);
+        assertThat(number(sales2Board, "$.followUpCompletion.data.completionRate")).isEqualTo(0.0);
+        assertThat((String) JsonPath.read(sales2Board, "$.customer.data.sourceDistribution[0].label")).isEqualTo("INQUIRY");
 
-        // 8. 只有看板入口权限的账号：接口可以访问，但六张卡片全部标记为无权查看且不带数据
+        // 业务主管（本部门及下级范围）：跟进计划按记录人当时的所属部门过滤，能看到整个部门的计划
+        String managerBoard = getDashboard(manager.token(), rangeStart, rangeEnd);
+        assertThat(number(managerBoard, "$.followUpCompletion.data.dueCount")).isEqualTo(2.0);
+        assertThat(number(managerBoard, "$.followUpCompletion.data.doneCount")).isEqualTo(1.0);
+
+        // 8. 只有看板入口权限的账号：接口可以访问，但每张卡片都标记为无权查看且不带数据
         String viewerBoard = getDashboard(viewer.token(), rangeStart, rangeEnd);
         for (String card : cards) {
             assertThat(JsonPath.<Boolean>read(viewerBoard, "$." + card + ".permitted"))
@@ -3911,6 +4008,9 @@ class CustomerIT {
         assertThat(JsonPath.<Boolean>read(merchandiserBoard, "$.orderPerformance.permitted")).isTrue();
         assertThat(JsonPath.<Boolean>read(merchandiserBoard, "$.receipt.permitted")).isFalse();
         assertThat(JsonPath.<Boolean>read(merchandiserBoard, "$.receivable.permitted")).isFalse();
+        // 跟单有跟进查询权限：能看跟进完成率，但只统计本人登记的计划（这里是 0）
+        assertThat(JsonPath.<Boolean>read(merchandiserBoard, "$.followUpCompletion.permitted")).isTrue();
+        assertThat(number(merchandiserBoard, "$.followUpCompletion.data.dueCount")).isEqualTo(0.0);
 
         // 10. 不传时间时默认统计最近 30 天；时间格式不合法或开始时间不早于结束时间时报参数错误
         String defaultBoard = getDashboard(sales1.token(), null, null);
@@ -3927,6 +4027,135 @@ class CustomerIT {
                         .header("Authorization", "Bearer " + sales1.token())
                         .param("startTime", "2026-11-01"))
                 .andExpect(status().isBadRequest());
+
+        // 11. 公海周转按流水的原负责人、领取人结合数据范围过滤：sales2 退回一个客户，sales1 把它领走
+        long recycledCustomer = createCustomerByAdmin("Dashboard Gamma Ltd", sales2.id());
+        mvc.perform(post("/admin-api/customer/pool/put-back")
+                        .header("Authorization", "Bearer " + sales2.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"customerId\":\"%d\",\"reason\":\"看板：客户暂无采购计划\"}".formatted(recycledCustomer)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/admin-api/customer/pool/claim")
+                        .header("Authorization", "Bearer " + sales1.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"customerId\":\"%d\"}".formatted(recycledCustomer)))
+                .andExpect(status().isOk());
+
+        // 老板看全公司：回收 1（手动退回）、领取 1；领取的客户尚未成交
+        String bossPoolBoard = getDashboard(adminToken, rangeStart, rangeEnd);
+        assertThat(number(bossPoolBoard, "$.poolTurnover.data.recycledCount")).isEqualTo(1.0);
+        assertThat(number(bossPoolBoard, "$.poolTurnover.data.putBackCount")).isEqualTo(1.0);
+        assertThat(number(bossPoolBoard, "$.poolTurnover.data.autoRecycledCount")).isEqualTo(0.0);
+        assertThat(number(bossPoolBoard, "$.poolTurnover.data.claimedCount")).isEqualTo(1.0);
+        assertThat(number(bossPoolBoard, "$.poolTurnover.data.claimedThenDealtCount")).isEqualTo(0.0);
+        // 业务员只看自己的：sales1 只有领取，sales2 只有退回
+        String sales1PoolBoard = getDashboard(sales1.token(), rangeStart, rangeEnd);
+        assertThat(number(sales1PoolBoard, "$.poolTurnover.data.recycledCount")).isEqualTo(0.0);
+        assertThat(number(sales1PoolBoard, "$.poolTurnover.data.claimedCount")).isEqualTo(1.0);
+        String sales2PoolBoard = getDashboard(sales2.token(), rangeStart, rangeEnd);
+        assertThat(number(sales2PoolBoard, "$.poolTurnover.data.recycledCount")).isEqualTo(1.0);
+        assertThat(number(sales2PoolBoard, "$.poolTurnover.data.claimedCount")).isEqualTo(0.0);
+        // 业务主管看本部门：退回与领取都能看到
+        String managerPoolBoard = getDashboard(manager.token(), rangeStart, rangeEnd);
+        assertThat(number(managerPoolBoard, "$.poolTurnover.data.recycledCount")).isEqualTo(1.0);
+        assertThat(number(managerPoolBoard, "$.poolTurnover.data.claimedCount")).isEqualTo(1.0);
+    }
+
+    @Test
+    void currencyConfigIsSetOnceAndOnlyBossCanMaintainIt() throws Exception {
+        // 1. 验证 V31 迁移：系统管理下的“币种与汇率”页面与维护按钮，默认只授予 BOSS
+        Integer currencyMenus = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_menu WHERE id IN (125, 126) AND deleted_millis = 0"
+                        + " AND perms IN ('system:currency:query', 'system:currency:update')",
+                Integer.class);
+        assertThat(currencyMenus).isEqualTo(2);
+        Integer currencyGrants = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_role_menu WHERE menu_id IN (125, 126) AND role_id = 1 AND deleted_millis = 0",
+                Integer.class);
+        assertThat(currencyGrants).isEqualTo(2);
+
+        // 币种设置全局只有一份。主币种一旦设置不能修改，这里把它清回未设置状态，保证首次设置的流程不受其他用例影响
+        jdbcTemplate.update("DELETE FROM sys_currency_rate");
+        jdbcTemplate.update("UPDATE sys_currency_config SET main_currency = NULL WHERE id = 1");
+
+        // 2. 非 BOSS 既不能查看也不能维护
+        long deptId = createDept("币种设置事业部", 100L);
+        StaffAccount sales = createStaff("currency_s1", "币种业务员", deptId, List.of(3L));
+        mvc.perform(get("/admin-api/system/currency-config/get")
+                        .header("Authorization", "Bearer " + sales.token()))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/admin-api/system/currency-config/update")
+                        .header("Authorization", "Bearer " + sales.token())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"mainCurrency\":\"USD\"}"))
+                .andExpect(status().isForbidden());
+
+        // 3. 未设置主币种：主币种为空、没有固定汇率；汇率都相对主币种，所以不能先维护汇率
+        String initial = getCurrencyConfig();
+        assertThat((Object) JsonPath.read(initial, "$.mainCurrency")).isNull();
+        assertThat(JsonPath.<List<?>>read(initial, "$.fixedRates")).isEmpty();
+        updateCurrencyConfig("{\"fixedRates\":[{\"currency\":\"USD\",\"rate\":7.1}]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(SystemErrorCodes.CURRENCY_MAIN_REQUIRED.code()));
+
+        // 4. 首次设置：币种大小写不敏感，汇率统一成 6 位小数并按币种排序；再查与看板都读到同一份设置
+        String saved = updateCurrencyConfig(
+                        "{\"mainCurrency\":\"cny\",\"fixedRates\":[{\"currency\":\"USD\",\"rate\":7.1},{\"currency\":\"eur\",\"rate\":7.8}]}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mainCurrency").value("CNY"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<?>>read(saved, "$.fixedRates")).hasSize(2);
+        assertThat((String) JsonPath.read(saved, "$.fixedRates[0].currency")).isEqualTo("EUR");
+        assertThat((String) JsonPath.read(saved, "$.fixedRates[1].currency")).isEqualTo("USD");
+        assertThat(number(saved, "$.fixedRates[1].rate")).isCloseTo(7.1, within(0.000001));
+        String reloaded = getCurrencyConfig();
+        assertThat((String) JsonPath.read(reloaded, "$.mainCurrency")).isEqualTo("CNY");
+        assertThat(number(reloaded, "$.fixedRates[0].rate")).isCloseTo(7.8, within(0.000001));
+        assertThat((String) JsonPath.read(getDashboard(adminToken, null, null), "$.mainCurrency")).isEqualTo("CNY");
+
+        // 5. 主币种不能修改；重复提交同一币种不算修改；固定汇率传了就整体替换
+        updateCurrencyConfig("{\"mainCurrency\":\"USD\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(SystemErrorCodes.CURRENCY_MAIN_ALREADY_SET.code()));
+        updateCurrencyConfig("{\"mainCurrency\":\"CNY\",\"fixedRates\":[{\"currency\":\"USD\",\"rate\":7.200000}]}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mainCurrency").value("CNY"))
+                .andExpect(jsonPath("$.fixedRates.length()").value(1));
+        assertThat(number(getCurrencyConfig(), "$.fixedRates[0].rate")).isCloseTo(7.2, within(0.000001));
+        // 清空后主币种仍然保留
+        updateCurrencyConfig("{\"fixedRates\":[]}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fixedRates.length()").value(0));
+        assertThat((String) JsonPath.read(getCurrencyConfig(), "$.mainCurrency")).isEqualTo("CNY");
+
+        // 6. 校验：汇率不能包含主币种自身；币种须为真实存在的 ISO 4217 代码；同一币种不能重复；汇率必须大于 0
+        updateCurrencyConfig("{\"fixedRates\":[{\"currency\":\"USD\",\"rate\":7.2},{\"currency\":\"CNY\",\"rate\":1}]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(SystemErrorCodes.CURRENCY_RATE_FOR_MAIN.code()));
+        updateCurrencyConfig("{\"fixedRates\":[{\"currency\":\"RMB\",\"rate\":1}]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(SystemErrorCodes.CURRENCY_CODE_INVALID.code()));
+        updateCurrencyConfig("{\"fixedRates\":[{\"currency\":\"USD\",\"rate\":7.2},{\"currency\":\"USD\",\"rate\":7.3}]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(SystemErrorCodes.CURRENCY_RATE_DUPLICATED.code()));
+        updateCurrencyConfig("{\"fixedRates\":[{\"currency\":\"USD\",\"rate\":0}]}")
+                .andExpect(status().isBadRequest());
+        // 校验失败不落库：固定汇率仍是空
+        assertThat(JsonPath.<List<?>>read(getCurrencyConfig(), "$.fixedRates")).isEmpty();
+    }
+
+    private String getCurrencyConfig() throws Exception {
+        return mvc.perform(get("/admin-api/system/currency-config/get")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private ResultActions updateCurrencyConfig(String body) throws Exception {
+        return mvc.perform(put("/admin-api/system/currency-config/update")
+                .header("Authorization", "Bearer " + adminToken)
+                .contentType(APPLICATION_JSON)
+                .content(body));
     }
 
     /** 以指定账号调用基础看板并返回响应 JSON；时间为空时不传该参数。 */
@@ -3945,6 +4174,62 @@ class CustomerIT {
 
     private static double number(String json, String path) {
         return ((Number) JsonPath.read(json, path)).doubleValue();
+    }
+
+    /**
+     * 把企业币种设置整理成主币种 CNY、固定汇率 rateJson 描述的状态。
+     * 主币种只能设置一次：尚未设置时连同汇率一起首次设置，已经设置过时只整体替换汇率。
+     */
+    private void ensureMainCurrencyCnyWithRates(String rateJson) throws Exception {
+        String current = mvc.perform(get("/admin-api/system/currency-config/get")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String mainCurrency = JsonPath.read(current, "$.mainCurrency");
+        assertThat(mainCurrency).as("看板用例要求主币种为 CNY 或尚未设置，实际：%s", mainCurrency).isIn(null, "CNY");
+        mvc.perform(put("/admin-api/system/currency-config/update")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"mainCurrency\":\"CNY\",\"fixedRates\":[%s]}".formatted(rateJson)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mainCurrency").value("CNY"));
+    }
+
+    /** 新建一条跟进记录；followUpTime、nextContactTime 为空时由服务端取当前时刻、不登记下次联系时间。 */
+    private void createDashboardFollowUp(
+            String token, long customerId, String content, String followUpTime, String nextContactTime) throws Exception {
+        String body = """
+                {
+                  "bizType": "customer",
+                  "bizId": "%d",
+                  "followUpWay": "EMAIL",
+                  "content": "%s",
+                  "followUpTime": %s,
+                  "nextContactTime": %s
+                }
+                """.formatted(customerId, content,
+                followUpTime == null ? "null" : "\"" + followUpTime + "\"",
+                nextContactTime == null ? "null" : "\"" + nextContactTime + "\"");
+        mvc.perform(post("/admin-api/activity/follow-up/create")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk());
+    }
+
+    /** 自 from 起（含）第一个周五 20:00（上海时间，对应 UTC 周五 12:00）。 */
+    private static Instant firstFridayEveningFrom(String from) {
+        ZoneId shanghai = ZoneId.of("Asia/Shanghai");
+        ZonedDateTime fridayEvening = Instant.parse(from).atZone(shanghai).toLocalDate()
+                .with(TemporalAdjusters.nextOrSame(DayOfWeek.FRIDAY))
+                .atTime(20, 0)
+                .atZone(shanghai);
+        return fridayEvening.toInstant();
+    }
+
+    /** 把时刻格式化为 UTC 的 DATETIME 字面量；集成库的会话时区固定为 UTC，原样写入即为同一时刻。 */
+    private static String utcDateTime(Instant instant) {
+        return DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC).format(instant);
     }
 
     /** 新建一条手动录入的询盘（归录入人负责），返回询盘 ID。 */
@@ -4146,7 +4431,8 @@ class CustomerIT {
 
     /** 清空会引用客户、产品、商机、报价单、销售订单的业务表，供删除保护用例使用（每个用例自行重建所需数据）。 */
     private void clearReferencingDocuments() {
-        for (String table : List.of("crm_receipt", "crm_receipt_plan", "crm_order_item", "crm_order",
+        for (String table : List.of("crm_customer_owner_record", "crm_customer_claim_log",
+                "crm_receipt", "crm_receipt_plan", "crm_order_item", "crm_order",
                 "crm_quotation_item", "crm_quotation", "crm_opportunity_item", "crm_opportunity",
                 "crm_inquiry", "crm_lead", "crm_follow_up", "crm_activity_task",
                 "crm_product_price_tier", "crm_product", "crm_product_category",

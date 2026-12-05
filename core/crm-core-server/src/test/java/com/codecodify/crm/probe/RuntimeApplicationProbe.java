@@ -102,6 +102,8 @@ import com.codecodify.crm.core.modules.system.api.sensitive.SensitiveFormatter;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.LoginLogMapper;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.TokenPersistenceAdapter;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.UserTokenMapper;
+import com.codecodify.crm.core.modules.system.currency.infrastructure.persistence.CurrencyConfigMapper;
+import com.codecodify.crm.core.modules.system.currency.infrastructure.persistence.CurrencyRateMapper;
 import com.codecodify.crm.core.modules.system.datapermission.application.port.BizMemberPort;
 import com.codecodify.crm.core.modules.system.datapermission.infrastructure.persistence.BizMemberMapper;
 import com.codecodify.crm.core.modules.system.dept.application.port.DeptQueryPort;
@@ -184,6 +186,7 @@ public final class RuntimeApplicationProbe {
                             .equals(Set.of(DeptMapper.class, UserMapper.class, UserTokenMapper.class,
                                     LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class,
                                     RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class,
+                                    CurrencyConfigMapper.class, CurrencyRateMapper.class,
                                     CustomerMapper.class, ContactMapper.class, CustomerBlacklistMapper.class,
                                     CustomerPoolConfigMapper.class, CustomerOwnerRecordMapper.class,
                                     CustomerClaimLogMapper.class, FollowUpMapper.class, ActivityTaskMapper.class,
@@ -494,7 +497,8 @@ public final class RuntimeApplicationProbe {
                         && Arrays.equals(mappers.basePackageClasses(),
                                 new Class<?>[]{DeptMapper.class, UserMapper.class, UserTokenMapper.class,
                                         LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class,
-                                        RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class})
+                                        RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class,
+                                        CurrencyConfigMapper.class, CurrencyRateMapper.class})
                         && mappers.annotationClass() == Mapper.class && mappers.markerInterface() == Class.class,
                 "System Mapper 扫描必须仅锚定各子域持久化包并按 Mapper 注解过滤");
         for (Class<?> type : Set.of(CrmCoreConfiguration.class, SystemModuleConfiguration.class,

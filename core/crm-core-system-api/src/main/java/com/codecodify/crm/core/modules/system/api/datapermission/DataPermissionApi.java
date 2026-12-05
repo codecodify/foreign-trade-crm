@@ -38,4 +38,13 @@ public interface DataPermissionApi {
      * 0 表示负责人，10 表示读写协作成员，20 表示只读协作成员，null 表示无成员身份。
      */
     Integer getMyPermissionLevel(ResourcePermissionContext resource);
+
+    /**
+     * 解析当前登录用户执行指定功能权限时的数据范围，供无法直接按“负责人列、所属部门列”过滤的统计场景使用，
+     * 例如按流水上的原负责人、领取人过滤。结果不含协作成员条件，因为协作成员与具体业务记录相关。
+     * 未登录、待修改初始密码或缺少该功能权限时返回 permitted = false。
+     *
+     * @param permission 功能权限串（如 customer:customer:query）
+     */
+    DataScopeDto resolveDataScope(String permission);
 }

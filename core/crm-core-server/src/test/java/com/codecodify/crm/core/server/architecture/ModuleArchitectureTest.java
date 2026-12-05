@@ -44,7 +44,7 @@ class ModuleArchitectureTest {
             Map.entry("receipt", Set.of("receipt-api", "order-api", "customer-api",
                     "activity-api", "system-api", "common")),
             Map.entry("statistics", Set.of("inquiry-api", "opportunity-api", "order-api", "receipt-api",
-                    "customer-api", "system-api", "common")),
+                    "customer-api", "activity-api", "system-api", "common")),
             Map.entry("composition", Set.of("system", "system-api", "customer", "customer-api",
                     "activity", "activity-api", "product", "product-api", "lead", "lead-api",
                     "inquiry", "inquiry-api", "opportunity", "opportunity-api",

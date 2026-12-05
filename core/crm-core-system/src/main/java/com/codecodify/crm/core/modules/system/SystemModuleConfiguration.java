@@ -3,6 +3,8 @@ package com.codecodify.crm.core.modules.system;
 import com.codecodify.crm.core.modules.system.auth.application.SecurityProperties;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.LoginLogMapper;
 import com.codecodify.crm.core.modules.system.auth.infrastructure.persistence.UserTokenMapper;
+import com.codecodify.crm.core.modules.system.currency.infrastructure.persistence.CurrencyConfigMapper;
+import com.codecodify.crm.core.modules.system.currency.infrastructure.persistence.CurrencyRateMapper;
 import com.codecodify.crm.core.modules.system.datapermission.infrastructure.persistence.BizMemberMapper;
 import com.codecodify.crm.core.modules.system.dept.infrastructure.persistence.DeptMapper;
 import com.codecodify.crm.core.modules.system.role.infrastructure.persistence.MenuMapper;
@@ -32,7 +34,7 @@ import java.time.Clock;
 @MapperScan(basePackageClasses = {DeptMapper.class, UserMapper.class,
         UserTokenMapper.class, LoginLogMapper.class,
         RoleMapper.class, MenuMapper.class, UserRoleMapper.class, RoleMenuMapper.class, RoleDeptMapper.class,
-        BizMemberMapper.class},
+        BizMemberMapper.class, CurrencyConfigMapper.class, CurrencyRateMapper.class},
         annotationClass = Mapper.class)
 @EnableConfigurationProperties({WorkTimeProperties.class, SecurityProperties.class})
 public class SystemModuleConfiguration {

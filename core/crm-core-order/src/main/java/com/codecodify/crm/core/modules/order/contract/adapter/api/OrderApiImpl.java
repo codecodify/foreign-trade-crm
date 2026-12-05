@@ -39,14 +39,20 @@ public class OrderApiImpl implements OrderApi {
         OrderStatisticsView view = orderService.getStatisticsRaw(startTime, endTime, rankingLimit);
         return new OrderStatisticsDto(
                 view.periodApprovedOrders().stream()
-                        .map(item -> new OrderStatisticsDto.CurrencyAmount(item.currency(), item.count(), item.amount()))
+                        .map(item -> new OrderStatisticsDto.CurrencyAmount(
+                                item.currency(), item.count(), item.amount(), item.mainCurrencyAmount()))
                         .toList(),
                 view.outstandingApprovedOrders().stream()
-                        .map(item -> new OrderStatisticsDto.CurrencyAmount(item.currency(), item.count(), item.amount()))
+                        .map(item -> new OrderStatisticsDto.CurrencyAmount(
+                                item.currency(), item.count(), item.amount(), item.mainCurrencyAmount()))
                         .toList(),
                 view.orderAmountRanking().stream()
                         .map(item -> new OrderStatisticsDto.OwnerAmount(
                                 item.ownerUserId(), item.count(), item.mainCurrencyAmount()))
+                        .toList(),
+                view.performanceDeptAmounts().stream()
+                        .map(item -> new OrderStatisticsDto.DeptAmount(
+                                item.deptId(), item.count(), item.mainCurrencyAmount()))
                         .toList());
     }
 

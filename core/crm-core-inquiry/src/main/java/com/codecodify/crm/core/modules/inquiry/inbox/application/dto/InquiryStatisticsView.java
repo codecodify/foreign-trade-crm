@@ -11,9 +11,18 @@ public record InquiryStatisticsView(
         long validCount,
         long convertedCount,
         long repliedCount,
-        BigDecimal avgFirstReplySeconds) {
+        BigDecimal avgFirstReplySeconds,
+        BigDecimal avgFirstReplyWorkingSeconds,
+        long workingTimeSampleCount) {
 
     public static InquiryStatisticsView empty() {
-        return new InquiryStatisticsView(0L, 0L, 0L, 0L, 0L, null);
+        return new InquiryStatisticsView(0L, 0L, 0L, 0L, 0L, null, null, 0L);
+    }
+
+    /** 在自然时间均值的基础上补上按工作作息计算的均值。 */
+    public InquiryStatisticsView withWorkingTimeAverage(BigDecimal avgWorkingSeconds, long sampleCount) {
+        return new InquiryStatisticsView(
+                createdCount, ignoredCount, validCount, convertedCount, repliedCount,
+                avgFirstReplySeconds, avgWorkingSeconds, sampleCount);
     }
 }

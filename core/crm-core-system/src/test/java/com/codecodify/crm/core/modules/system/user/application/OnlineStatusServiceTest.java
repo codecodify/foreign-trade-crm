@@ -144,4 +144,49 @@ class OnlineStatusServiceTest {
         assertThat(service.isInWorkTime(9L, Instant.parse("2026-10-26T10:00:00Z"))).isFalse();
     }
 
+    @Test
+    void workScheduleTakesShiftFromPersonalOverrideOrGlobalDefault() {
+        when(queries.getUser(9L)).thenReturn(Optional.of(view(LocalTime.of(8, 0), 0)));
+        var personal = service.getWorkSchedule(9L);
+        assertThat(personal.start()).isEqualTo(LocalTime.of(8, 0));
+        assertThat(personal.end()).isEqualTo(LocalTime.of(16, 0));
+
+        when(queries.getUser(10L)).thenReturn(Optional.of(new UserView(10L, "sales", "业务员", 100L, null, null,
+                null, null, false, 0, null, Instant.parse("2026-10-25T08:00:00Z"))));
+        var global = service.getWorkSchedule(10L);
+        assertThat(global.start()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(global.end()).isEqualTo(LocalTime.of(18, 0));
+
+        // 工作日与时区始终沿用全局配置，个人覆盖只改班次起止
+        assertThat(personal.workDays()).isEqualTo(global.workDays())
+                .containsExactlyInAnyOrder(java.time.DayOfWeek.values()[0], java.time.DayOfWeek.values()[1],
+                        java.time.DayOfWeek.values()[2], java.time.DayOfWeek.values()[3],
+                        java.time.DayOfWeek.values()[4]);
+        assertThat(personal.zoneId()).isEqualTo(ZoneId.of("Asia/Shanghai"));
+        assertThat(service.getGlobalWorkSchedule()).isEqualTo(global);
+
+        when(queries.getUser(404L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.getWorkSchedule(404L))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(SystemErrorCodes.USER_NOT_FOUND));
+    }
+
+    @Test
+    void workSchedulesBatchSkipsMissingUsersAndEmptyInput() {
+        when(queries.getUsers(java.util.List.of(9L, 10L))).thenReturn(java.util.List.of(
+                view(LocalTime.of(8, 0), 0),
+                new UserView(10L, "sales", "业务员", 100L, null, null,
+                        null, null, false, 1, null, Instant.parse("2026-10-25T08:00:00Z"))));
+
+        var schedules = service.getWorkSchedules(java.util.List.of(9L, 10L));
+
+        // 禁用用户仍返回作息，供历史单据按其班次统计
+        assertThat(schedules).containsOnlyKeys(9L, 10L);
+        assertThat(schedules.get(9L).start()).isEqualTo(LocalTime.of(8, 0));
+        assertThat(schedules.get(10L).start()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(service.getWorkSchedules(null)).isEmpty();
+        assertThat(service.getWorkSchedules(java.util.List.of())).isEmpty();
+        verifyNoInteractions(tokens);
+    }
+
 }

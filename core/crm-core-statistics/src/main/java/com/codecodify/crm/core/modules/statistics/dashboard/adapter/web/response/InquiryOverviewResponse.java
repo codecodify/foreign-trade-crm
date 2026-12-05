@@ -6,6 +6,8 @@ import java.math.BigDecimal;
 
 /**
  * 询盘概览卡片。比率均为百分数（如 62.50 表示 62.50%），分母为 0 时为空。
+ * 平均首次响应时长只统计有效询盘，同时给出工作时间与自然时间两个口径（秒数与小时数）；
+ * 工作时间口径只计各负责人工作日内的班次时间，{@code avgFirstReplySampleCount} 是参与计算的询盘数。
  */
 public record InquiryOverviewResponse(
         long createdCount,
@@ -16,8 +18,11 @@ public record InquiryOverviewResponse(
         long convertedCount,
         BigDecimal conversionRate,
         long repliedCount,
+        BigDecimal avgFirstReplyWorkingSeconds,
+        BigDecimal avgFirstReplyWorkingHours,
         BigDecimal avgFirstReplySeconds,
-        BigDecimal avgFirstReplyHours) {
+        BigDecimal avgFirstReplyHours,
+        long avgFirstReplySampleCount) {
 
     public static InquiryOverviewResponse from(InquiryOverviewView view) {
         return new InquiryOverviewResponse(
@@ -29,7 +34,10 @@ public record InquiryOverviewResponse(
                 view.convertedCount(),
                 view.conversionRate(),
                 view.repliedCount(),
+                view.avgFirstReplyWorkingSeconds(),
+                view.avgFirstReplyWorkingHours(),
                 view.avgFirstReplySeconds(),
-                view.avgFirstReplyHours());
+                view.avgFirstReplyHours(),
+                view.avgFirstReplySampleCount());
     }
 }

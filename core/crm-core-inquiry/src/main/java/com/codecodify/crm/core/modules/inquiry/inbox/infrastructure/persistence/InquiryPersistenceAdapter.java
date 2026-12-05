@@ -3,6 +3,7 @@ package com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryFirstReplyView;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryPageQuery;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryPageView;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryStatisticsView;
@@ -201,7 +202,16 @@ public class InquiryPersistenceAdapter implements InquiryRepository, InquiryQuer
                 row.validCount(),
                 row.convertedCount(),
                 row.repliedCount(),
-                row.avgFirstReplySeconds());
+                row.avgFirstReplySeconds(),
+                null,
+                0L);
+    }
+
+    @Override
+    public List<InquiryFirstReplyView> listFirstReplies(Instant startTime, Instant endTime) {
+        return inquiryMapper.selectFirstReplyRows(startTime, endTime).stream()
+                .map(row -> new InquiryFirstReplyView(row.ownerUserId(), row.createTime(), row.firstReplyAt()))
+                .toList();
     }
 
     @Override

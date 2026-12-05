@@ -243,12 +243,17 @@ public class OrderPersistenceAdapter implements OrderRepository, OrderQueryPort 
                 orderMapper.selectPerformanceRankingRows(startTime, endTime, rankingLimit).stream()
                         .map(row -> new OrderStatisticsView.OwnerAmount(
                                 row.ownerUserId(), row.itemCount(), row.mainCurrencyAmount()))
+                        .toList(),
+                orderMapper.selectDeptAmountRows(startTime, endTime).stream()
+                        .map(row -> new OrderStatisticsView.DeptAmount(
+                                row.deptId(), row.itemCount(), row.mainCurrencyAmount()))
                         .toList());
     }
 
     private static List<OrderStatisticsView.CurrencyAmount> toCurrencyAmounts(List<OrderMapper.CurrencyAmountRow> rows) {
         return rows.stream()
-                .map(row -> new OrderStatisticsView.CurrencyAmount(row.currency(), row.itemCount(), row.amount()))
+                .map(row -> new OrderStatisticsView.CurrencyAmount(
+                        row.currency(), row.itemCount(), row.amount(), row.mainCurrencyAmount()))
                 .toList();
     }
 }

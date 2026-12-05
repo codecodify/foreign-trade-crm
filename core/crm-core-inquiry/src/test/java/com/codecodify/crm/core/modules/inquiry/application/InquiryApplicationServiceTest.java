@@ -5,6 +5,8 @@ import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupMatchDto;
 import com.codecodify.crm.core.modules.inquiry.api.InquiryClassifier;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.InquiryApplicationService;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryCreateCommand;
+import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryFirstReplyView;
+import com.codecodify.crm.core.modules.inquiry.inbox.application.dto.InquiryStatisticsView;
 import com.codecodify.crm.core.modules.inquiry.inbox.application.port.InquiryQueryPort;
 import com.codecodify.crm.core.modules.inquiry.inbox.domain.model.Inquiry;
 import com.codecodify.crm.core.modules.inquiry.inbox.domain.model.InquiryStatus;
@@ -20,6 +22,8 @@ import com.codecodify.crm.core.modules.system.api.dept.DeptDto;
 import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
 import com.codecodify.crm.core.modules.system.api.user.UserApi;
 import com.codecodify.crm.core.modules.system.api.user.UserDto;
+import com.codecodify.crm.core.modules.system.api.user.OnlineStatusApi;
+import com.codecodify.crm.core.modules.system.api.user.WorkSchedule;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -58,6 +62,7 @@ class InquiryApplicationServiceTest {
     private final CurrentUserAccessor currentUserAccessor = mock(CurrentUserAccessor.class);
     private final DataPermissionApi dataPermissionApi = mock(DataPermissionApi.class);
     private final PermissionChecker permissionChecker = mock(PermissionChecker.class);
+    private final OnlineStatusApi onlineStatusApi = mock(OnlineStatusApi.class);
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
     private InquiryApplicationService inquiryService;
@@ -96,7 +101,8 @@ class InquiryApplicationServiceTest {
         serviceCtor.setAccessible(true);
         inquiryService = serviceCtor.newInstance(
                 inquiryRepository, inquiryQueries, classifier, assignmentResolver, authorizer,
-                leadApi, customerApi, productApi, userApi, operatorResolver, writeTransactions, clock);
+                leadApi, customerApi, productApi, userApi, onlineStatusApi,
+                operatorResolver, writeTransactions, clock);
 
         when(userApi.getUser(20L)).thenReturn(Optional.of(
                 new UserDto(20L, "old_owner", "老客业务员", 200L, null, null, 0)));
@@ -175,5 +181,35 @@ class InquiryApplicationServiceTest {
         lockOrder.verify(productApi).lockProducts(List.of(8001L));
         lockOrder.verify(inquiryRepository).create(any(), eq(10L), eq(NOW));
         org.mockito.Mockito.verify(productApi, org.mockito.Mockito.never()).getProduct(org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test
+    void statisticsAverageFirstReplyByEachOwnersWorkingSchedule() {
+        Instant start = Instant.parse("2026-11-01T00:00:00Z");
+        Instant end = Instant.parse("2026-12-01T00:00:00Z");
+        java.time.ZoneId shanghai = java.time.ZoneId.of("Asia/Shanghai");
+        java.util.Set<java.time.DayOfWeek> weekdays =
+                java.util.EnumSet.range(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.FRIDAY);
+        when(inquiryQueries.getStatistics(start, end)).thenReturn(new InquiryStatisticsView(
+                2L, 0L, 2L, 0L, 2L, new java.math.BigDecimal("90000.000"), null, 0L));
+        // 两条询盘都是周五 20:00（上海时间）收到、下周一 10:00 回复
+        Instant created = Instant.parse("2026-11-27T12:00:00Z");
+        Instant replied = Instant.parse("2026-11-30T02:00:00Z");
+        when(inquiryQueries.listFirstReplies(start, end)).thenReturn(java.util.List.of(
+                new InquiryFirstReplyView(20L, created, replied),
+                new InquiryFirstReplyView(null, created, replied)));
+        when(onlineStatusApi.getGlobalWorkSchedule()).thenReturn(
+                new WorkSchedule(weekdays, shanghai, java.time.LocalTime.of(9, 0), java.time.LocalTime.of(18, 0)));
+        // 负责人 20 是晚班 14:00–22:00：周五 20:00–22:00 算 2 小时，周一 10:00 尚未上班
+        when(onlineStatusApi.getWorkSchedules(java.util.Set.of(20L))).thenReturn(java.util.Map.of(20L,
+                new WorkSchedule(weekdays, shanghai, java.time.LocalTime.of(14, 0), java.time.LocalTime.of(22, 0))));
+
+        InquiryStatisticsView view = inquiryService.getStatisticsRaw(start, end);
+
+        // 全局作息（无负责人的一条）：周一 9:00–10:00 算 1 小时；(7200 + 3600) / 2 = 5400 秒
+        assertThat(view.avgFirstReplyWorkingSeconds()).isEqualByComparingTo("5400.000");
+        assertThat(view.workingTimeSampleCount()).isEqualTo(2L);
+        // 自然时间均值原样保留
+        assertThat(view.avgFirstReplySeconds()).isEqualByComparingTo("90000.000");
     }
 }

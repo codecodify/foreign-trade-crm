@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -118,6 +119,68 @@ public interface FollowUpMapper extends BaseMapper<FollowUpPO> {
     long countByOwnerAndTimeRange(@Param("ownerUserId") long ownerUserId,
                                   @Param("startTime") Instant startTime,
                                   @Param("endTime") Instant endTime);
+
+    /**
+     * 供看板统计：指定时间区间内到期的跟进计划数，计划以每条跟进记录登记的下次联系时间计。
+     * 本表不自动做数据权限过滤，范围由应用层解析后传入：deptIds 为 null 表示全部数据，
+     * 否则只统计记录人是本人、或记录人当时所属部门在给定范围内的记录。
+     */
+    @Select("""
+            <script>
+            SELECT COUNT(*)
+            FROM crm_follow_up p
+            WHERE p.deleted_millis = 0
+              AND p.next_contact_time &gt;= #{startTime}
+              AND p.next_contact_time &lt; #{endTime}
+              <if test="deptIds != null">
+              AND (p.owner_user_id = #{currentUserId}
+                <if test="!deptIds.isEmpty()">
+                OR p.dept_id IN
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+                </if>
+              )
+              </if>
+            </script>
+            """)
+    long countDuePlans(@Param("startTime") Instant startTime,
+                       @Param("endTime") Instant endTime,
+                       @Param("currentUserId") long currentUserId,
+                       @Param("deptIds") Collection<Long> deptIds);
+
+    /**
+     * 供看板统计：到期的跟进计划中已完成的数量。计划登记之后、截止 endTime，同一业务对象（biz_type + biz_id）
+     * 又产生了跟进记录即视为完成；范围规则与 {@link #countDuePlans} 一致。
+     */
+    @Select("""
+            <script>
+            SELECT COUNT(*)
+            FROM crm_follow_up p
+            WHERE p.deleted_millis = 0
+              AND p.next_contact_time &gt;= #{startTime}
+              AND p.next_contact_time &lt; #{endTime}
+              <if test="deptIds != null">
+              AND (p.owner_user_id = #{currentUserId}
+                <if test="!deptIds.isEmpty()">
+                OR p.dept_id IN
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+                </if>
+              )
+              </if>
+              AND EXISTS (
+                  SELECT 1
+                  FROM crm_follow_up f
+                  WHERE f.deleted_millis = 0
+                    AND f.biz_type = p.biz_type
+                    AND f.biz_id = p.biz_id
+                    AND f.follow_up_time &gt; p.follow_up_time
+                    AND f.follow_up_time &lt; #{endTime}
+              )
+            </script>
+            """)
+    long countDonePlans(@Param("startTime") Instant startTime,
+                        @Param("endTime") Instant endTime,
+                        @Param("currentUserId") long currentUserId,
+                        @Param("deptIds") Collection<Long> deptIds);
 
     /** 按业务类型与业务记录 ID 查询全部未删除跟进记录（按跟进时间倒序、ID 倒序）。 */
     @Select("""

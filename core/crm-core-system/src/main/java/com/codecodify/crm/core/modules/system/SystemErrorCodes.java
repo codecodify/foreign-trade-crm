@@ -46,7 +46,14 @@ public enum SystemErrorCodes implements ErrorCode {
     MENU_PARENT_NOT_FOUND(1002004013, "父菜单不存在"),
     MENU_HAS_CHILDREN(1002004014, "存在子菜单，无法删除"),
     MENU_PRESET_PROTECTED(1002004015, "预置菜单受保护，不允许删除"),
-    MENU_PARENT_CYCLIC(1002004016, "父菜单不能设置为自身或其子菜单");
+    MENU_PARENT_CYCLIC(1002004016, "父菜单不能设置为自身或其子菜单"),
+
+    CURRENCY_CODE_INVALID(1002005001, "币种须为 3 位大写的 ISO 4217 代码，如 CNY、USD"),
+    CURRENCY_RATE_INVALID(1002005002, "固定汇率必须大于 0，且整数位不超过 12 位"),
+    CURRENCY_RATE_DUPLICATED(1002005003, "同一币种只能设置一个固定汇率"),
+    CURRENCY_MAIN_ALREADY_SET(1002005004, "主币种已设置，不能修改"),
+    CURRENCY_RATE_FOR_MAIN(1002005005, "固定汇率不能包含主币种自身"),
+    CURRENCY_MAIN_REQUIRED(1002005006, "请先设置主币种，再维护固定汇率");
 
     private final int code;
     private final String message;
