@@ -1,19 +1,25 @@
 import {
   Bell,
+  Briefcase,
   Building2,
   CheckSquare,
   Coins,
   Contact,
+  FileSpreadsheet,
   FolderKanban,
+  FolderTree,
+  Inbox,
   KeyRound,
   LayoutDashboard,
   ListChecks,
   Menu as MenuIcon,
   MessageSquareText,
+  Package,
   ScrollText,
   Settings2,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Users,
   Waves,
   type LucideIcon,
@@ -30,7 +36,7 @@ export interface NavItem {
 }
 
 export interface NavGroup {
-  id: 'workspace' | 'customer' | 'activity' | 'trade' | 'system';
+  id: 'workspace' | 'customer' | 'activity' | 'product' | 'trade' | 'system';
   label: string;
   items: NavItem[];
 }
@@ -113,6 +119,60 @@ const CORE_NAV_GROUPS: NavGroup[] = [
         path: '/activity/follow-up',
         icon: MessageSquareText,
         permission: 'activity:follow-up:query',
+      },
+    ],
+  },
+  {
+    id: 'product',
+    label: '产品管理',
+    items: [
+      {
+        id: 'product-category',
+        label: '产品分类',
+        path: '/product/category',
+        icon: FolderTree,
+        permission: 'product:category:query',
+      },
+      {
+        id: 'product-catalog',
+        label: '产品档案',
+        path: '/product/catalog',
+        icon: Package,
+        permission: 'product:product:query',
+      },
+    ],
+  },
+  {
+    id: 'trade',
+    label: '获客与售前',
+    items: [
+      {
+        id: 'trade-inquiry',
+        label: '询盘收件箱',
+        path: '/inquiry',
+        icon: Inbox,
+        permission: 'inquiry:inquiry:query',
+      },
+      {
+        id: 'trade-lead',
+        label: '线索管理',
+        path: '/lead',
+        icon: Sparkles,
+        permission: 'lead:lead:query',
+      },
+      {
+        id: 'trade-opportunity',
+        label: '商机管理',
+        path: '/opportunity',
+        icon: Briefcase,
+        permission: 'opportunity:opportunity:query',
+      },
+      {
+        id: 'trade-quotation',
+        label: '报价与形式发票',
+        path: '/quotation',
+        icon: FileSpreadsheet,
+        permission: 'quotation:quotation:query',
       },
     ],
   },

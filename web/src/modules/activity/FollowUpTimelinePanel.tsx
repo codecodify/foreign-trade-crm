@@ -81,7 +81,7 @@ const followUpSchema = z
 type FollowUpFormValues = z.infer<typeof followUpSchema>;
 
 interface FollowUpTimelinePanelProps {
-  customerId: string;
+  customerId?: string | null;
   customerName?: string;
   readOnly?: boolean;
   bizType?: string;
@@ -114,26 +114,27 @@ export function FollowUpTimelinePanel({
   > | null>(null);
   const [deleting, setDeleting] = useState<FollowUpItem | null>(null);
 
-  const effectiveBizId = bizId ?? customerId;
+  const effectiveBizId = bizId ?? customerId ?? '';
+  const hasTarget = Boolean(customerId || (bizType && effectiveBizId));
 
   const { data: followUpPage, isLoading } = useQuery({
-    queryKey: ['activity', 'follow-up', 'page', customerId, bizType, effectiveBizId, pageNo, wayFilter, keyword],
+    queryKey: ['activity', 'follow-up', 'page', customerId ?? null, bizType, effectiveBizId, pageNo, wayFilter, keyword],
     queryFn: () =>
       activityApi.pageFollowUps({
         pageNo,
         pageSize: 10,
-        customerId,
+        customerId: customerId ?? undefined,
         bizType: bizType !== 'customer' ? bizType : undefined,
         bizId: bizType !== 'customer' ? effectiveBizId : undefined,
         followUpWay: wayFilter === 'ALL' ? undefined : wayFilter,
         keyword: keyword.trim() || undefined,
       }),
-    enabled: Boolean(customerId),
+    enabled: hasTarget,
   });
 
   const { data: contacts = [] } = useQuery({
     queryKey: ['customer', 'contacts', customerId],
-    queryFn: () => customerApi.listContactsByCustomer(customerId),
+    queryFn: () => customerApi.listContactsByCustomer(customerId!),
     enabled: Boolean(customerId) && dialogOpen,
   });
 
@@ -155,6 +156,8 @@ export function FollowUpTimelinePanel({
     void queryClient.invalidateQueries({ queryKey: ['activity', 'task'] });
     void queryClient.invalidateQueries({ queryKey: ['activity', 'reminder'] });
     void queryClient.invalidateQueries({ queryKey: ['customer'] });
+    void queryClient.invalidateQueries({ queryKey: ['lead'] });
+    void queryClient.invalidateQueries({ queryKey: ['opportunity'] });
     void queryClient.invalidateQueries({ queryKey: ['workspace'] });
   };
 
@@ -163,8 +166,8 @@ export function FollowUpTimelinePanel({
       activityApi.createFollowUp({
         bizType,
         bizId: effectiveBizId,
-        customerId,
-        contactId: vals.contactId || undefined,
+        customerId: customerId ?? undefined,
+        contactId: customerId && vals.contactId ? vals.contactId : undefined,
         followUpWay: vals.followUpWay,
         content: vals.content,
         followUpTime: toUtcIso(vals.followUpTime),
@@ -173,7 +176,11 @@ export function FollowUpTimelinePanel({
         nextTaskTitle: vals.createNextTask ? vals.nextTaskTitle?.trim() || undefined : undefined,
       }),
     onSuccess: () => {
-      toast.success('跟进记录已保存，客户最近联系时间已同步更新');
+      toast.success(
+        customerId
+          ? '跟进记录已保存，客户最近联系时间已同步更新'
+          : '跟进记录已保存',
+      );
       setDialogOpen(false);
       invalidateAll();
     },
@@ -436,7 +443,7 @@ export function FollowUpTimelinePanel({
           </DialogHeader>
 
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 px-5 py-4">
-            <div className="grid grid-cols-2 gap-3">
+            <div className={customerId ? 'grid grid-cols-2 gap-3' : 'space-y-4'}>
               <div className="space-y-1.5">
                 <Label>跟进方式 *</Label>
                 <Controller
@@ -459,32 +466,34 @@ export function FollowUpTimelinePanel({
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <Label>沟通联系人</Label>
-                <Controller
-                  control={form.control}
-                  name="contactId"
-                  render={({ field }) => (
-                    <Select
-                      value={field.value ?? '__NONE__'}
-                      onValueChange={(v) => field.onChange(v === '__NONE__' ? null : v)}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="不指定联系人" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__NONE__">不指定联系人</SelectItem>
-                        {contacts.map((c) => (
-                          <SelectItem key={c.id} value={c.id}>
-                            {c.name}
-                            {c.primaryContact ? '（主联系人）' : ''}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </div>
+              {customerId && (
+                <div className="space-y-1.5">
+                  <Label>沟通联系人</Label>
+                  <Controller
+                    control={form.control}
+                    name="contactId"
+                    render={({ field }) => (
+                      <Select
+                        value={field.value ?? '__NONE__'}
+                        onValueChange={(v) => field.onChange(v === '__NONE__' ? null : v)}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="不指定联系人" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__NONE__">不指定联系人</SelectItem>
+                          {contacts.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              {c.name}
+                              {c.primaryContact ? '（主联系人）' : ''}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </div>
+              )}
             </div>
 
             <div className="space-y-1.5">

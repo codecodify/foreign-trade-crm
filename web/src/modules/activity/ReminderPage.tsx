@@ -67,6 +67,18 @@ export function ReminderPage() {
   };
 
   const handleJump = (item: ReminderItem) => {
+    if (item.reminderType === 'INQUIRY_SLA_WARNING' && item.bizId) {
+      navigate(`/inquiry?inquiryId=${item.bizId}`);
+      return;
+    }
+    if (item.reminderType === 'OPPORTUNITY_STAGNANT' && item.bizId) {
+      navigate(`/opportunity?opportunityId=${item.bizId}`);
+      return;
+    }
+    if (item.reminderType === 'QUOTATION_EXPIRING' && item.bizId) {
+      navigate(`/quotation?quotationId=${item.bizId}`);
+      return;
+    }
     if (item.customerId) {
       navigate(`/customer/profile?customerId=${item.customerId}`);
       return;

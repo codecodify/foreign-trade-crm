@@ -33,6 +33,12 @@ import { ContactPage } from '@/modules/customer/ContactPage';
 import { CustomerProfilePage } from '@/modules/customer/CustomerProfilePage';
 import { PoolConfigPage } from '@/modules/customer/PoolConfigPage';
 import { PoolPage } from '@/modules/customer/PoolPage';
+import { InquiryInboxPage } from '@/modules/inquiry/InquiryInboxPage';
+import { LeadPage } from '@/modules/lead/LeadPage';
+import { OpportunityPage } from '@/modules/opportunity/OpportunityPage';
+import { ProductCatalogPage } from '@/modules/product/ProductCatalogPage';
+import { ProductCategoryPage } from '@/modules/product/ProductCategoryPage';
+import { QuotationPage } from '@/modules/quotation/QuotationPage';
 import { CurrencyPage } from '@/modules/system/CurrencyPage';
 import { DeptPage } from '@/modules/system/DeptPage';
 import { LoginLogPage } from '@/modules/system/LoginLogPage';
@@ -230,6 +236,54 @@ function AppRoutes() {
             element={
               <RoutePermissionGuard permission="system:currency:query">
                 <CurrencyPage />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="/product/category"
+            element={
+              <RoutePermissionGuard permission="product:category:query">
+                <ProductCategoryPage />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="/product/catalog"
+            element={
+              <RoutePermissionGuard permission="product:product:query">
+                <ProductCatalogPage />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="/inquiry"
+            element={
+              <RoutePermissionGuard permission="inquiry:inquiry:query">
+                <InquiryInboxPage />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="/lead"
+            element={
+              <RoutePermissionGuard permission="lead:lead:query">
+                <LeadPage />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="/opportunity"
+            element={
+              <RoutePermissionGuard permission="opportunity:opportunity:query">
+                <OpportunityPage />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="/quotation"
+            element={
+              <RoutePermissionGuard permission="quotation:quotation:query">
+                <QuotationPage />
               </RoutePermissionGuard>
             }
           />

@@ -142,7 +142,7 @@ export function AppShell() {
     userInfo?.roleCodes.map(formatRoleLabel).join(' · ') || '成员';
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
+    <div className="no-print flex min-h-screen bg-background text-foreground">
       {/* 左侧暖砂侧边栏 */}
       <aside
         className={cn(
