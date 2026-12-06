@@ -9,12 +9,14 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { CsvImportDialog } from '@/components/common/CsvImportDialog';
 import { DataTable } from '@/components/common/DataTable';
 import { FilterBar } from '@/components/common/FilterBar';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -84,6 +86,9 @@ export function ProductCatalogPage() {
   const canUpdate = hasPermission(perms, 'product:product:update');
   const canDelete = hasPermission(perms, 'product:product:delete');
   const canViewCost = hasPermission(perms, 'product:price:view-cost');
+  const canImport = hasPermission(perms, 'product:product:import');
+
+  const [importOpen, setImportOpen] = useState(false);
 
   const [pageNo, setPageNo] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -531,12 +536,20 @@ export function ProductCatalogPage() {
         title="产品档案"
         description="外贸产品主数据、中英文品名与 HS Code、数量阶梯定价及报价底价试算（底价/成本价按角色权限隔离）"
         actions={
-          canCreate && (
-            <Button onClick={openCreate}>
-              <Plus className="h-4 w-4" />
-              新建产品
-            </Button>
-          )
+          <div className="flex items-center gap-2">
+            {canImport && (
+              <Button variant="outline" onClick={() => setImportOpen(true)}>
+                <Upload className="h-4 w-4" />
+                批量导入
+              </Button>
+            )}
+            {canCreate && (
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" />
+                新建产品
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -927,7 +940,7 @@ export function ProductCatalogPage() {
               配置数量阶梯定价 · {tierTarget?.sku}
             </DialogTitle>
             <DialogDescription>
-              阶梯区间不可重叠；最高一档上限留空表示无限量，保存后全量覆盖当前产品阶梯价。
+              阶梯区间不可重叠；最高一档上限留空表示无限量，保存后会替换当前产品的全部阶梯价。
             </DialogDescription>
           </DialogHeader>
 
@@ -1129,13 +1142,32 @@ export function ProductCatalogPage() {
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="确认删除产品"
-        description={`确定要逻辑删除产品「${deleting?.sku} · ${deleting?.name}」吗？已被商机或报价单引用的产品无法删除。`}
+        description={`确定要删除产品「${deleting?.sku} · ${deleting?.name}」吗？已被商机或报价单引用的产品无法删除。`}
         confirmLabel="确认删除"
         destructive
         loading={deleteMutation.isPending}
         onConfirm={() => {
           if (deleting) deleteMutation.mutate(deleting.id);
         }}
+      />
+
+      <CsvImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="批量导入产品档案"
+        description="按 SKU 查重、自动匹配已启用产品分类名称或编码；无底价查看权限的用户仅可导入基准报价"
+        templateUrl="/admin-api/product/import/template"
+        templateFilename="product-import-template.csv"
+        previewUrl="/admin-api/product/import/preview"
+        commitUrl="/admin-api/product/import/commit"
+        columns={[
+          { key: 'sku', label: 'SKU' },
+          { key: 'name', label: '产品中文名' },
+          { key: 'categoryName', label: '产品分类' },
+          { key: 'currency', label: '币种' },
+          { key: 'basePrice', label: '基准销售价' },
+        ]}
+        onImported={invalidateProducts}
       />
     </div>
   );

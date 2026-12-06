@@ -35,6 +35,7 @@ import { PoolConfigPage } from '@/modules/customer/PoolConfigPage';
 import { PoolPage } from '@/modules/customer/PoolPage';
 import { InquiryInboxPage } from '@/modules/inquiry/InquiryInboxPage';
 import { LeadPage } from '@/modules/lead/LeadPage';
+import { MailPage } from '@/modules/mail/MailPage';
 import { OpportunityPage } from '@/modules/opportunity/OpportunityPage';
 import { OrderPage } from '@/modules/order/OrderPage';
 import { ProductCatalogPage } from '@/modules/product/ProductCatalogPage';
@@ -43,6 +44,7 @@ import { QuotationPage } from '@/modules/quotation/QuotationPage';
 import { ReceiptPage } from '@/modules/receipt/ReceiptPage';
 import { ReceiptPlanPage } from '@/modules/receipt/ReceiptPlanPage';
 import { StatisticsDashboardPage } from '@/modules/statistics/StatisticsDashboardPage';
+import { CompanyProfilePage } from '@/modules/system/CompanyProfilePage';
 import { CurrencyPage } from '@/modules/system/CurrencyPage';
 import { DeptPage } from '@/modules/system/DeptPage';
 import { LoginLogPage } from '@/modules/system/LoginLogPage';
@@ -244,6 +246,14 @@ function AppRoutes() {
             }
           />
           <Route
+            path="/system/company"
+            element={
+              <RoutePermissionGuard permission="system:company:query">
+                <CompanyProfilePage />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
             path="/product/category"
             element={
               <RoutePermissionGuard permission="product:category:query">
@@ -288,6 +298,14 @@ function AppRoutes() {
             element={
               <RoutePermissionGuard permission="quotation:quotation:query">
                 <QuotationPage />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="/mail"
+            element={
+              <RoutePermissionGuard permission="mail:account:query">
+                <MailPage />
               </RoutePermissionGuard>
             }
           />

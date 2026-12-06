@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
+  ArrowRightLeft,
   Copy,
   KeyRound,
   LogOut,
@@ -67,6 +68,7 @@ import { flattenTree } from '@/core/utils/tree';
 import { cn } from '@/lib/utils';
 import { systemApi } from './api';
 import type { UserItem } from './types';
+import { UserHandoverDialog } from './UserHandoverDialog';
 
 const userSchema = z
   .object({
@@ -113,6 +115,7 @@ export function UserPage() {
   const canUpdate = hasPermission(perms, 'system:user:update');
   const canDelete = hasPermission(perms, 'system:user:delete');
   const canRevoke = hasPermission(perms, 'system:user:delete-token');
+  const canHandover = hasPermission(perms, 'system:user:handover');
   const canAssignRoles = hasBossPermission(
     roles,
     perms,
@@ -134,6 +137,7 @@ export function UserPage() {
   } | null>(null);
   const [deleting, setDeleting] = useState<UserItem | null>(null);
   const [revokingUser, setRevokingUser] = useState<UserItem | null>(null);
+  const [handoverTarget, setHandoverTarget] = useState<UserItem | null>(null);
 
   // 分配角色状态
   const [roleDialogUser, setRoleDialogUser] = useState<UserItem | null>(null);
@@ -439,7 +443,7 @@ export function UserPage() {
       header: () => <div className="text-right">操作</div>,
       cell: ({ row }) => {
         const u = row.original;
-        const hasMore = canUpdate || canRevoke || canDelete;
+        const hasMore = canUpdate || canRevoke || canHandover || canDelete;
         return (
           <div className="flex items-center justify-end gap-1 whitespace-nowrap">
             {canUpdate && (
@@ -489,6 +493,12 @@ export function UserPage() {
                     <DropdownMenuItem onClick={() => setRevokingUser(u)}>
                       <LogOut className="h-4 w-4 text-foreground-muted" />
                       强制下线
+                    </DropdownMenuItem>
+                  )}
+                  {canHandover && (
+                    <DropdownMenuItem onClick={() => setHandoverTarget(u)}>
+                      <ArrowRightLeft className="h-4 w-4 text-primary-text" />
+                      离职交接
                     </DropdownMenuItem>
                   )}
                   {canDelete && (
@@ -878,6 +888,14 @@ export function UserPage() {
         onConfirm={() => {
           if (deleting) deleteMutation.mutate(deleting.id);
         }}
+      />
+
+      <UserHandoverDialog
+        user={handoverTarget}
+        onOpenChange={(open) => {
+          if (!open) setHandoverTarget(null);
+        }}
+        onHandoverCompleted={invalidateUsers}
       />
     </div>
   );

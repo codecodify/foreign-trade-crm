@@ -73,7 +73,7 @@ const followUpSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['nextContactTime'],
-        message: '勾选自动派生待办时必须填写下次联系时间',
+        message: '勾选自动创建待办时必须填写下次联系时间',
       });
     }
   });

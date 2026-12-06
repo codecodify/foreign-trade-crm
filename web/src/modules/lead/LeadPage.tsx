@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Sparkles,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -20,6 +21,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { CsvImportDialog } from '@/components/common/CsvImportDialog';
 import { DataTable } from '@/components/common/DataTable';
 import { DetailDrawer } from '@/components/common/DetailDrawer';
 import { FilterBar } from '@/components/common/FilterBar';
@@ -101,6 +103,9 @@ export function LeadPage() {
   const canDisqualify = hasPermission(perms, 'lead:lead:disqualify');
   const canReopen = hasPermission(perms, 'lead:lead:reopen');
   const canTransfer = hasPermission(perms, 'lead:lead:transfer');
+  const canImport = hasPermission(perms, 'lead:lead:import');
+
+  const [importOpen, setImportOpen] = useState(false);
 
   const [statusTab, setStatusTab] = useState('ALL');
   const [pageNo, setPageNo] = useState(1);
@@ -509,12 +514,20 @@ export function LeadPage() {
         title="线索管理"
         description="管理初筛后的潜在外贸客户；写首条跟进自动变为「跟进中」，查重后可一键转为正式客户并迁移历史跟进"
         actions={
-          canCreate && (
-            <Button onClick={openCreate}>
-              <Plus className="h-4 w-4" />
-              新建线索
-            </Button>
-          )
+          <div className="flex items-center gap-2">
+            {canImport && (
+              <Button variant="outline" onClick={() => setImportOpen(true)}>
+                <Upload className="h-4 w-4" />
+                批量导入
+              </Button>
+            )}
+            {canCreate && (
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" />
+                新建线索
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -1055,13 +1068,32 @@ export function LeadPage() {
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="确认删除线索"
-        description={`确定要逻辑删除线索「${deleting?.name}」吗？`}
+        description={`确定要删除线索「${deleting?.name}」吗？`}
         confirmLabel="确认删除"
         destructive
         loading={deleteMutation.isPending}
         onConfirm={() => {
           if (deleting) deleteMutation.mutate(deleting.id);
         }}
+      />
+
+      <CsvImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="批量导入外贸线索"
+        description="适合批量导入展会名片、海关线索或表单名单；若命中系统已有客户会给出温和查重提示，默认不阻断线索入库"
+        templateUrl="/admin-api/lead/import/template"
+        templateFilename="lead-import-template.csv"
+        previewUrl="/admin-api/lead/import/preview"
+        commitUrl="/admin-api/lead/import/commit"
+        columns={[
+          { key: 'name', label: '公司/线索名' },
+          { key: 'contactName', label: '联系人' },
+          { key: 'contactEmail', label: '邮箱' },
+          { key: 'countryCode', label: '国家' },
+          { key: 'source', label: '来源' },
+        ]}
+        onImported={invalidateAll}
       />
     </div>
   );

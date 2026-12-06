@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   Trash2,
   Unlock,
+  Upload,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -22,6 +23,7 @@ import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { CsvImportDialog } from '@/components/common/CsvImportDialog';
 import { DataTable } from '@/components/common/DataTable';
 import { FilterBar } from '@/components/common/FilterBar';
 import { MaskedValue } from '@/components/common/MaskedValue';
@@ -107,6 +109,9 @@ export function CustomerProfilePage() {
   const canTransfer = hasPermission(perms, 'customer:customer:transfer');
   const canMerge = hasPermission(perms, 'customer:customer:merge');
   const canExport = hasPermission(perms, 'customer:customer:export');
+  const canImport = hasPermission(perms, 'customer:customer:import');
+
+  const [importOpen, setImportOpen] = useState(false);
 
   const [sceneType, setSceneType] = useState('ALL');
   const [expiringOnly, setExpiringOnly] = useState(
@@ -648,6 +653,12 @@ export function CustomerProfilePage() {
               <Button variant="outline" onClick={() => void handleExport()}>
                 <Download className="h-4 w-4" />
                 导出 CSV
+              </Button>
+            )}
+            {canImport && (
+              <Button variant="outline" onClick={() => setImportOpen(true)}>
+                <Upload className="h-4 w-4" />
+                批量导入
               </Button>
             )}
             {canCreate && (
@@ -1225,7 +1236,7 @@ export function CustomerProfilePage() {
               合并重复客户（不可逆）
             </DialogTitle>
             <DialogDescription>
-              将「被合并源客户」的全部联系人、跟进、待办、商机、报价、订单与回款记录归并到「保留主客户」并逻辑删除源客户。
+              将「被合并源客户」的全部联系人、跟进、待办、商机、报价、订单与回款记录归并到「保留主客户」并删除源客户。
             </DialogDescription>
           </DialogHeader>
 
@@ -1306,13 +1317,32 @@ export function CustomerProfilePage() {
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="确认删除客户"
-        description={`确定要逻辑删除客户「${deleting?.name}」吗？若名下仍有联系人、商机或订单将被系统拒绝。`}
+        description={`确定要删除客户「${deleting?.name}」吗？若名下仍有联系人、商机或订单将被系统拒绝。`}
         confirmLabel="确认删除"
         destructive
         loading={deleteMutation.isPending}
         onConfirm={() => {
           if (deleting) deleteMutation.mutate(deleting.id);
         }}
+      />
+
+      <CsvImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="批量导入客户与主联系人"
+        description="支持按 CSV 批量导入私海客户与首位主联系人，提交前自动进行黑名单拦截、全公司查重与私海名额提示"
+        templateUrl="/admin-api/customer/import/template"
+        templateFilename="customer-import-template.csv"
+        previewUrl="/admin-api/customer/import/preview"
+        commitUrl="/admin-api/customer/import/commit"
+        columns={[
+          { key: 'name', label: '客户名称' },
+          { key: 'countryCode', label: '国家' },
+          { key: 'level', label: '等级' },
+          { key: 'contactName', label: '主联系人' },
+          { key: 'contactEmail', label: '邮箱' },
+        ]}
+        onImported={invalidateAll}
       />
     </div>
   );

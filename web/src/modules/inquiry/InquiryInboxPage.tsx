@@ -18,6 +18,7 @@ import {
   Trash2,
   Unlink,
   UserCheck,
+  Webhook,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -64,7 +65,12 @@ import {
 } from '@/core/utils/format';
 import { cn } from '@/lib/utils';
 import { customerApi } from '@/modules/customer/api';
+import { BizAttachmentPanel } from '@/modules/infra/BizAttachmentPanel';
+import { MailComposeDialog } from '@/modules/mail/MailComposeDialog';
+import { MailMessageViewer } from '@/modules/mail/MailMessageViewer';
+import { mailApi, type MailMessageItem } from '@/modules/mail/mailApi';
 import { productApi } from '@/modules/product/api';
+import { WebhookChannelDialog } from './WebhookChannelDialog';
 import { inquiryApi } from './api';
 import {
   INQUIRY_GRADES,
@@ -141,6 +147,9 @@ export function InquiryInboxPage() {
   const canIgnore = hasPermission(perms, 'inquiry:inquiry:ignore');
   const canRestore = hasPermission(perms, 'inquiry:inquiry:restore');
   const canDelete = hasPermission(perms, 'inquiry:inquiry:delete');
+  const canManageWebhook = hasPermission(perms, 'inquiry:webhook:manage');
+  const canQueryMail = hasPermission(perms, 'mail:message:query');
+  const canSendMail = hasPermission(perms, 'mail:message:send');
 
   const [tab, setTab] = useState('ALL');
   const [pageNo, setPageNo] = useState(1);
@@ -162,6 +171,9 @@ export function InquiryInboxPage() {
   const [linkCustomerId, setLinkCustomerId] = useState('');
   const [ignoreOpen, setIgnoreOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [webhookOpen, setWebhookOpen] = useState(false);
+  const [mailComposeOpen, setMailComposeOpen] = useState(false);
+  const [expandedMail, setExpandedMail] = useState<MailMessageItem | null>(null);
 
   const pendingPool = tab === 'POOL';
   const statusParam =
@@ -208,10 +220,16 @@ export function InquiryInboxPage() {
     enabled: Boolean(selectedId),
   });
 
+  const { data: inquiryMails = [] } = useQuery({
+    queryKey: ['mail', 'by-inquiry', selectedId],
+    queryFn: () => mailApi.listMessagesByInquiry(selectedId!),
+    enabled: Boolean(selectedId) && canQueryMail,
+  });
+
   const { data: categoryTree = [] } = useQuery({
     queryKey: ['product', 'category', 'tree', 'ALL'],
     queryFn: () => productApi.getCategoryTree(),
-    enabled: createOpen || Boolean(selectedId),
+    enabled: createOpen || webhookOpen || Boolean(selectedId),
   });
 
   const { data: productOptions } = useQuery({
@@ -342,7 +360,7 @@ export function InquiryInboxPage() {
         customerId: linkCustomerId,
       }),
     onSuccess: () => {
-      toast.success('已关联到老客户档案并推进跟进时间');
+      toast.success('已关联到老客户档案并更新最近跟进时间');
       setLinkOpen(false);
       setLinkCustomerId('');
       invalidateAll();
@@ -396,32 +414,40 @@ export function InquiryInboxPage() {
         title="询盘收件箱"
         description="集中处理独立站、企业邮箱、平台及手动录入的客户询盘，支持分级、老客/产品线自动分配、抢单池及 24h 首响提醒"
         actions={
-          canCreate && (
-            <Button
-              onClick={() => {
-                form.reset({
-                  source: 'MANUAL',
-                  subject: '',
-                  content: '',
-                  companyName: '',
-                  contactName: '',
-                  email: '',
-                  mobile: '',
-                  whatsapp: '',
-                  website: '',
-                  countryCode: '',
-                  productId: null,
-                  productCategoryId: null,
-                  expectedQuantity: '',
-                  ownerUserId: null,
-                });
-                setCreateOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" />
-              录入询盘
-            </Button>
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            {canManageWebhook && (
+              <Button variant="outline" onClick={() => setWebhookOpen(true)}>
+                <Webhook className="h-4 w-4" />
+                独立站 Webhook
+              </Button>
+            )}
+            {canCreate && (
+              <Button
+                onClick={() => {
+                  form.reset({
+                    source: 'MANUAL',
+                    subject: '',
+                    content: '',
+                    companyName: '',
+                    contactName: '',
+                    email: '',
+                    mobile: '',
+                    whatsapp: '',
+                    website: '',
+                    countryCode: '',
+                    productId: null,
+                    productCategoryId: null,
+                    expectedQuantity: '',
+                    ownerUserId: null,
+                  });
+                  setCreateOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                录入询盘
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -718,6 +744,19 @@ export function InquiryInboxPage() {
                       </Button>
                     )}
 
+                  {canSendMail &&
+                    selectedDetail.email &&
+                    selectedDetail.status !== 6 && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setMailComposeOpen(true)}
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                        邮件回复
+                      </Button>
+                    )}
+
                   {canConvert &&
                     (selectedDetail.status === 3 || selectedDetail.status === 4) && (
                       <>
@@ -892,6 +931,50 @@ export function InquiryInboxPage() {
                   {selectedDetail.content}
                 </p>
               </div>
+
+              <BizAttachmentPanel
+                bizType="inquiry"
+                bizId={selectedDetail.id}
+                canUpload={canReply || canCreate}
+                canDelete={canReply || canDelete}
+              />
+
+              {canQueryMail && inquiryMails.length > 0 && (
+                <div className="rounded-xl border border-border p-4 space-y-3">
+                  <div className="text-xs font-semibold text-foreground">
+                    关联往来邮件（{inquiryMails.length}）
+                  </div>
+                  {expandedMail && expandedMail.inquiryId === selectedDetail.id && (
+                    <div className="rounded-xl border border-primary/30 bg-surface-subtle/20 p-3">
+                      <MailMessageViewer message={expandedMail} compact />
+                    </div>
+                  )}
+                  <div className="space-y-2">
+                    {inquiryMails.map((mail) => (
+                      <button
+                        key={mail.id}
+                        type="button"
+                        onClick={() =>
+                          setExpandedMail(expandedMail?.id === mail.id ? null : mail)
+                        }
+                        className="w-full rounded-lg border border-border px-3 py-2 text-left text-xs hover:bg-surface-subtle/50 cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-foreground truncate">
+                            {mail.subject}
+                          </span>
+                          <span className="tabular-nums text-foreground-subtle shrink-0">
+                            {formatDateTime(mail.sentAt)}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-foreground-muted truncate">
+                          {mail.fromAddress} → {mail.toAddresses}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Pro 版 AI 辅助扩展插槽 */}
               {aiSlots.map((Slot, idx) => (
@@ -1178,7 +1261,7 @@ export function InquiryInboxPage() {
           <DialogHeader>
             <DialogTitle>关联到已有私海客户</DialogTitle>
             <DialogDescription>
-              老客新询盘可直接关联到已有私海客户档案，同事务推进该客户最近跟进时间。
+              老客新询盘可直接关联到已有私海客户档案，并同步更新该客户最近跟进时间。
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 px-5 py-4">
@@ -1231,7 +1314,7 @@ export function InquiryInboxPage() {
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title="确认删除询盘"
-        description={`确定要逻辑删除询盘「${selectedDetail?.subject}」吗？`}
+        description={`确定要删除询盘「${selectedDetail?.subject}」吗？`}
         confirmLabel="确认删除"
         destructive
         loading={deleteMutation.isPending}
@@ -1239,6 +1322,38 @@ export function InquiryInboxPage() {
           if (selectedDetail) deleteMutation.mutate(selectedDetail.id);
         }}
       />
+
+      <WebhookChannelDialog
+        open={webhookOpen}
+        onOpenChange={setWebhookOpen}
+        categoryTree={categoryTree}
+      />
+
+      {selectedDetail && (
+        <MailComposeDialog
+          open={mailComposeOpen}
+          onOpenChange={setMailComposeOpen}
+          initialTo={selectedDetail.email ?? ''}
+          initialSubject={
+            selectedDetail.subject.toLowerCase().startsWith('re:')
+              ? selectedDetail.subject
+              : `Re: ${selectedDetail.subject}`
+          }
+          customerId={selectedDetail.customerId ?? undefined}
+          inquiryId={selectedDetail.id}
+          allowMarkInquiryReplied={
+            selectedDetail.status === 3 &&
+            canReply &&
+            Boolean(selectedDetail.ownerUserId)
+          }
+          onSuccess={(sent, shouldMarkReplied) => {
+            setExpandedMail(sent);
+            if (shouldMarkReplied && selectedDetail.status === 3) {
+              replyMutation.mutate(selectedDetail.id);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

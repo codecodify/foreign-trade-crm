@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDate, formatDecimal } from '@/core/utils/format';
+import { useAuthenticatedFileUrl } from '@/modules/infra/fileApi';
+import { companyApi, selectBankAccountForCurrency } from '@/modules/system/companyApi';
 import { quotationApi } from './api';
 import { calcQuotationTotals } from './pricing';
 
@@ -19,8 +21,20 @@ export function QuotationPrintModal({ quotationId, onClose }: QuotationPrintModa
     enabled: Boolean(quotationId),
   });
 
+  const companyQuery = useQuery({
+    queryKey: ['system', 'company-profile', 'print'],
+    queryFn: () => companyApi.getCompanyProfile(),
+    enabled: Boolean(quotationId),
+    staleTime: 60_000,
+  });
+
   const q = detailQuery.data;
+  const companyProfile = companyQuery.data;
+  const logoUrl = useAuthenticatedFileUrl(quotationId ? companyProfile?.logoFileId : null);
   const isPi = Boolean(q?.piNo);
+  const bankAccount = q
+    ? selectBankAccountForCurrency(companyProfile?.bankAccounts, q.currency)
+    : null;
 
   const summary = q
     ? calcQuotationTotals({
@@ -76,6 +90,44 @@ export function QuotationPrintModal({ quotationId, onClose }: QuotationPrintModa
             </div>
           ) : (
             <div className="mx-auto max-w-[794px] rounded-md border border-slate-200 bg-white p-10 text-slate-900 shadow-sm print:max-w-none print:border-0 print:p-0 print:shadow-none">
+              {/* 企业抬头（已配置时展示） */}
+              {(companyProfile?.companyNameEn || companyProfile?.companyName || logoUrl) && (
+                <div className="mb-4 flex items-start justify-between gap-4 border-b border-slate-200 pb-3">
+                  <div>
+                    {(companyProfile?.companyNameEn || companyProfile?.companyName) && (
+                      <div className="text-lg font-bold tracking-tight text-slate-900">
+                        {companyProfile.companyNameEn || companyProfile.companyName}
+                      </div>
+                    )}
+                    {companyProfile?.companyName &&
+                      companyProfile?.companyNameEn &&
+                      companyProfile.companyName !== companyProfile.companyNameEn && (
+                        <div className="text-xs font-medium text-slate-600">
+                          {companyProfile.companyName}
+                        </div>
+                      )}
+                    {(companyProfile?.addressEn || companyProfile?.address) && (
+                      <div className="mt-1 text-[11px] text-slate-500">
+                        {companyProfile.addressEn || companyProfile.address}
+                      </div>
+                    )}
+                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-slate-500">
+                      {companyProfile?.phone && <span>Tel: {companyProfile.phone}</span>}
+                      {companyProfile?.email && <span>Email: {companyProfile.email}</span>}
+                      {companyProfile?.website && <span>Web: {companyProfile.website}</span>}
+                      {companyProfile?.taxNo && <span>Tax/Reg No.: {companyProfile.taxNo}</span>}
+                    </div>
+                  </div>
+                  {logoUrl && (
+                    <img
+                      src={logoUrl}
+                      alt="Company Logo"
+                      className="h-14 max-w-[160px] shrink-0 object-contain"
+                    />
+                  )}
+                </div>
+              )}
+
               {/* 单据页眉 */}
               <div className="flex items-start justify-between border-b-2 border-slate-900 pb-5">
                 <div>
@@ -228,12 +280,71 @@ export function QuotationPrintModal({ quotationId, onClose }: QuotationPrintModa
                 </div>
               </div>
 
+              {/* 收款银行信息（按报价币种自动匹配企业收款账户） */}
+              {bankAccount && (
+                <div className="mt-6 rounded-md border border-slate-200 bg-slate-50/60 p-4 text-xs">
+                  <div className="mb-2 font-semibold uppercase tracking-wider text-slate-700">
+                    Bank Information / 卖方收款银行信息 ({bankAccount.currency})
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-slate-700">
+                    <div>
+                      <span className="text-slate-500">Beneficiary / 受益人：</span>
+                      <span className="font-medium text-slate-900">
+                        {bankAccount.beneficiaryName}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">Bank Name / 开户行：</span>
+                      <span className="font-medium text-slate-900">{bankAccount.bankName}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">Account No. / 账号：</span>
+                      <span className="font-mono font-semibold text-slate-900">
+                        {bankAccount.accountNo}
+                      </span>
+                    </div>
+                    {bankAccount.swiftCode && (
+                      <div>
+                        <span className="text-slate-500">SWIFT / BIC：</span>
+                        <span className="font-mono font-medium text-slate-900">
+                          {bankAccount.swiftCode}
+                        </span>
+                      </div>
+                    )}
+                    {bankAccount.iban && (
+                      <div>
+                        <span className="text-slate-500">IBAN：</span>
+                        <span className="font-mono font-medium text-slate-900">
+                          {bankAccount.iban}
+                        </span>
+                      </div>
+                    )}
+                    {bankAccount.bankAddress && (
+                      <div className="col-span-2">
+                        <span className="text-slate-500">Bank Address / 银行地址：</span>
+                        <span>{bankAccount.bankAddress}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* 备注与条款 */}
               <div className="mt-8 space-y-3 border-t border-slate-200 pt-5 text-xs text-slate-600">
                 {q.remark && (
                   <div>
                     <div className="font-semibold text-slate-800">Remarks / 特别说明：</div>
                     <p className="mt-1 whitespace-pre-wrap">{q.remark}</p>
+                  </div>
+                )}
+                {companyProfile?.defaultPiTerms && (
+                  <div>
+                    <div className="font-semibold text-slate-800">
+                      Standard Trade Terms / 企业标准商业条款：
+                    </div>
+                    <p className="mt-1 whitespace-pre-wrap text-slate-700">
+                      {companyProfile.defaultPiTerms}
+                    </p>
                   </div>
                 )}
                 <div>

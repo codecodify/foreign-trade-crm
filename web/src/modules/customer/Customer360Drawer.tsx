@@ -6,8 +6,10 @@ import {
   FileSpreadsheet,
   Globe,
   Lock,
+  Mail,
   Pencil,
   Plus,
+  Send,
   Trash2,
   Unlock,
   UserPlus,
@@ -39,6 +41,10 @@ import { extensionRegistry } from '@/core/extensions/registry';
 import { formatDateTime, formatRelative, getCountryLabel } from '@/core/utils/format';
 import { FollowUpTimelinePanel } from '@/modules/activity/FollowUpTimelinePanel';
 import { activityApi } from '@/modules/activity/api';
+import { BizAttachmentPanel } from '@/modules/infra/BizAttachmentPanel';
+import { MailComposeDialog } from '@/modules/mail/MailComposeDialog';
+import { MailMessageViewer } from '@/modules/mail/MailMessageViewer';
+import { mailApi, type MailMessageItem } from '@/modules/mail/mailApi';
 import { customerApi } from './api';
 import { ContactPanel } from './ContactPanel';
 import { CUSTOMER_STAGES, OWNER_ACTION_LABELS, type CustomerItem } from './types';
@@ -71,8 +77,18 @@ export function Customer360Drawer({
   const canQueryOpportunity = hasPermission(perms, 'opportunity:opportunity:query');
   const canQueryQuotation = hasPermission(perms, 'quotation:quotation:query');
   const canQueryOrder = hasPermission(perms, 'order:order:query');
+  const canQueryMail = hasPermission(perms, 'mail:message:query');
+  const canSendMail = hasPermission(perms, 'mail:message:send');
 
   const [putBackOpen, setPutBackOpen] = useState(false);
+  const [mailComposeOpen, setMailComposeOpen] = useState(false);
+  const [mailDraft, setMailDraft] = useState<{
+    to: string;
+    subject: string;
+    inReplyTo?: string;
+    contactId?: string;
+  }>({ to: '', subject: '' });
+  const [selectedMail, setSelectedMail] = useState<MailMessageItem | null>(null);
   const [newTeamUserId, setNewTeamUserId] = useState<string | null>(null);
   const [newTeamLevel, setNewTeamLevel] = useState<number>(20);
 
@@ -106,6 +122,12 @@ export function Customer360Drawer({
         pageSize: 20,
       }),
     enabled: Boolean(customerId) && canQueryTask,
+  });
+
+  const { data: customerMails = [] } = useQuery({
+    queryKey: ['mail', 'by-customer', customerId],
+    queryFn: () => mailApi.listMessagesByCustomer(customerId!),
+    enabled: Boolean(customerId) && canQueryMail,
   });
 
   const invalidateCustomerAll = () => {
@@ -280,6 +302,12 @@ export function Customer360Drawer({
               <TabsTrigger value="contacts">联系人</TabsTrigger>
               <TabsTrigger value="follow-ups">跟进记录</TabsTrigger>
               {canQueryTask && <TabsTrigger value="tasks">关联待办</TabsTrigger>}
+              {canQueryMail && (
+                <TabsTrigger value="mails">
+                  往来邮件{customerMails.length > 0 ? ` (${customerMails.length})` : ''}
+                </TabsTrigger>
+              )}
+              <TabsTrigger value="attachments">业务附件</TabsTrigger>
               <TabsTrigger value="team">协作与归属</TabsTrigger>
               {extensionTabs.map((tab) => (
                 <TabsTrigger key={tab.id} value={tab.id}>
@@ -629,6 +657,117 @@ export function Customer360Drawer({
                 {tab.render({ customerId: customer.id, readOnly: isReadOnlyRecord })}
               </TabsContent>
             ))}
+
+            {canQueryMail && (
+              <TabsContent value="mails" className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs text-foreground-muted">
+                    自动匹配当前客户及联系人邮箱域名的往来邮件（按时间倒序）
+                  </div>
+                  {canSendMail && !isReadOnlyRecord && (
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setMailDraft({
+                          to: customer.primaryContact?.email ?? '',
+                          subject: '',
+                          contactId: customer.primaryContact?.id,
+                        });
+                        setMailComposeOpen(true);
+                      }}
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      写邮件给客户
+                    </Button>
+                  )}
+                </div>
+
+                {customerMails.length === 0 ? (
+                  <EmptyState
+                    icon={<Mail className="h-5 w-5" />}
+                    title="暂无往来邮件记录"
+                    description="同步邮箱来信或点击「写邮件给客户」发送邮件后，往来记录会自动显示在这里。"
+                  />
+                ) : (
+                  <div className="space-y-3">
+                    {selectedMail && selectedMail.customerId === customer.id && (
+                      <div className="rounded-xl border border-primary/30 bg-surface p-4">
+                        <MailMessageViewer
+                          message={selectedMail}
+                          compact
+                          canReply={canSendMail && !isReadOnlyRecord}
+                          onReply={(msg) => {
+                            const to =
+                              msg.direction === 'INBOUND'
+                                ? msg.fromAddress
+                                : msg.toAddresses.split(',')[0] ?? '';
+                            const sub = msg.subject.toLowerCase().startsWith('re:')
+                              ? msg.subject
+                              : `Re: ${msg.subject}`;
+                            setMailDraft({
+                              to,
+                              subject: sub,
+                              inReplyTo: msg.rfcMessageId ?? undefined,
+                              contactId: msg.contactId ?? undefined,
+                            });
+                            setMailComposeOpen(true);
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      {customerMails.map((mail) => {
+                        const isInbound = mail.direction === 'INBOUND';
+                        const selected = selectedMail?.id === mail.id;
+                        return (
+                          <button
+                            key={mail.id}
+                            type="button"
+                            onClick={() => setSelectedMail(selected ? null : mail)}
+                            className={`w-full rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors cursor-pointer ${
+                              selected
+                                ? 'border-primary bg-primary-soft/40'
+                                : 'border-border hover:bg-surface-subtle/50'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <StatusBadge
+                                  label={isInbound ? '收到' : '发出'}
+                                  tone={isInbound ? 'info' : 'success'}
+                                  withDot={false}
+                                />
+                                <span className="font-medium text-foreground truncate">
+                                  {mail.subject}
+                                </span>
+                              </div>
+                              <span className="tabular-nums text-foreground-subtle shrink-0">
+                                {formatDateTime(mail.sentAt)}
+                              </span>
+                            </div>
+                            <div className="mt-1 truncate text-foreground-muted">
+                              {isInbound
+                                ? `发件人：${mail.fromName ? `${mail.fromName} <${mail.fromAddress}>` : mail.fromAddress}`
+                                : `收件人：${mail.toAddresses}`}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </TabsContent>
+            )}
+
+            <TabsContent value="attachments">
+              <BizAttachmentPanel
+                bizType="customer"
+                bizId={customer.id}
+                canUpload={canUpdate && !isReadOnlyRecord}
+                canDelete={canUpdate && !isReadOnlyRecord}
+              />
+            </TabsContent>
           </Tabs>
         )}
       </DetailDrawer>
@@ -645,6 +784,22 @@ export function Customer360Drawer({
         loading={putBackMutation.isPending}
         onConfirm={(reason) => putBackMutation.mutate(reason)}
       />
+
+      {customer && (
+        <MailComposeDialog
+          open={mailComposeOpen}
+          onOpenChange={setMailComposeOpen}
+          initialTo={mailDraft.to}
+          initialSubject={mailDraft.subject}
+          initialInReplyTo={mailDraft.inReplyTo}
+          customerId={customer.id}
+          contactId={mailDraft.contactId}
+          onSuccess={(sent) => {
+            setSelectedMail(sent);
+            invalidateCustomerAll();
+          }}
+        />
+      )}
     </>
   );
 }

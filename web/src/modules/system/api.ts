@@ -129,4 +129,28 @@ export const systemApi = {
     mainCurrency?: string;
     fixedRates?: FixedRateItem[];
   }) => apiPut<CurrencyConfig>('/admin-api/system/currency-config/update', body),
+
+  // 员工离职一键交接
+  previewUserHandover: (fromUserId: string) =>
+    apiGet<{
+      fromUserId: string;
+      fromNickname: string;
+      userStatus: number;
+      totalPendingCount: number;
+      items: { bizType: string; displayName: string; pendingCount: number }[];
+    }>('/admin-api/system/user/handover/preview', { fromUserId }),
+  executeUserHandover: (body: {
+    fromUserId: string;
+    targetUserId: string;
+    customerStrategy: 'TRANSFER_TO_USER' | 'RETURN_TO_POOL';
+    disableSourceUser: boolean;
+    reason?: string;
+  }) =>
+    apiPost<{
+      fromUserId: string;
+      targetUserId: string;
+      sourceUserDisabled: boolean;
+      totalTransferredCount: number;
+      items: { bizType: string; displayName: string; transferredCount: number }[];
+    }>('/admin-api/system/user/handover/execute', body),
 };

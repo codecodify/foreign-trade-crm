@@ -307,7 +307,7 @@ export function AppShell() {
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-80 p-0">
                   <div className="flex items-center justify-between border-b border-border px-4 py-3">
-                    <span className="text-sm font-semibold">待办与风控提醒</span>
+                    <span className="text-sm font-semibold">待办与到期提醒</span>
                     <StatusBadge
                       label={`共 ${reminderSummary?.totalCount ?? 0} 条`}
                       tone={(reminderSummary?.totalCount ?? 0) > 0 ? 'warning' : 'default'}

@@ -483,7 +483,7 @@ export function DeptPage() {
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="确认删除部门"
-        description={`确定要逻辑删除部门「${deleting?.name}」吗？若存在下级部门或员工引用将被系统拦截。`}
+        description={`确定要删除部门「${deleting?.name}」吗？若存在下级部门或员工引用将被系统拦截。`}
         confirmLabel="确认删除"
         destructive
         loading={deleteMutation.isPending}

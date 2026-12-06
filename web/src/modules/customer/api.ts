@@ -161,6 +161,8 @@ export const customerApi = {
     apiGet<CustomerPoolConfig>('/admin-api/customer/pool-config/get'),
   updatePoolConfig: (body: Omit<CustomerPoolConfig, 'id' | 'updateTime'>) =>
     apiPut<MutationResponse>('/admin-api/customer/pool-config/update', body),
+  recycleExpiredPoolNow: () =>
+    apiPost<{ recycledCount: number }>('/admin-api/customer/pool/recycle-now'),
 
   // 团队协作、转移与合并
   listTeamMembers: (customerId: string) =>

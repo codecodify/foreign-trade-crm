@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Save, Settings2 } from 'lucide-react';
+import { RefreshCw, Save, Settings2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { PageHeader } from '@/components/common/PageHeader';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -11,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { useAuthStore } from '@/core/auth/auth-store';
-import { hasBossPermission } from '@/core/auth/permission';
+import { hasBossPermission, hasPermission } from '@/core/auth/permission';
 import { customerApi } from './api';
 import {
   DEFAULT_LEVEL_FOLLOW_DAYS,
@@ -29,6 +30,11 @@ export function PoolConfigPage() {
     userInfo?.permissions,
     'customer:pool-config:update',
   );
+  const canManualRecycle = hasPermission(
+    userInfo?.permissions,
+    'customer:pool-config:update',
+  );
+  const [recycleConfirmOpen, setRecycleConfirmOpen] = useState(false);
 
   const { data: config, isLoading } = useQuery({
     queryKey: ['customer', 'pool-config'],
@@ -84,6 +90,15 @@ export function PoolConfigPage() {
     },
   });
 
+  const recycleNowMutation = useMutation({
+    mutationFn: () => customerApi.recycleExpiredPoolNow(),
+    onSuccess: (res) => {
+      setRecycleConfirmOpen(false);
+      toast.success(`本次共回收 ${res.recycledCount} 位超期客户`);
+      void queryClient.invalidateQueries({ queryKey: ['customer'] });
+    },
+  });
+
   const handleSave = () => {
     try {
       serializeLevelFollowDays(levelDays);
@@ -104,12 +119,24 @@ export function PoolConfigPage() {
           )
         }
         actions={
-          canEdit && (
-            <Button onClick={handleSave} disabled={isLoading || saveMutation.isPending}>
-              <Save className="h-4 w-4" />
-              {saveMutation.isPending ? '保存中...' : '保存规则'}
-            </Button>
-          )
+          <div className="flex items-center gap-2">
+            {canManualRecycle && (
+              <Button
+                variant="outline"
+                onClick={() => setRecycleConfirmOpen(true)}
+                disabled={isLoading || recycleNowMutation.isPending}
+              >
+                <RefreshCw className="h-4 w-4" />
+                立即执行回收
+              </Button>
+            )}
+            {canEdit && (
+              <Button onClick={handleSave} disabled={isLoading || saveMutation.isPending}>
+                <Save className="h-4 w-4" />
+                {saveMutation.isPending ? '保存中...' : '保存规则'}
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -294,6 +321,18 @@ export function PoolConfigPage() {
           </Card>
         </div>
       )}
+
+      <ConfirmDialog
+        open={recycleConfirmOpen}
+        onOpenChange={setRecycleConfirmOpen}
+        title="立即扫描并回收超期私海客户"
+        description="系统将按当前保存的未跟进/未成交天数规则，立即扫描并回收已超期且未锁定的私海客户进入公海池（单批最多 100 条）。确认立即执行吗？"
+        confirmLabel="立即执行回收"
+        loading={recycleNowMutation.isPending}
+        onConfirm={() => {
+          recycleNowMutation.mutate();
+        }}
+      />
     </div>
   );
 }

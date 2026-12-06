@@ -176,6 +176,55 @@ export function apiDelete<T>(
   return apiRequest<T>(path, { ...options, method: 'DELETE' });
 }
 
+export async function apiPostFormData<T>(
+  path: string,
+  formData: FormData,
+  options?: Omit<RequestOptions, 'method' | 'body'>,
+): Promise<T> {
+  const {
+    query,
+    headers = {},
+    skipAuth = false,
+    suppressErrorToast = false,
+    signal,
+  } = options ?? {};
+
+  const token = useAuthStore.getState().token;
+  const requestHeaders: Record<string, string> = {
+    Accept: 'application/json',
+    ...headers,
+  };
+  if (!skipAuth && token) {
+    requestHeaders.Authorization = `Bearer ${token}`;
+  }
+
+  const url = buildUrl(path, query);
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: requestHeaders,
+    body: formData,
+    signal,
+  });
+
+  if (!response.ok) {
+    const errorBody = await parseErrorBody(response);
+    handleAuthFailure(response.status, errorBody, false);
+    if (!suppressErrorToast && response.status !== 401) {
+      toast.error(errorBody.message);
+    }
+    throw new ApiError(response.status, errorBody.code, errorBody.message);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  const text = await response.text();
+  if (!text) {
+    return undefined as T;
+  }
+  return JSON.parse(text) as T;
+}
+
 function parseDownloadFilename(contentDisposition: string | null, fallback: string): string {
   if (!contentDisposition) {
     return fallback;

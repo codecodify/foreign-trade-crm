@@ -61,6 +61,7 @@ import {
   formatDecimal,
 } from '@/core/utils/format';
 import { customerApi } from '@/modules/customer/api';
+import { BizAttachmentPanel } from '@/modules/infra/BizAttachmentPanel';
 import { opportunityApi } from '@/modules/opportunity/api';
 import { productApi } from '@/modules/product/api';
 import type { ProductItem, QuotePriceEvaluation } from '@/modules/product/types';
@@ -1297,6 +1298,13 @@ export function QuotationPage() {
                 </table>
               </div>
             </div>
+
+            <BizAttachmentPanel
+              bizType="quotation"
+              bizId={detailQ.id}
+              canUpload={canUpdate}
+              canDelete={canUpdate}
+            />
           </div>
         ) : (
           <EmptyState title="未找到报价单" description="该报价单可能已被删除或您暂无查看权限。" />

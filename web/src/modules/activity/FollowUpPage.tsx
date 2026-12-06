@@ -45,7 +45,7 @@ export function FollowUpPage() {
     <div className="space-y-4">
       <PageHeader
         title="跟进记录"
-        description="按客户查看或录入外贸沟通纪要（邮件、电话、WhatsApp、会议、展会面谈），支持一键派生下次跟进待办"
+        description="按客户查看或录入外贸沟通纪要（邮件、电话、WhatsApp、会议、展会面谈），支持顺带创建下次跟进待办"
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">

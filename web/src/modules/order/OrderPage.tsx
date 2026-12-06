@@ -66,6 +66,7 @@ import {
 } from '@/core/utils/format';
 import { cn } from '@/lib/utils';
 import { customerApi } from '@/modules/customer/api';
+import { BizAttachmentPanel } from '@/modules/infra/BizAttachmentPanel';
 import { opportunityApi } from '@/modules/opportunity/api';
 import { productApi } from '@/modules/product/api';
 import type { ProductItem } from '@/modules/product/types';
@@ -1547,6 +1548,13 @@ export function OrderPage() {
                 )}
               </div>
             )}
+
+            <BizAttachmentPanel
+              bizType="order"
+              bizId={detailOrder.id}
+              canUpload={canUpdate}
+              canDelete={canUpdate}
+            />
           </div>
         ) : (
           <EmptyState title="未找到销售订单" description="该订单可能已被删除或您暂无查看权限。" />
