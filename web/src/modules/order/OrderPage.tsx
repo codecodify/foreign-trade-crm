@@ -225,6 +225,9 @@ export function OrderPage() {
   const [pageSize, setPageSize] = useState(20);
   const [keyword, setKeyword] = useState('');
   const [ownerFilter, setOwnerFilter] = useState<string | null>(null);
+  const [customerFilter, setCustomerFilter] = useState<string>(
+    () => searchParams.get('customerId') ?? '',
+  );
 
   // 详情抽屉与合同打印弹窗
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -261,12 +264,13 @@ export function OrderPage() {
     queryKey: [
       'order',
       'page',
-      { pageNo, pageSize, approvalTab, fulfillmentFilter, keyword, ownerFilter },
+      { pageNo, pageSize, approvalTab, fulfillmentFilter, keyword, ownerFilter, customerFilter },
     ],
     queryFn: () =>
       orderApi.pageOrders({
         pageNo,
         pageSize,
+        customerId: customerFilter.trim() || undefined,
         approvalStatus: approvalTab === 'ALL' ? undefined : Number(approvalTab),
         fulfillmentStatus:
           fulfillmentFilter === 'ALL' ? undefined : Number(fulfillmentFilter),
@@ -378,13 +382,19 @@ export function OrderPage() {
     [convertibleQuotesQuery.data],
   );
 
-  // URL 参数联动：?orderId= / ?action=createFromQuotation&quotationId=
+  // URL 参数联动：?customerId= / ?orderId= / ?action=createFromQuotation&quotationId=
   useEffect(() => {
+    const queryCustomerId = searchParams.get('customerId');
+    const action = searchParams.get('action');
+    if (queryCustomerId && action !== 'createFromQuotation') {
+      setCustomerFilter(queryCustomerId);
+      setPageNo(1);
+    }
+
     const queryOrderId = searchParams.get('orderId');
     if (queryOrderId) {
       setDetailId(queryOrderId);
     }
-    const action = searchParams.get('action');
     if (action === 'createFromQuotation') {
       const qId = searchParams.get('quotationId') ?? '';
       setFromQuoteState(makeDefaultFromQuotationState(qId));
@@ -933,7 +943,7 @@ export function OrderPage() {
     <div className="space-y-4">
       <PageHeader
         title="外贸销售订单与合同"
-        description="承接报价单/PI 转正式合同订单、主管审批（触发客户成交与商机赢单）、确认锁定与生产出运履约跟踪。"
+        description="管理报价单/PI 转正式合同订单、主管审批（同步标记客户成交与商机赢单）、确认锁定与生产出运跟踪"
         actions={
           canCreate && (
             <div className="flex flex-wrap items-center gap-2">
@@ -988,7 +998,13 @@ export function OrderPage() {
           setApprovalTab('ALL');
           setFulfillmentFilter('ALL');
           setOwnerFilter(null);
+          setCustomerFilter('');
           setPageNo(1);
+          if (searchParams.has('customerId')) {
+            const next = new URLSearchParams(searchParams);
+            next.delete('customerId');
+            setSearchParams(next, { replace: true });
+          }
         }}
       >
         <Select
@@ -1197,7 +1213,7 @@ export function OrderPage() {
           </div>
         ) : detailOrder ? (
           <div className="space-y-6">
-            {/* 异常 / 终态提示 */}
+            {/* 异常 / 已取消提示 */}
             {detailOrder.approvalStatus === 3 && detailOrder.rejectReason && (
               <div className="rounded-lg border border-danger/35 bg-danger-soft/50 px-4 py-3 text-xs text-danger">
                 <div className="font-semibold">审批驳回原因：</div>
@@ -2308,7 +2324,7 @@ export function OrderPage() {
           if (!open) setCancelTarget(null);
         }}
         title="取消销售订单"
-        description={`取消「${cancelTarget?.orderNo ?? ''}」为不可逆终态操作（若名下已存在回款计划或回款单将被系统拦截）。`}
+        description={`取消「${cancelTarget?.orderNo ?? ''}」后不可恢复（若名下已存在回款计划或回款单将被系统拦截）。`}
         confirmLabel="确认取消订单"
         destructive
         withReason

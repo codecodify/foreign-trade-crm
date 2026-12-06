@@ -723,7 +723,7 @@ export function OpportunityPage() {
     <div className="space-y-4">
       <PageHeader
         title="外贸商机与销售漏斗"
-        description="按阶段推进外贸项目、跟踪加权业绩预测与 14 天停滞预警，并支持直接发起正式报价。"
+        description="按阶段推进外贸项目、跟踪加权业绩预测与 14 天停滞预警，并支持直接发起正式报价"
         actions={
           <div className="flex items-center gap-2">
             <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
@@ -1805,7 +1805,7 @@ export function OpportunityPage() {
             <div className="space-y-1.5">
               <Label>
                 目标赢率 (%)
-                {isStageClosed(targetStage) && '（终态自动锁定）'}
+                {isStageClosed(targetStage) && '（已结束阶段自动锁定）'}
               </Label>
               <Input
                 type="number"
@@ -1892,7 +1892,7 @@ export function OpportunityPage() {
           if (!open) setReopenOpp(null);
         }}
         title="确认主管重开商机"
-        description={`重开后，「${reopenOpp?.name ?? ''}」将从终态恢复至「谈判 (70%)」阶段，可继续编辑与推进报价。`}
+        description={`重开后，「${reopenOpp?.name ?? ''}」将从已结束状态恢复至「谈判 (70%)」阶段，可继续编辑与推进报价。`}
         confirmLabel="确认重开"
         loading={reopenMutation.isPending}
         onConfirm={() => {

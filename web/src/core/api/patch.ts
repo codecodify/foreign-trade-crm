@@ -39,7 +39,7 @@ function areEqual(a: unknown, b: unknown): boolean {
 }
 
 /**
- * 根据初始值与当前表单值生成严格对齐后端 FieldChange 语义的局部更新载荷：
+ * 按后端 FieldChange 规则生成局部更新请求体：
  * - 未变更字段不传（后端保持原值）；
  * - nullableFields 中的空字符串序列化为 null（后端清空字段）；
  * - maskedFields 若维持原始带 '*' 的脱敏串则自动跳过不传；若人工输入含 '*' 则拦截报错。

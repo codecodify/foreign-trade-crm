@@ -155,7 +155,7 @@ export function ReminderPage() {
     <div className="space-y-5">
       <PageHeader
         title="提醒中心"
-        description="统一聚合本人名下的逾期任务、今日待办、今日待联系客户、从未跟进客户及公海防回收预警"
+        description="集中展示本人名下的逾期任务、今日待办、客户跟进、询盘首响、商机停滞、报价及回款到期提醒"
         badge={
           <StatusBadge
             label={`待处理总计 ${summary?.totalCount ?? 0} 条`}

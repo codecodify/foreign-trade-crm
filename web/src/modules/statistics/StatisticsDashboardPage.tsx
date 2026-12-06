@@ -137,7 +137,7 @@ export function StatisticsDashboardPage() {
     <div className="space-y-5">
       <PageHeader
         title="外贸经营数据看板"
-        description="基于各业务域当前角色数据范围实时汇总：询盘响应、商机漏斗、订单业绩、实收回款、应收账款与公海周转。"
+        description="基于各业务域当前角色数据范围实时汇总：询盘响应、商机漏斗、订单业绩、实收回款、应收账款与公海周转"
         badge={
           mainCurrency ? (
             <StatusBadge tone="primary" label={`本位币：${mainCurrency}`} />

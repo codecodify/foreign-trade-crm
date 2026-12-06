@@ -216,7 +216,7 @@ export function PoolPage() {
     <div className="space-y-4">
       <PageHeader
         title="公海客户"
-        description="盘活沉睡或超时回收客户资源；领取受持有上限、月领取额度与原负责人冷却期保护限制"
+        description="查看退回或超时回收的公海客户；领取受持有上限、月领取额度与原负责人冷却期限制"
       />
 
       <FilterBar

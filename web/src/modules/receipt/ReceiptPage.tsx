@@ -253,7 +253,7 @@ export function ReceiptPage() {
     }
   }, [searchParams, setSearchParams, canQueryOrder, canQueryPlan]);
 
-  // 当前订单防超收额度与可选计划列表
+  // 当前订单已占用回款额度与可选计划列表
   const orderQuota = useMemo(() => {
     const ord = selectedOrderQuery.data;
     const orderTotal = Number(ord?.totalAmount ?? 0);
@@ -382,7 +382,7 @@ export function ReceiptPage() {
   const approveMutation = useMutation({
     mutationFn: (id: string) => receiptApi.approveReceipt(id),
     onSuccess: () => {
-      toast.success('回款单已审批通过并终态锁定');
+      toast.success('回款单已审批通过并锁定');
       setApproveTarget(null);
       invalidateReceipts();
     },
@@ -620,7 +620,7 @@ export function ReceiptPage() {
     <div className="space-y-4">
       <PageHeader
         title="外贸回款单管理"
-        description="登记客户实际水单到账、锁定到账汇率与银行手续费，严格校验防超收并在财务审批后自动锁账核销。"
+        description="登记客户实际到账水单、到账汇率与银行手续费，自动校验避免超收，财务审批通过后锁定不可修改"
         actions={
           canCreate && (
             <Button size="sm" onClick={openCreateModal}>
@@ -716,7 +716,7 @@ export function ReceiptPage() {
                   label={
                     <span className="inline-flex items-center gap-1">
                       <Lock className="h-3 w-3" />
-                      审批通过 · 终态锁账不可改删
+                      审批通过 · 已审批锁账，不可修改或删除
                     </span>
                   }
                 />
@@ -958,7 +958,7 @@ export function ReceiptPage() {
               </div>
             </div>
 
-            {/* 防超收实时额度提示栏 */}
+            {/* 剩余可收额度实时提示栏 */}
             {activeOrderId && orderQuota.progress.orderTotal > 0 && (
               <div className="rounded-lg border border-border bg-surface-subtle/50 p-3 text-xs space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 tabular-nums">
@@ -1093,7 +1093,7 @@ export function ReceiptPage() {
                 {exceedsRemaining && (
                   <p className="flex items-center gap-1 text-[11px] text-danger">
                     <AlertTriangle className="h-3 w-3 shrink-0" />
-                    超出订单剩余可收额度（{orderQuota.progress.remainingAmount}），后端将防超收拦截！
+                    超出当前订单剩余可收金额（{orderQuota.progress.remainingAmount}），保存时将被系统拦截
                   </p>
                 )}
               </div>
@@ -1205,7 +1205,7 @@ export function ReceiptPage() {
           if (!open) setApproveTarget(null);
         }}
         title="确认财务审批通过"
-        description={`审批通过「${approveTarget?.receiptNo ?? ''}」后将终态锁账，严禁再修改、撤回或删除；若绑定了分期回款计划将自动置为「已完成」。`}
+        description={`审批通过「${approveTarget?.receiptNo ?? ''}」后将锁定账目，不可再修改、撤回或删除；若绑定了分期回款计划将自动标记为「已完成」。`}
         confirmLabel="审批通过并锁账"
         loading={approveMutation.isPending}
         onConfirm={() => {

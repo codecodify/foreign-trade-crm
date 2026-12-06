@@ -507,7 +507,7 @@ export function LeadPage() {
     <div className="space-y-4">
       <PageHeader
         title="线索管理"
-        description="承接初筛后的潜在外贸客户；写首条跟进自动推进为「跟进中」，查重通过后一键转客户并自动迁移全部历史跟进记录"
+        description="管理初筛后的潜在外贸客户；写首条跟进自动变为「跟进中」，查重后可一键转为正式客户并迁移历史跟进"
         actions={
           canCreate && (
             <Button onClick={openCreate}>
@@ -767,7 +767,7 @@ export function LeadPage() {
           <DialogHeader>
             <DialogTitle>{editing ? '编辑线索' : '新建外贸线索'}</DialogTitle>
             <DialogDescription>
-              先沉淀潜在线索并跟进，核实采购意向后再转化为正式客户档案。
+              先录入潜在线索并持续跟进，核实采购意向后再转化为正式客户档案。
             </DialogDescription>
           </DialogHeader>
 

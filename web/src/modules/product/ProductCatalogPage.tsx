@@ -399,7 +399,7 @@ export function ProductCatalogPage() {
       accessorKey: 'sku',
       header: 'SKU / 品名',
       cell: ({ row }) => (
-        <div className="max-w-[230px]">
+        <div className="max-w-[172px]">
           <div className="flex items-center gap-1.5">
             <code className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-xs font-semibold text-foreground">
               {row.original.sku}
@@ -418,30 +418,24 @@ export function ProductCatalogPage() {
     },
     {
       accessorKey: 'categoryName',
-      header: '分类 / HS Code',
+      header: '分类 / 规格',
       cell: ({ row }) => (
         <div className="text-xs">
-          <div className="text-foreground">{row.original.categoryName || '—'}</div>
-          {row.original.hsCode && (
-            <div className="font-mono text-foreground-subtle">{row.original.hsCode}</div>
-          )}
+          <div className="max-w-[136px] truncate text-foreground">
+            {row.original.categoryName || '—'}
+          </div>
+          <div className="mt-0.5 whitespace-nowrap font-mono text-[11px] tabular-nums text-foreground-subtle">
+            MOQ {row.original.moq} {row.original.unit || 'PCS'}
+            {row.original.hsCode ? ` · ${row.original.hsCode}` : ''}
+          </div>
         </div>
-      ),
-    },
-    {
-      id: 'moq',
-      header: 'MOQ / 单位',
-      cell: ({ row }) => (
-        <span className="text-xs tabular-nums text-foreground-muted">
-          {row.original.moq} {row.original.unit || 'PCS'}
-        </span>
       ),
     },
     {
       id: 'pricing',
       header: '基准价 / 阶梯',
       cell: ({ row }) => (
-        <div className="space-y-0.5">
+        <div className="space-y-0.5 whitespace-nowrap">
           <div className="font-mono text-xs font-semibold tabular-nums text-foreground">
             {row.original.currency} {formatDecimal(row.original.basePrice, 2)}
           </div>
@@ -459,18 +453,12 @@ export function ProductCatalogPage() {
             id: 'floorCost',
             header: '底价 / 成本价',
             cell: ({ row }) => (
-              <div className="font-mono text-xs tabular-nums space-y-0.5">
+              <div className="space-y-0.5 whitespace-nowrap font-mono text-xs tabular-nums">
                 <div className="text-warning">
-                  底：
-                  {row.original.floorPrice != null
-                    ? `${row.original.currency} ${formatDecimal(row.original.floorPrice, 2)}`
-                    : '—'}
+                  底：{row.original.floorPrice != null ? formatDecimal(row.original.floorPrice, 2) : '—'}
                 </div>
                 <div className="text-foreground-subtle">
-                  成：
-                  {row.original.costPrice != null
-                    ? `${row.original.currency} ${formatDecimal(row.original.costPrice, 2)}`
-                    : '—'}
+                  成：{row.original.costPrice != null ? formatDecimal(row.original.costPrice, 2) : '—'}
                 </div>
               </div>
             ),
@@ -493,19 +481,30 @@ export function ProductCatalogPage() {
       cell: ({ row }) => {
         const p = row.original;
         return (
-          <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-            <Button variant="ghost" size="sm" onClick={() => openEvaluateModal(p)}>
+          <div className="flex items-center justify-end gap-0.5 whitespace-nowrap">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 px-1.5 text-xs"
+              onClick={() => openEvaluateModal(p)}
+            >
               <Calculator className="h-3.5 w-3.5" />
               试算
             </Button>
             {canUpdate && (
-              <Button variant="ghost" size="sm" onClick={() => openTierModal(p)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                title="维护阶梯定价"
+                className="h-7 gap-1 px-1.5 text-xs"
+                onClick={() => openTierModal(p)}
+              >
                 <Layers className="h-3.5 w-3.5" />
-                阶梯价
+                阶梯
               </Button>
             )}
             {canUpdate && (
-              <Button variant="ghost" size="iconSm" onClick={() => void openEdit(p)}>
+              <Button variant="ghost" size="iconSm" title="编辑" onClick={() => void openEdit(p)}>
                 <Pencil className="h-3.5 w-3.5" />
               </Button>
             )}
@@ -513,6 +512,7 @@ export function ProductCatalogPage() {
               <Button
                 variant="ghost"
                 size="iconSm"
+                title="删除"
                 className="text-danger hover:text-danger"
                 onClick={() => setDeleting(p)}
               >
@@ -529,7 +529,7 @@ export function ProductCatalogPage() {
     <div className="space-y-4">
       <PageHeader
         title="产品档案"
-        description="外贸产品主数据、中英文品名与 HS Code、数量阶梯定价及报价红线试算（底价/成本价按角色权限隔离）"
+        description="外贸产品主数据、中英文品名与 HS Code、数量阶梯定价及报价底价试算（底价/成本价按角色权限隔离）"
         actions={
           canCreate && (
             <Button onClick={openCreate}>
@@ -540,7 +540,7 @@ export function ProductCatalogPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[168px_minmax(0,1fr)]">
         {/* 左侧产品分类筛选 */}
         <Card className="h-fit">
           <CardContent className="p-3">
@@ -634,6 +634,7 @@ export function ProductCatalogPage() {
             }}
             loading={isLoading}
             getRowId={(r) => r.id}
+            className="[&_th]:px-2.5 [&_td]:px-2.5"
           />
         </div>
       </div>

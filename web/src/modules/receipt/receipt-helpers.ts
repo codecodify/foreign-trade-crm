@@ -67,7 +67,7 @@ export function calcNetReceivedAmount(amount: number, bankFeeAmount: number): nu
   return Math.max(0, roundTo(safeAmount - safeFee, 4));
 }
 
-/** 对齐后端 ReceiptAmounts：银行手续费必须 >= 0 且严格小于回款金额（当 amount > 0） */
+/** 与后端 ReceiptAmounts 规则一致：银行手续费必须 >= 0 且严格小于回款金额（当 amount > 0） */
 export function isValidBankFee(amount: number, bankFeeAmount: number): boolean {
   if (!Number.isFinite(amount) || amount <= 0) {
     return false;
@@ -87,7 +87,7 @@ export interface OrderReceiptProgress {
 }
 
 /**
- * 统计销售订单下的已审批回款与已占用回款（status IN [0,1,2] 防超收口径，对齐 ReceiptMapper.java）
+ * 统计销售订单下的已审批回款与已占用回款（草稿/审批中/已通过均占用剩余可收额度，与 ReceiptMapper 保持一致）
  */
 export function calcOrderReceiptProgress(
   orderTotal: number,

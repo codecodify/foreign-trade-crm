@@ -142,7 +142,7 @@ export function WorkspacePage() {
     <div className="space-y-6">
       <PageHeader
         title={`欢迎回来，${username || `员工 #${userInfo?.id}`}`}
-        description={`当前角色：${roleLabels} · 聚焦今日外贸跟进优先级与公海防回收预警`}
+        description={`当前角色：${roleLabels} · 查看今日待办任务、待跟进客户与到期预警`}
         actions={
           <>
             {canStatistics && (

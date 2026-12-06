@@ -394,7 +394,7 @@ export function InquiryInboxPage() {
     <div className="space-y-4">
       <PageHeader
         title="询盘收件箱"
-        description="统一承接独立站、企业邮箱、平台及手动录入询盘；支持分级、老客/产品线自动分配、抢单池及 24h 首响 SLA"
+        description="集中处理独立站、企业邮箱、平台及手动录入的客户询盘，支持分级、老客/产品线自动分配、抢单池及 24h 首响提醒"
         actions={
           canCreate && (
             <Button

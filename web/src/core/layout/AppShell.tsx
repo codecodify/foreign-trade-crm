@@ -143,7 +143,7 @@ export function AppShell() {
 
   return (
     <div className="no-print flex min-h-screen bg-background text-foreground">
-      {/* 左侧暖砂侧边栏 */}
+      {/* 左侧导航栏 */}
       <aside
         className={cn(
           'sticky top-0 flex h-screen shrink-0 flex-col border-r border-border bg-surface-subtle transition-[width] duration-200',
@@ -165,7 +165,7 @@ export function AppShell() {
                   外贸 AI CRM
                 </div>
                 <div className="truncate text-[11px] text-foreground-subtle">
-                  Warm Stone Core
+                  外贸客户与交易管理
                 </div>
               </div>
             )}

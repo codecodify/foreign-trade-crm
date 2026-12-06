@@ -20,14 +20,14 @@ function roundTo(value: number, scale: number): number {
   return Math.round((value + Number.EPSILON) * factor) / factor;
 }
 
-/** 计算单行产品小计：数量 * 报价单价（保留 4 位小数，与后端 MONEY_SCALE 对齐） */
+/** 计算单行产品小计：数量 * 报价单价（保留 4 位小数，与后端金额精度保持一致） */
 export function calcLineTotal(quantity: number, unitPrice: number): number {
   const safeQty = Number.isFinite(quantity) && quantity > 0 ? quantity : 0;
   const safePrice = Number.isFinite(unitPrice) && unitPrice > 0 ? unitPrice : 0;
   return roundTo(safeQty * safePrice, 4);
 }
 
-/** 计算报价单整单金额（对齐后端 DefaultStandardPricingCalculator） */
+/** 按默认计价规则计算报价单整单金额 */
 export function calcQuotationTotals(input: {
   lineTotals: number[];
   discountPercent?: number;

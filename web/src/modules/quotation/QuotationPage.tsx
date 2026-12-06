@@ -164,6 +164,9 @@ export function QuotationPage() {
   const [pageSize, setPageSize] = useState(20);
   const [keyword, setKeyword] = useState('');
   const [ownerFilter, setOwnerFilter] = useState<string | null>(null);
+  const [customerFilter, setCustomerFilter] = useState<string>(
+    () => searchParams.get('customerId') ?? '',
+  );
 
   // 详情抽屉与打印弹窗
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -191,12 +194,13 @@ export function QuotationPage() {
     queryKey: [
       'quotation',
       'page',
-      { pageNo, pageSize, statusTab, keyword, ownerFilter },
+      { pageNo, pageSize, statusTab, keyword, ownerFilter, customerFilter },
     ],
     queryFn: () =>
       quotationApi.pageQuotations({
         pageNo,
         pageSize,
+        customerId: customerFilter.trim() || undefined,
         status: statusTab === 'ALL' ? undefined : Number(statusTab),
         ownerUserId: ownerFilter || undefined,
         keyword: keyword.trim() || undefined,
@@ -318,12 +322,18 @@ export function QuotationPage() {
 
   // URL 参数联动：打开详情 / 从商机一键带入开单
   useEffect(() => {
+    const queryCustomerId = searchParams.get('customerId');
+    const action = searchParams.get('action');
+    if (queryCustomerId && action !== 'create') {
+      setCustomerFilter(queryCustomerId);
+      setPageNo(1);
+    }
+
     const queryId = searchParams.get('quotationId');
     if (queryId) {
       setDetailId(queryId);
     }
 
-    const action = searchParams.get('action');
     if (action === 'create') {
       const paramCustomerId = searchParams.get('customerId') ?? '';
       const paramOppId = searchParams.get('opportunityId') ?? '';
@@ -903,7 +913,7 @@ export function QuotationPage() {
     <div className="space-y-4">
       <PageHeader
         title="外贸报价单与形式发票 (PI)"
-        description="基于产品阶梯价实时试算报价单与 MOQ/底价红线，支持底价审批流转及一键生成 A4 形式发票。"
+        description="基于产品阶梯价实时试算报价单与 MOQ/底价红线，支持底价审批流转及一键生成 A4 形式发票"
         actions={
           canCreate && (
             <Button size="sm" onClick={openCreateModal}>
@@ -944,7 +954,13 @@ export function QuotationPage() {
           setKeyword('');
           setOwnerFilter(null);
           setStatusTab('ALL');
+          setCustomerFilter('');
           setPageNo(1);
+          if (searchParams.has('customerId')) {
+            const next = new URLSearchParams(searchParams);
+            next.delete('customerId');
+            setSearchParams(next, { replace: true });
+          }
         }}
       >
         <div className="w-[180px]">

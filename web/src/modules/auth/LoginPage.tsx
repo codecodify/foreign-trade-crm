@@ -95,13 +95,13 @@ export function LoginPage() {
         <div className="hidden space-y-6 lg:col-span-7 lg:block">
           <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-foreground-muted">
             <Sparkles className="h-3.5 w-3.5 text-primary-text" />
-            私有化部署 · 防撞单闭环 · 人工确认式 AI
+            私有化部署 · 防撞单查重 · 人工确认式 AI
           </div>
           <h1 className="text-3xl font-semibold tracking-tight text-foreground leading-tight">
             把外贸询盘、客户资产与团队协同留在自己手里
           </h1>
           <p className="max-w-lg text-sm leading-relaxed text-foreground-muted">
-            面向外贸工厂与贸易团队的业务工作台。打通查重防撞单、公海私海流转、跟进提醒与权限隔离，告别漏跟进与离职带走客户。
+            面向外贸工厂与贸易团队的业务工作台。内置防撞单查重、公海私海流转、跟进提醒与权限隔离，告别漏跟进与离职带走客户。
           </p>
           <div className="grid max-w-lg grid-cols-2 gap-3 pt-2">
             <div className="rounded-xl border border-border bg-surface p-4">
@@ -190,7 +190,7 @@ export function LoginPage() {
 
       <footer className="mx-auto flex w-full max-w-5xl items-center justify-between text-xs text-foreground-subtle">
         <span>AI-CRM Core · AGPL-3.0 + Commercial Dual License</span>
-        <span>Warm Stone Edition</span>
+        <span>Core 开源版</span>
       </footer>
     </div>
   );

@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeftRight,
+  Briefcase,
+  ClipboardCheck,
+  FileSpreadsheet,
   Globe,
   Lock,
   Pencil,
@@ -11,6 +14,7 @@ import {
   Waves,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { DetailDrawer } from '@/components/common/DetailDrawer';
@@ -54,6 +58,7 @@ export function Customer360Drawer({
   onEditCustomer,
   onTransferCustomer,
 }: Customer360DrawerProps) {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const perms = useAuthStore((s) => s.userInfo?.permissions);
 
@@ -63,6 +68,9 @@ export function Customer360Drawer({
   const canTransfer = hasPermission(perms, 'customer:customer:transfer');
   const canQueryTask = hasPermission(perms, 'activity:task:query');
   const canCompleteTask = hasPermission(perms, 'activity:task:update');
+  const canQueryOpportunity = hasPermission(perms, 'opportunity:opportunity:query');
+  const canQueryQuotation = hasPermission(perms, 'quotation:quotation:query');
+  const canQueryOrder = hasPermission(perms, 'order:order:query');
 
   const [putBackOpen, setPutBackOpen] = useState(false);
   const [newTeamUserId, setNewTeamUserId] = useState<string | null>(null);
@@ -379,6 +387,56 @@ export function Customer360Drawer({
                   {customer.remark || '暂无备注'}
                 </p>
               </div>
+
+              {(canQueryOpportunity || canQueryQuotation || canQueryOrder) && (
+                <div className="rounded-xl border border-border p-4 space-y-2.5">
+                  <div className="text-xs font-semibold text-foreground">关联业务单据</div>
+                  <div className="flex flex-wrap gap-2">
+                    {canQueryOpportunity && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs"
+                        onClick={() => {
+                          onClose();
+                          navigate(`/opportunity?customerId=${encodeURIComponent(customer.id)}`);
+                        }}
+                      >
+                        <Briefcase className="h-3.5 w-3.5" />
+                        查看商机
+                      </Button>
+                    )}
+                    {canQueryQuotation && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs"
+                        onClick={() => {
+                          onClose();
+                          navigate(`/quotation?customerId=${encodeURIComponent(customer.id)}`);
+                        }}
+                      >
+                        <FileSpreadsheet className="h-3.5 w-3.5" />
+                        查看报价单
+                      </Button>
+                    )}
+                    {canQueryOrder && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs"
+                        onClick={() => {
+                          onClose();
+                          navigate(`/order?customerId=${encodeURIComponent(customer.id)}`);
+                        }}
+                      >
+                        <ClipboardCheck className="h-3.5 w-3.5" />
+                        查看订单
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
             </TabsContent>
 
             <TabsContent value="contacts">

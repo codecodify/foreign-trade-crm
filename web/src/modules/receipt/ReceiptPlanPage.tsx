@@ -107,6 +107,8 @@ export function ReceiptPlanPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<ReceiptPlanItem | null>(null);
   const [formState, setFormState] = useState<PlanFormState>(() => makeDefaultPlanFormState());
+  const [periodTouched, setPeriodTouched] = useState(false);
+  const [paymentTypeTouched, setPaymentTypeTouched] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ReceiptPlanItem | null>(null);
 
   const pageQuery = useQuery({
@@ -177,6 +179,8 @@ export function ReceiptPlanPage() {
     if (action === 'create') {
       const orderId = searchParams.get('orderId') ?? '';
       setEditingPlan(null);
+      setPeriodTouched(false);
+      setPaymentTypeTouched(false);
       setFormState(makeDefaultPlanFormState(orderId));
       setFormOpen(true);
 
@@ -219,6 +223,34 @@ export function ReceiptPlanPage() {
     activeOrderId,
     orderPlansQuery.data,
     editingPlan,
+  ]);
+
+  // 选中订单且加载完已有计划后，自动填充下一期期数与默认款项类型
+  useEffect(() => {
+    if (!formOpen || editingPlan || !activeOrderId || !orderPlansQuery.data) {
+      return;
+    }
+    const maxPeriod = (orderPlansQuery.data.list ?? []).reduce(
+      (m, p) => Math.max(m, p.periodNo),
+      0,
+    );
+    const nextPeriod = maxPeriod + 1;
+    setFormState((s) => ({
+      ...s,
+      periodNo: periodTouched ? s.periodNo : String(nextPeriod),
+      paymentType: paymentTypeTouched
+        ? s.paymentType
+        : nextPeriod > 1
+          ? 'BALANCE'
+          : 'DEPOSIT',
+    }));
+  }, [
+    formOpen,
+    editingPlan,
+    activeOrderId,
+    orderPlansQuery.data,
+    periodTouched,
+    paymentTypeTouched,
   ]);
 
   const invalidatePlans = () => {
@@ -303,6 +335,8 @@ export function ReceiptPlanPage() {
 
   const openCreateModal = () => {
     setEditingPlan(null);
+    setPeriodTouched(false);
+    setPaymentTypeTouched(false);
     setFormState(makeDefaultPlanFormState(orderFilter !== 'ALL' ? orderFilter : ''));
     setFormOpen(true);
   };
@@ -499,7 +533,7 @@ export function ReceiptPlanPage() {
     <div className="space-y-4">
       <PageHeader
         title="分期回款计划"
-        description="针对已审批通过的销售订单制定定金/中期款/尾款收款计划，并自动触发到期提醒。"
+        description="针对已审批通过的销售订单制定定金/中期款/尾款收款计划，并自动触发到期提醒"
         actions={
           canCreate && (
             <Button size="sm" onClick={openCreateModal}>
@@ -745,6 +779,8 @@ export function ReceiptPlanPage() {
                 value={formState.orderId || '__NONE__'}
                 onValueChange={(val) => {
                   const nextOrderId = val === '__NONE__' ? '' : val;
+                  setPeriodTouched(false);
+                  setPaymentTypeTouched(false);
                   setFormState((s) => ({
                     ...s,
                     orderId: nextOrderId,
@@ -803,9 +839,10 @@ export function ReceiptPlanPage() {
                   type="number"
                   min={1}
                   value={formState.periodNo}
-                  onChange={(e) =>
-                    setFormState((s) => ({ ...s, periodNo: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setPeriodTouched(true);
+                    setFormState((s) => ({ ...s, periodNo: e.target.value }));
+                  }}
                 />
               </div>
 
@@ -813,9 +850,10 @@ export function ReceiptPlanPage() {
                 <Label>款项类型 *</Label>
                 <Select
                   value={formState.paymentType}
-                  onValueChange={(val) =>
-                    setFormState((s) => ({ ...s, paymentType: val }))
-                  }
+                  onValueChange={(val) => {
+                    setPaymentTypeTouched(true);
+                    setFormState((s) => ({ ...s, paymentType: val }));
+                  }}
                 >
                   <SelectTrigger>
                     <SelectValue />

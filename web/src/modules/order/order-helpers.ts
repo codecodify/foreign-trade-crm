@@ -46,7 +46,7 @@ export function getOrderFulfillmentMetaByName(
   return FULFILLMENT_BY_NAME.get(name) ?? DEFAULT_FULFILLMENT_META;
 }
 
-/** 对齐后端 OrderFulfillmentStatus#assertTransitionTo 状态跃迁矩阵 */
+/** 订单履约状态允许流转的目标状态（与后端 OrderFulfillmentStatus 规则一致） */
 export function getAllowedNextFulfillmentStatuses(
   fulfillmentStatus: number,
 ): OrderFulfillmentStatusMeta[] {
