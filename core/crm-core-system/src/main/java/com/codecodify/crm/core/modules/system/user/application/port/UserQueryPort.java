@@ -38,7 +38,7 @@ public interface UserQueryPort {
     /** 查询全部启用用户的精简列表（id+nickname），按 ID 升序；供登录后的下拉场景。 */
     List<UserSimpleView> getSimpleUsers();
 
-    /** 是否存在未删除的同名登录账号；并发下的最终一致性由唯一索引兜底。 */
+    /** 是否存在未删除的同名登录账号；并发写入由唯一索引保证一致性。 */
     boolean existsActiveUsername(String username);
 
     /** 返回未删除的同名登录账号 ID；不存在返回空（可用于管理员初始化时的幂等检查）。 */

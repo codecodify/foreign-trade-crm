@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * 匿名接口注册器：在 MVC 路由初始化完成后校验并生成不可变匿名规则。
- * 校验失败直接阻断启动；审核完成前 matches 恒返回 false，不以默认放行兜底。
+ * 校验失败直接阻断启动；审核完成前 matches 恒返回 false，不会默认放行。
  * 同时作为 Spring Security 的 RequestMatcher，供安全过滤链和 Token 过滤器共用。
  */
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)

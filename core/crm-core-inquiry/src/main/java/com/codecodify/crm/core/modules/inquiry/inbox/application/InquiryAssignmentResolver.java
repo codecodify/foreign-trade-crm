@@ -23,7 +23,7 @@ import java.util.Optional;
  *     <li>垃圾/推销询盘（{@code SPAM}）：不自动分配负责人，停留在“已分级”待人工处理</li>
  *     <li>自动来源优先级 1 — 老客优先（{@code OLD_CUSTOMER}）：发件人邮箱、网址或公司名精确命中私海客户时直接分给该老客户负责人</li>
  *     <li>自动来源优先级 2 — 按产品线（{@code PRODUCT_LINE}）：按意向产品或分类向上回溯产品线默认负责人</li>
- *     <li>兜底：进入公共待领抢单池（{@code PENDING_ASSIGN}）</li>
+ *     <li>默认归集：进入公共待领抢单池（{@code PENDING_ASSIGN}）</li>
  * </ul>
  */
 @Component

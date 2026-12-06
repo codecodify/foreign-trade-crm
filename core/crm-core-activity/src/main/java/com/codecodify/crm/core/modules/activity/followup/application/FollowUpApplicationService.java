@@ -47,8 +47,8 @@ import java.util.stream.Collectors;
 
 /**
  * 销售跟进记录应用服务：
- * 承接跟进记录增删改查、联动 {@link CustomerApi#recordCustomerFollowUp} 推进客户最近跟进时间与下次联系时间、
- * 一键派生下次跟进任务以及跨模块线索转客户时的跟进记录迁移。
+ * 负责跟进记录增删改查、联动 {@link CustomerApi#recordCustomerFollowUp} 更新客户最近跟进时间与下次联系时间、
+ * 一键生成下次跟进任务以及跨模块线索转客户时的跟进记录迁移。
  */
 @Service
 @RequiredArgsConstructor

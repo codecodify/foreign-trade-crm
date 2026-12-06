@@ -63,9 +63,9 @@ import java.util.stream.Collectors;
 
 /**
  * 外贸销售订单与合同（{@code crm_order}）应用服务：
- * 承接销售订单直接新建、从已批准报价单/PI 一键转化生成订单、草稿编辑、提交审批、
+ * 负责销售订单直接新建、从已批准报价单/PI 一键转化生成订单、草稿编辑、提交审批、
  * 主管审批通过（联动客户成交与商机赢单）、审批驳回、撤回至草稿、确认并锁定订单、
- * 按外贸履约状态矩阵流转（待确认 → 已确认锁定 → 生产中 → 待出运 → 已出运 → 已完成/已取消）、
+ * 按外贸履约流程推进状态（待确认 → 已确认锁定 → 生产中 → 待出运 → 已出运 → 已完成/已取消）、
  * 负责人转移与删除保护。
  */
 @Service
@@ -376,7 +376,7 @@ public class OrderApplicationService {
         });
     }
 
-    /** 按外贸状态流转矩阵推进已确认订单的履约状态（生产中 → 待出运 → 已出运 → 已完成）。 */
+    /** 按外贸履约流程推进已确认订单的状态（生产中 → 待出运 → 已出运 → 已完成）。 */
     public void advanceFulfillmentStatus(OrderAdvanceStatusCommand command) {
         Objects.requireNonNull(command, "OrderAdvanceStatusCommand 不能为空");
         OrderFulfillmentStatus target = OrderFulfillmentStatus.fromName(command.targetFulfillmentStatus());
@@ -412,7 +412,7 @@ public class OrderApplicationService {
         });
     }
 
-    /** 转移未终态销售订单的负责人（可选是否同步转移业绩归属人）。 */
+    /** 转移未完结销售订单的负责人（可选是否同步转移业绩归属人）。 */
     public void transferOrder(OrderTransferCommand command) {
         Objects.requireNonNull(command, "OrderTransferCommand 不能为空");
         var targetOwner = accessAuthorizer.validateActiveUser(command.targetOwnerUserId());

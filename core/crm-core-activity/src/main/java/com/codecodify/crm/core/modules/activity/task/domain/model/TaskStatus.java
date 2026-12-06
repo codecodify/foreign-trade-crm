@@ -7,7 +7,7 @@ import com.codecodify.crm.core.modules.activity.ActivityErrorCodes;
 /**
  * 待办任务状态枚举（Tell, Don't Ask）：
  * 0 待处理（PENDING）、1 已完成（COMPLETED）、2 已取消（CANCELLED）。
- * 内聚状态跃迁与可编辑性断言。
+ * 集中封装状态流转与可编辑性校验。
  */
 public enum TaskStatus {
 

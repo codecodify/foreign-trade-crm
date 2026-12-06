@@ -19,7 +19,7 @@ import java.util.List;
 
 /**
  * 外贸产品档案持久化对象，对应 {@code crm_product} 表。
- * 内聚承担与领域聚合 {@link Product} 及只读视图 {@link ProductView} 的转换职责。
+ * 负责与领域对象 {@link Product} 及只读视图 {@link ProductView} 之间的相互转换。
  */
 @Getter
 @Setter

@@ -45,7 +45,7 @@ import java.util.stream.Collectors;
 
 /**
  * 外贸产品档案与数量价格阶梯应用服务：
- * 承接产品增删改查、数量阶梯定价维护、底价与成本价权限隐藏（product:price:view-cost），
+ * 负责产品增删改查、数量阶梯定价维护、底价与成本价权限隐藏（product:price:view-cost），
  * 以及报价单价试算与低于底价/MOQ 判定。
  */
 @Service

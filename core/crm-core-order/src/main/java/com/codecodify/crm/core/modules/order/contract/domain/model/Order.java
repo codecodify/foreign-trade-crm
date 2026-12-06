@@ -19,7 +19,7 @@ import java.util.Set;
  *     <li>组合 {@link OrderTermsAndPricing}（币种、建单时汇率、贸易术语、付款条件、签约/交货日期、折扣、运保费与总金额）</li>
  *     <li>组合 {@link OrderOwnership}（日常处理负责人与独立业绩归属人）</li>
  *     <li>组合双状态机 {@link OrderApprovalStatus}（草稿/审批中/已通过/已驳回）与 {@link OrderFulfillmentStatus}（待确认/已确认锁定/生产中/待出运/已出运/已完成/已取消）</li>
- *     <li>守护“一旦确认锁定（{@code locked == true}）严禁再修改、撤回或删除”的不变量（对齐业务规则手册 §2.6 O-20）</li>
+ *     <li>保证“一旦确认锁定（{@code locked == true}）严禁再修改、撤回或删除”（参照业务规则手册 §2.6 O-20）</li>
  * </ul>
  */
 public final class Order {
@@ -332,7 +332,7 @@ public final class Order {
         this.changes.add(Change.CONFIRM_TIME);
     }
 
-    /** 按外贸状态流转矩阵推进已确认订单的履约状态（生产中 -> 待出运 -> 已出运 -> 已完成）。 */
+    /** 按外贸履约流程推进已确认订单的状态（生产中 -> 待出运 -> 已出运 -> 已完成）。 */
     public void advanceFulfillmentStatus(OrderFulfillmentStatus targetStatus, Instant now) {
         Objects.requireNonNull(targetStatus, "targetStatus 不能为空");
         Objects.requireNonNull(now, "now 不能为空");
@@ -346,7 +346,7 @@ public final class Order {
         }
     }
 
-    /** 取消尚未完成的销售订单（必填取消原因，取消后锁定为已取消终态）。 */
+    /** 取消尚未完成的销售订单（必填取消原因，取消后锁定为已取消状态）。 */
     public void cancel(String reason, Instant now) {
         Objects.requireNonNull(now, "cancelTime 不能为空");
         this.fulfillmentStatus.assertCancellable();

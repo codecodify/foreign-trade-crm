@@ -63,7 +63,7 @@ class InquiryDomainAndClassifierTest {
         assertThat(assignedInquiry.status()).isEqualTo(InquiryStatus.ASSIGNED);
         assertThat(assignedInquiry.slaDeadlineTime()).isEqualTo(now.plus(Duration.ofHours(24)));
 
-        // 3. 登记首次回复 -> 状态跃迁为已回复（REPLIED = 4），禁止重复登记首次回复
+        // 3. 登记首次回复 -> 流转为已回复（REPLIED = 4），禁止重复登记首次回复
         Instant replyAt = now.plus(Duration.ofHours(2));
         assignedInquiry.recordFirstReply(replyAt);
         assertThat(assignedInquiry.status()).isEqualTo(InquiryStatus.REPLIED);

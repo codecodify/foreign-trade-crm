@@ -18,7 +18,7 @@ import java.time.Instant;
 
 /**
  * 销售跟进记录持久化对象，对应 {@code crm_follow_up} 表。
- * 内聚承担与领域聚合 {@link FollowUp} 及只读视图 {@link FollowUpView} 的转换职责。
+ * 负责与领域对象 {@link FollowUp} 及只读视图 {@link FollowUpView} 之间的相互转换。
  */
 @Getter
 @Setter

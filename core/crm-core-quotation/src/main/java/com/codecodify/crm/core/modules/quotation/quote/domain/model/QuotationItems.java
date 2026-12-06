@@ -11,9 +11,9 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * 报价单产品明细一等公民领域集合：
- * 守护“一张报价单至少包含一条产品明细且同一产品不能重复出现”的不变量，
- * 并内聚计算货值小计之和（{@link #itemsTotalAmount()}）与是否存在任一行低于底价红线（{@link #hasAnyBelowFloorPrice()}）。
+ * 报价单产品明细的集合对象：
+ * 限制一张报价单至少包含一条产品明细且同一产品不能重复出现，
+ * 并计算货值小计之和（{@link #itemsTotalAmount()}）及检查是否存在任一行低于底价（{@link #hasAnyBelowFloorPrice()}）。
  */
 public final class QuotationItems {
 

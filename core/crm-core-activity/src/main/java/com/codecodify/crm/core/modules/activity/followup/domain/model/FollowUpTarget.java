@@ -3,7 +3,7 @@ package com.codecodify.crm.core.modules.activity.followup.domain.model;
 import com.codecodify.crm.core.common.error.InvalidParameterException;
 
 /**
- * 跟进记录挂载目标值对象：统一封装 (bizType, bizId, customerId, contactId) 四元组及其联动不变量。
+ * 跟进记录挂载目标值对象：统一封装 (bizType, bizId, customerId, contactId) 四元组及其关联校验规则。
  */
 public record FollowUpTarget(
         FollowUpBizType bizType,

@@ -21,7 +21,7 @@ import java.util.List;
 
 /**
  * 外贸报价单与形式发票（PI）持久化对象，对应 {@code crm_quotation} 表。
- * 内聚承担与领域聚合 {@link Quotation} 及只读视图 {@link QuotationView} 的转换职责。
+ * 负责与领域对象 {@link Quotation} 及只读视图 {@link QuotationView} 之间的相互转换。
  */
 @Getter
 @Setter

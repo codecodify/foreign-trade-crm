@@ -54,7 +54,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * {@link ReceiptApplicationService} 写回款前锁订单行、防超收硬校验与回款审批联动计划完成单元测试。
+ * {@link ReceiptApplicationService} 写回款前锁订单行、防超收校验与回款审批联动计划完成单元测试。
  */
 class ReceiptApplicationServiceTest {
 
@@ -145,7 +145,7 @@ class ReceiptApplicationServiceTest {
         lockOrder.verify(receiptRepository).sumOccupiedReceiptAmountByOrderForUpdate(9901L, null);
         lockOrder.verify(receiptRepository).create(any(), eq(10L), eq(NOW));
 
-        // 2. 订单总额 6350，已占用 2000，剩余可收 4350；若再登记 4500 则触发防超收硬校验（1011001011）
+        // 2. 订单总额 6350，已占用 2000，剩余可收 4350；若再登记 4500 则触发防超收校验（1011001011）
         when(receiptRepository.sumOccupiedReceiptAmountByOrderForUpdate(9901L, null))
                 .thenReturn(new BigDecimal("2000.0000"));
         assertThatThrownBy(() -> receiptService.createReceipt(new ReceiptCreateCommand(

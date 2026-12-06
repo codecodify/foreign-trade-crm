@@ -448,7 +448,7 @@ class UserIT {
     @Test
     void deleteSeesCommittedLeaderReferencesEvenInsideAnOlderRepeatableReadSnapshot() {
         long leader = create("rr-leader").id();
-        long dept = createDept("负责人当前读", 0);
+        long dept = createDept("负责人加锁查询", 0);
         var tx = new TransactionTemplate(transactionManager);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         try (var executor = Executors.newSingleThreadExecutor()) {
@@ -485,7 +485,7 @@ class UserIT {
 
     @Test
     void departmentDeletionSeesEnabledUsersCommittedAfterItsOldSnapshot() {
-        long dept = createDept("用户挂靠当前读", 0);
+        long dept = createDept("用户挂靠加锁查询", 0);
         var tx = new TransactionTemplate(transactionManager);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         try (var executor = Executors.newSingleThreadExecutor()) {
@@ -558,7 +558,7 @@ class UserIT {
         try {
             Flyway.configure().dataSource(url, settings.username(), settings.password())
                     .locations("classpath:db/migration/system").target("2").load().migrate();
-            jdbcTemplate.update("INSERT INTO `" + schema + "`.sys_user (id,username,password,nickname) VALUES (1,'upgrade','hash','升级哨兵')");
+            jdbcTemplate.update("INSERT INTO `" + schema + "`.sys_user (id,username,password,nickname) VALUES (1,'upgrade','hash','升级校验用户')");
             jdbcTemplate.update("UPDATE `" + schema + "`.sys_dept SET leader_user_id=1 WHERE id=100");
             var before = jdbcTemplate.queryForList("SELECT version, checksum FROM `" + schema
                     + "`.flyway_schema_history WHERE version IN ('1','2') ORDER BY installed_rank");
@@ -567,7 +567,7 @@ class UserIT {
             assertThat(jdbcTemplate.queryForList("SELECT version, checksum FROM `" + schema
                     + "`.flyway_schema_history WHERE version IN ('1','2') ORDER BY installed_rank")).isEqualTo(before);
             assertThat(jdbcTemplate.queryForObject("SELECT nickname FROM `" + schema + "`.sys_user WHERE id=1", String.class))
-                    .isEqualTo("升级哨兵");
+                    .isEqualTo("升级校验用户");
             assertThat(jdbcTemplate.queryForObject("SELECT leader_user_id FROM `" + schema + "`.sys_dept WHERE id=100", Long.class))
                     .isEqualTo(1L);
             assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM information_schema.statistics WHERE TABLE_SCHEMA=?"
@@ -653,7 +653,7 @@ class UserIT {
                               creator,create_time,updater,update_time,deleted_millis)
                             VALUES (?,?,?,?, 'legacy@example.com','123','original',?,?,1,?,
                               17,'2019-01-01 00:00:00.000',42,'2020-01-02 03:04:05.678',?)
-                            """, base + i, "repair-" + base + "-" + i, hash, "升级哨兵", times[i][0], times[i][1],
+                            """, base + i, "repair-" + base + "-" + i, hash, "升级校验用户", times[i][0], times[i][1],
                             i == 1 ? 1 : 0, i == 8 ? 123L : 0L);
                 }
                 var stableFields = fixture.queryForList("""

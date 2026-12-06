@@ -57,7 +57,7 @@ public class CustomerPoolConfigPO {
     @TableLogic(value = "0", delval = "ROUND(UNIX_TIMESTAMP(UTC_TIMESTAMP(3)) * 1000)")
     private Long deletedMillis;
 
-    /** 构造默认公海配置持久化对象（当单行配置尚未落库时兜底写入）。 */
+    /** 构造默认公海配置持久化对象（当单行配置尚未落库时补写默认记录）。 */
     static CustomerPoolConfigPO fromPolicy(CustomerPoolPolicy policy, long operator, Instant now) {
         var po = new CustomerPoolConfigPO();
         po.setId(CustomerPoolPolicy.SINGLETON_CONFIG_ID);

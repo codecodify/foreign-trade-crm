@@ -36,7 +36,7 @@ public enum CustomerLevel {
         return this == C || this == D || this == E;
     }
 
-    /** 首次成交时的等级跃迁规则：低于 B 级自动提升为 B 级，A/B 级保持不变。 */
+    /** 首次成交时的等级提升规则：低于 B 级自动升为 B 级，A/B 级保持不变。 */
     public CustomerLevel upgradeOnFirstDeal() {
         return isLowerThanB() ? B : this;
     }

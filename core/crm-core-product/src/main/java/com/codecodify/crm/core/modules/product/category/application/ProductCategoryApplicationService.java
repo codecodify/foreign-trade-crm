@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
 
 /**
  * 产品分类应用服务：
- * 承接多级产品分类增删改查、分类树构建、父子环路与启停保护、产品线默认负责人解析及删除引用保护。
+ * 负责多级产品分类增删改查、分类树构建、父子环路与启停保护、产品线默认负责人解析及删除引用保护。
  */
 @Service
 @RequiredArgsConstructor

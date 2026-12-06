@@ -97,7 +97,7 @@ class PackagedRuntimeIT {
         var process = new ProcessBuilder(command).directory(temporaryDirectory.toFile())
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {
-            assertThat(process.waitFor(30, TimeUnit.SECONDS)).as("公开契约探针超时：%s", log).isTrue();
+            assertThat(process.waitFor(30, TimeUnit.SECONDS)).as("公开 API 兼容性检查超时：%s", log).isTrue();
             String output = Files.readString(log);
             assertThat(process.exitValue()).as(output).isZero();
             return output;

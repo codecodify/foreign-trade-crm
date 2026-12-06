@@ -16,7 +16,7 @@ import java.time.Instant;
 
 /**
  * 产品分类持久化对象，对应 {@code crm_product_category} 表。
- * 内聚承担与领域聚合 {@link ProductCategory} 及只读视图 {@link ProductCategoryView} 的转换职责。
+ * 负责与领域对象 {@link ProductCategory} 及只读视图 {@link ProductCategoryView} 之间的相互转换。
  */
 @Getter
 @Setter

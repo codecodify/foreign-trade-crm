@@ -14,7 +14,7 @@ import java.util.Set;
 /**
  * 外贸询盘（Inquiry）领域聚合根：
  * 组合 {@link InquirySenderProfile}、{@link InquiryAssignment} 与 {@link InquiryConversion}，
- * 守护询盘分级、分配、首次回复登记、转线索/关联客户、主管解除关联、标记忽略与恢复的状态机不变量。
+ * 维护询盘分级、分配、首次回复登记、转线索/关联客户、主管解除关联、标记忽略与恢复的业务规则。
  */
 public final class Inquiry {
 

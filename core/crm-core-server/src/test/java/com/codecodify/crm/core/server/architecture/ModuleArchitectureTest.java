@@ -69,7 +69,7 @@ class ModuleArchitectureTest {
                 }
             }
         }
-        assertThat(violations).as("模块不得反向依赖或绕过公开契约").isEmpty();
+        assertThat(violations).as("模块不得反向依赖或绕过公开 API").isEmpty();
     }
 
     @Test

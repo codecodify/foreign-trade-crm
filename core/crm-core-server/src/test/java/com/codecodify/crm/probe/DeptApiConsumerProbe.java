@@ -53,7 +53,7 @@ public final class DeptApiConsumerProbe {
 
     private static void require(boolean condition) {
         if (!condition) {
-            throw new AssertionError("部门公开 Java 契约不兼容");
+            throw new AssertionError("部门公开 Java 接口不兼容");
         }
     }
 
@@ -96,6 +96,6 @@ public final class DeptApiConsumerProbe {
         public int code() { return 1; }
 
         @Override
-        public String message() { return "测试契约缺失"; }
+        public String message() { return "测试接口定义缺失"; }
     }
 }

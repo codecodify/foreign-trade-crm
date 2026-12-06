@@ -11,7 +11,7 @@ public enum SystemErrorCodes implements ErrorCode {
 
     DEPT_NOT_FOUND(1002001001, "部门不存在"),
     DEPT_PARENT_NOT_FOUND(1002001002, "父部门不存在"),
-    DEPT_MOVE_NOT_SUPPORTED(1002001003, "M1 不支持移动部门（不能修改父部门）"),
+    DEPT_MOVE_NOT_SUPPORTED(1002001003, "暂不支持移动部门（不能修改父部门）"),
     DEPT_HAS_CHILDREN(1002001004, "存在下级部门，无法删除"),
     DEPT_ROOT_DELETE_FORBIDDEN(1002001005, "根部门不允许删除"),
     DEPT_ANCESTORS_TOO_LONG(1002001006, "部门层级过深，ancestors 超长"),

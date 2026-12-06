@@ -11,8 +11,8 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * 商机意向产品明细一等公民领域集合：
- * 守护“同一商机下不能包含重复 productId”的不变量，并内聚明细总金额汇总计算。
+ * 商机意向产品明细的集合对象：
+ * 限制同一商机下不能包含重复的 productId，并提供明细总金额汇总计算。
  */
 public final class OpportunityItems {
 

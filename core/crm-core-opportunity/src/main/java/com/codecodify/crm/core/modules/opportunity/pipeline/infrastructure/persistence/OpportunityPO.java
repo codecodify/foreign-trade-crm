@@ -20,7 +20,7 @@ import java.util.List;
 
 /**
  * 外贸商机持久化对象，对应 {@code crm_opportunity} 表。
- * 内聚承担与领域聚合 {@link Opportunity} 及只读视图 {@link OpportunityView} 的转换职责。
+ * 负责与领域对象 {@link Opportunity} 及只读视图 {@link OpportunityView} 之间的相互转换。
  */
 @Getter
 @Setter

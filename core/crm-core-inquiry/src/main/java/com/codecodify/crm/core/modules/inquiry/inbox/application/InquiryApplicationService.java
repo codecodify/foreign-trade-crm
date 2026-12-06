@@ -51,7 +51,7 @@ import java.util.stream.Collectors;
 
 /**
  * 外贸询盘收件箱、分级与自动分配应用服务：
- * 承接多渠道询盘接入、自动分级（{@link InquiryClassifier}）、老客优先与产品线自动分配、
+ * 负责多渠道询盘接入、自动分级（{@link InquiryClassifier}）、老客优先与产品线自动分配、
  * 待领池原子抢单、首次回复 SLA 登记、一键转线索、关联已有客户、主管解除关联、垃圾询盘忽略与恢复。
  */
 @Service

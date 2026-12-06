@@ -18,7 +18,7 @@ import java.util.Set;
  * <ul>
  *     <li>组合 {@link ReceiptAmounts}（币种、到账汇率、回款冲抵金额、银行手续费与实收净额）</li>
  *     <li>组合 {@link ReceiptStatus}（草稿/审批中/已通过/已驳回）</li>
- *     <li>守护“审批通过（{@code APPROVED}）后严禁修改、撤回或删除”的不变量（对齐业务规则手册 §2.7）</li>
+ *     <li>保证“审批通过（{@code APPROVED}）后严禁修改、撤回或删除”（参照业务规则手册 §2.7）</li>
  * </ul>
  */
 public final class Receipt {
@@ -248,7 +248,7 @@ public final class Receipt {
         }
     }
 
-    /** 财务、主管或老板审批通过回款单（审批通过后终态锁定）。 */
+    /** 财务、主管或老板审批通过回款单（审批通过后锁定不可修改）。 */
     public void approve(long approverId, Instant now) {
         if (approverId <= 0L) {
             throw new InvalidParameterException("approverId 必须大于 0");

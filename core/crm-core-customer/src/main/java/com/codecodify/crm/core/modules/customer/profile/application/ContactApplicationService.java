@@ -28,7 +28,7 @@ import java.util.Optional;
 /**
  * 客户联系人应用服务，负责联系人新增、编辑、删除、主联系人切换与查询。
  * 所有写操作遵循“先经 {@link CustomerAccessAuthorizer} 加行锁锁定父表 crm_customer、再读写子表 crm_contact”的加锁顺序，
- * 主联系人唯一性与递补规则由一等公民领域集合 {@link CustomerContacts} 维护。
+ * 主联系人唯一性与递补规则由 {@link CustomerContacts} 集合统一维护。
  */
 @Service
 @RequiredArgsConstructor

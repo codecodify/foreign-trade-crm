@@ -18,7 +18,7 @@ import java.time.Instant;
 
 /**
  * 销售待办任务持久化对象，对应 {@code crm_activity_task} 表。
- * 内聚承担与领域聚合 {@link ActivityTask} 及只读视图 {@link ActivityTaskView} 的转换职责。
+ * 负责与领域对象 {@link ActivityTask} 及只读视图 {@link ActivityTaskView} 之间的相互转换。
  */
 @Getter
 @Setter

@@ -146,7 +146,7 @@ class DeptIT {
 
     @Test
     void existingDatabaseIsRejectedWithoutChangingItsData() {
-        long sentinel = create("已有库哨兵", 100L);
+        long sentinel = create("已有库校验记录", 100L);
 
         assertThatThrownBy(() -> DeptTestDatabase.create(environment))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("此前不存在");
@@ -156,7 +156,7 @@ class DeptIT {
 
     @Test
     void initializerRejectsUrlMismatchBeforeCreatingAnySchema() {
-        long sentinel = create("URL 哨兵", 100L);
+        long sentinel = create("URL 校验记录", 100L);
         String uncreated = "crm_dept_it_rejected_" + UUID.randomUUID().toString().replace("-", "");
         try (var context = new GenericApplicationContext()) {
             context.setEnvironment(new MockEnvironment().withProperty("crm.dept-it.database", uncreated)

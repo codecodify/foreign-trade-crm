@@ -34,7 +34,7 @@ public record InquirySenderProfile(
         countryCode = normalizeCountryCode(countryCode);
     }
 
-    /** 提取转化为线索时的默认名称（优先取公司名，其次联系人姓名，最后取邮箱或兜底名称）。 */
+    /** 提取转化为线索时的默认名称（优先取公司名，其次联系人姓名，最后取邮箱或默认标题）。 */
     public String resolveLeadNameOrDefault(String fallbackSubject) {
         if (companyName != null) {
             return companyName;

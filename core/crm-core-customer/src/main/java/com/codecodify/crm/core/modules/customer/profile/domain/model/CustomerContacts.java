@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 客户名下联系人一等公民领域集合（First-Class Domain Collection）：
+ * 客户名下联系人的集合对象：
  * 统一封装“同一客户最多 1 个主联系人、首个联系人自动成为主联系人、切换主联系人时原主联系人降级、
  * 删除主联系人后最早创建的剩余联系人自动递补”的核心领域规则。
  */

@@ -16,7 +16,7 @@ import java.util.Set;
 /**
  * 外贸商机（Opportunity）领域聚合根：
  * 组合 {@link OpportunityStage} 与 {@link OpportunityForecast}，
- * 守护阶段与赢率跃迁、结束状态不可变、输单原因必填、主管重开及最近有效活动时间刷新规则。
+ * 维护阶段与赢率调整、结束状态不可变、输单原因必填、主管重开及最近有效活动时间刷新规则。
  */
 public final class Opportunity {
 

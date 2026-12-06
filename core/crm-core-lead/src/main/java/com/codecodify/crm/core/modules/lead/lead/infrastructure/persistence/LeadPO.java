@@ -18,7 +18,7 @@ import java.time.Instant;
 
 /**
  * 外贸线索持久化对象，对应 {@code crm_lead} 表。
- * 内聚承担与领域聚合 {@link Lead} 及只读视图 {@link LeadView} 的转换职责。
+ * 负责与领域对象 {@link Lead} 及只读视图 {@link LeadView} 之间的相互转换。
  */
 @Getter
 @Setter

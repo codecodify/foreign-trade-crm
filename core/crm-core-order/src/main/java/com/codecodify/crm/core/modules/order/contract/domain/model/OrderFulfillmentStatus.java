@@ -7,7 +7,7 @@ import com.codecodify.crm.core.modules.order.OrderErrorCodes;
 import java.util.Locale;
 
 /**
- * 外贸销售订单业务履约状态枚举（对齐业务规则手册 §2.6 状态流转矩阵与确认锁定规则，遵循 Tell, Don't Ask 原则）。
+ * 外贸销售订单业务履约状态枚举（参照业务规则手册 §2.6 状态流转与确认锁定规则，遵循 Tell, Don't Ask 原则）。
  */
 public enum OrderFulfillmentStatus {
 
@@ -26,10 +26,10 @@ public enum OrderFulfillmentStatus {
     /** 4 - 已出运（已装船出运）。 */
     SHIPPED(4, "SHIPPED", "已出运"),
 
-    /** 5 - 已完成（履约完毕，终态）。 */
+    /** 5 - 已完成（履约完毕，已完结）。 */
     COMPLETED(5, "COMPLETED", "已完成"),
 
-    /** 6 - 已取消（订单取消，终态）。 */
+    /** 6 - 已取消（订单取消，已完结）。 */
     CANCELLED(6, "CANCELLED", "已取消");
 
     private final int code;
@@ -95,7 +95,7 @@ public enum OrderFulfillmentStatus {
     }
 
     /**
-     * 按外贸订单状态流转矩阵校验从当前履约状态流转到目标状态是否合法：
+     * 按外贸订单状态流转规则校验从当前履约状态切到目标状态是否合法：
      * <ul>
      *     <li>{@code CONFIRMED -> IN_PRODUCTION / READY_TO_SHIP / COMPLETED}</li>
      *     <li>{@code IN_PRODUCTION -> READY_TO_SHIP}</li>
@@ -119,7 +119,7 @@ public enum OrderFulfillmentStatus {
         }
     }
 
-    /** 校验当前履约状态允许被取消（已完成或已取消的终态订单不可取消）。 */
+    /** 校验当前履约状态允许被取消（已完成或已取消的完结订单不可取消）。 */
     public void assertCancellable() {
         if (isTerminal()) {
             throw new BusinessException(OrderErrorCodes.ORDER_INVALID_FULFILLMENT_TRANSITION);

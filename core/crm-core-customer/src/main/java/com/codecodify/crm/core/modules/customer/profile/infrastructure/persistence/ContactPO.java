@@ -13,7 +13,7 @@ import java.time.Instant;
 
 /**
  * 客户联系人表持久化对象，对应 crm_contact 表。
- * 内聚承担与领域聚合 {@link Contact} 及只读视图 {@link ContactView} 的双向映射职责。
+ * 负责与领域对象 {@link Contact} 及只读视图 {@link ContactView} 之间的相互转换。
  */
 @Getter
 @Setter

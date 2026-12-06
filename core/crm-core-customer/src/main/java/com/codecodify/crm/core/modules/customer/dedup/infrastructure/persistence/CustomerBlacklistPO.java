@@ -15,7 +15,7 @@ import java.time.Instant;
 
 /**
  * 客户建档黑名单表持久化对象，对应 crm_customer_blacklist 表。
- * 内聚承担与领域聚合 {@link BlacklistEntry} 及只读视图 {@link BlacklistView} 的双向映射职责。
+ * 负责与领域对象 {@link BlacklistEntry} 及只读视图 {@link BlacklistView} 之间的相互转换。
  */
 @Getter
 @Setter

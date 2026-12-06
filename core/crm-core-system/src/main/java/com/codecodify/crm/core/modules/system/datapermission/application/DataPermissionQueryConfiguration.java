@@ -37,7 +37,7 @@ public class DataPermissionQueryConfiguration {
         exemptTable("sys_user_role", "用户与角色关联关系表，仅供认证鉴权与角色授权逻辑读取");
         exemptTable("sys_role_menu", "角色与菜单权限关联关系表，仅供鉴权与权限分配逻辑读取");
         exemptTable("sys_role_dept", "角色自定义部门数据范围配置表，供角色管理和数据范围解析内部使用");
-        exemptTable("sys_biz_member", "业务记录协作成员表，已作为成员 EXISTS 子查询底座且仅由权限接口按业务校验后写入");
+        exemptTable("sys_biz_member", "业务记录协作成员表，作为成员 EXISTS 子查询基础表，仅由权限接口校验后写入");
         exemptTable("sys_currency_config", "企业币种设置单行配置表，全公司共享，由 system:currency:* 功能权限控制查看与维护");
         exemptTable("sys_currency_rate", "固定汇率表，随企业币种设置整体维护，由 system:currency:* 功能权限控制查看与维护");
     }

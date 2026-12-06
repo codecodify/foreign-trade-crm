@@ -89,7 +89,7 @@ public class RoleManagementService {
         return List.copyOf(queries.findAllMenus());
     }
 
-    /** 新建自定义角色：默认启用，dataScope=5；编码唯一由唯一索引兜底。 */
+    /** 新建自定义角色：默认启用，dataScope=5；编码唯一性由数据库唯一索引保证。 */
     public long createRole(CreateRoleCommand command) {
         return writeTransactions.required(() -> {
             authorizer.lockBoss();

@@ -78,7 +78,7 @@ class DeptArchitectureTest {
                     public void check(JavaClass type, ConditionEvents events) {
                         events.add(new SimpleConditionEvent(type,
                                 type.isInterface() || type.isRecord() || type.isEnum(),
-                                type.getName() + " 不得在公开契约包中承载实现"));
+                                type.getName() + " 不得在公开 API 包中放实现类"));
                     }
                 }).check(PRODUCTION);
     }

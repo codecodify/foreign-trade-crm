@@ -52,9 +52,9 @@ import java.util.stream.Collectors;
 
 /**
  * 外贸回款与回款计划（{@code crm_receipt_plan}、{@code crm_receipt}）应用服务：
- * 承接分期回款计划维护（计划总额不超订单总额、一个计划只能对应一笔回款）、
- * 回款单登记、防超收硬校验（先锁订单行再汇总已占用回款）、到账汇率与银行手续费记录、
- * 提交审批、财务/主管审批通过（终态锁定并同事务将关联回款计划置为已完成）及审批驳回解绑。
+ * 负责分期回款计划维护（计划总额不超订单总额、一个计划只能对应一笔回款）、
+ * 回款单登记、防超收严格校验（先锁订单行再汇总已占用回款）、到账汇率与银行手续费记录、
+ * 提交审批、财务/主管审批通过（通过后锁定不可改，并同事务将关联回款计划置为已完成）及审批驳回解绑。
  */
 @Service
 @RequiredArgsConstructor
@@ -196,7 +196,7 @@ public class ReceiptApplicationService {
     /**
      * 登记外贸销售回款单草稿：
      * 按“客户行 → 销售订单行 → 回款计划行（若有）”的固定顺序加排他锁，
-     * 校验订单已审批通过、计划尚未绑定其他回款，并执行防超收硬校验（本次金额 + 已占用回款 <= 订单总金额）。
+     * 校验订单已审批通过、计划尚未绑定其他回款，并严格校验防超收（本次金额 + 已占用回款 <= 订单总金额）。
      */
     public long createReceipt(ReceiptCreateCommand command) {
         Objects.requireNonNull(command, "ReceiptCreateCommand 不能为空");
@@ -261,7 +261,7 @@ public class ReceiptApplicationService {
         });
     }
 
-    /** 修改草稿或已驳回状态的回款单（已审批通过的回款单严禁修改；修改时重新执行防超收硬校验并同步计划绑定）。 */
+    /** 修改草稿或已驳回状态的回款单（已审批通过的回款单严禁修改；修改时重新执行防超收校验并同步计划绑定）。 */
     public boolean updateReceipt(ReceiptUpdateCommand command) {
         Objects.requireNonNull(command, "ReceiptUpdateCommand 不能为空");
         ReceiptPaymentType paymentType = ReceiptPaymentType.fromCodeOrDefault(command.paymentType());
@@ -371,7 +371,7 @@ public class ReceiptApplicationService {
 
     /**
      * 财务、主管或老板审批通过回款单：
-     * 加锁订单行再次校验防超收，将回款单置为 {@code APPROVED(2)}（终态不可改），
+     * 加锁订单行再次校验防超收，将回款单置为 {@code APPROVED(2)}（锁定后不可修改），
      * 并同事务将关联回款计划（若有）置为 {@code COMPLETED(1)}。
      */
     public void approveReceipt(long id) {

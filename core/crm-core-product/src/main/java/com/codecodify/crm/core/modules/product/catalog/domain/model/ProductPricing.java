@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 /**
  * 产品三级价格体系不可变值对象：
  * 统一封装定价主币种（currency）、基准销售价（basePrice）、销售底价（floorPrice）与核算成本价（costPrice），
- * 强制统一 4 位十进制定点数精度（HALF_UP），并在构造期守护“0 <= costPrice <= floorPrice <= basePrice”的价格红线不变量。
+ * 强制统一 4 位十进制定点数精度（HALF_UP），并在构造时校验“0 <= costPrice <= floorPrice <= basePrice”的价格底线规则。
  */
 public record ProductPricing(
         String currency,

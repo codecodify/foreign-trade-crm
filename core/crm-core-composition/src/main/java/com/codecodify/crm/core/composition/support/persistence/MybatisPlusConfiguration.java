@@ -451,7 +451,7 @@ public class MybatisPlusConfiguration {
                 "按销售订单 ID 汇总已审批通过的回款总额，仅供跨模块 ReceiptApi.sumApprovedReceiptAmountByOrderId 调用");
         queryConfiguration.exemptStatement(
                 receiptMapper + ".sumOccupiedAmountByOrderForUpdate",
-                "写回款事务内加锁汇总指定销售订单下的全部已占用（草稿+审批中+已通过）回款金额以执行防超收硬校验，调用前已持有订单行锁");
+                "写回款事务内加锁汇总指定销售订单下的全部已占用（草稿+审批中+已通过）回款金额以严格校验防超收，调用前已持有订单行锁");
         queryConfiguration.exemptStatement(
                 receiptMapper + ".selectActiveIdByCustomerIdForUpdate",
                 "删除客户前加锁查询该客户名下是否仍有回款单，须跨行级范围判断，调用前已由应用层持有客户行锁并完成删除权限校验");

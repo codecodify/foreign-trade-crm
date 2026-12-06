@@ -3608,7 +3608,7 @@ class CustomerIT {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ReceiptErrorCodes.RECEIPT_APPROVED_IMMUTABLE.code()));
 
-        // 7. 防超收硬校验：订单总额 2000，已收 600，剩余可收 1400；尝试登记 1500 报 1011001011；登记 1400 尾款并由财务审批通过
+        // 7. 防超收校验：订单总额 2000，已收 600，剩余可收 1400；尝试登记 1500 报 1011001011；登记 1400 尾款并由财务审批通过
         mvc.perform(post("/admin-api/receipt/create")
                         .header("Authorization", "Bearer " + sales.token())
                         .contentType(APPLICATION_JSON)

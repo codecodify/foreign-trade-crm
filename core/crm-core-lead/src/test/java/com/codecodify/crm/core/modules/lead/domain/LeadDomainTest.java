@@ -31,7 +31,7 @@ class LeadDomainTest {
                 10L, 100L, null, "慕尼黑展会名片");
         assertThat(lead.status()).isEqualTo(LeadStatus.UNFOLLOWED);
 
-        // 写首条跟进记录 -> 状态由未跟进自动跃迁为跟进中
+        // 写首条跟进记录 -> 状态由未跟进自动流转为跟进中
         Instant t1 = Instant.parse("2026-11-29T09:00:00Z");
         Instant next1 = Instant.parse("2026-12-02T09:00:00Z");
         lead.recordFollowUp(t1, next1);

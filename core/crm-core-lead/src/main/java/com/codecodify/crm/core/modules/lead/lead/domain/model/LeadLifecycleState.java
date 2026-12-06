@@ -9,9 +9,9 @@ import java.util.Objects;
 
 /**
  * 线索生命周期联动状态不可变值对象：
- * 内聚线索状态（{@link LeadStatus}）、无效原因（{@code disqualifyReason}）、
- * 转化后客户 ID 与转化时间（{@code customerId} / {@code transformTime}）、
- * 以及最近跟进时间与下次联系时间（{@code contactLastTime} / {@code contactNextTime}）的联动不变量。
+ * 封装线索状态（{@link LeadStatus}）、无效原因（{@code disqualifyReason}）、
+ * 转化后客户 ID 与转化时间（{@code customerId} / {@code transformTime}），
+ * 以及最近跟进时间与下次联系时间（{@code contactLastTime} / {@code contactNextTime}）之间的关联约束。
  */
 public record LeadLifecycleState(
         LeadStatus status,
@@ -39,7 +39,7 @@ public record LeadLifecycleState(
         return new LeadLifecycleState(LeadStatus.UNFOLLOWED, null, null, null, null, contactNextTime);
     }
 
-    /** 记录跟进后的状态跃迁（未跟进 -> 跟进中，推进最近跟进时间与下次联系时间）。 */
+    /** 记录跟进后的状态流转（未跟进 -> 跟进中，更新最近跟进时间与下次联系时间）。 */
     public LeadLifecycleState onFollowUpRecorded(Instant followUpTime, Instant nextContactTime) {
         Objects.requireNonNull(followUpTime, "followUpTime 不能为空");
         LeadStatus nextStatus = status.statusAfterFollowUp();
@@ -84,7 +84,7 @@ public record LeadLifecycleState(
                 contactNextTime);
     }
 
-    /** 线索一键转化为客户后的终态封存。 */
+    /** 线索一键转化为客户后的状态锁定。 */
     public LeadLifecycleState onTransformed(long targetCustomerId, Instant now) {
         status.assertTransformable();
         if (targetCustomerId <= 0L) {

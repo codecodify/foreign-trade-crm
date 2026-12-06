@@ -103,7 +103,7 @@ public class UserApplicationService {
             try {
                 id = repository.create(user, operatorResolver.resolve(), clock.instant());
             } catch (DuplicateKeyException _) {
-                // 并发创建同名账号时由 (username, deleted_millis) 唯一索引兜底。
+                // 并发创建同名账号时由 (username, deleted_millis) 唯一索引保证。
                 throw new BusinessException(SystemErrorCodes.USER_USERNAME_EXISTS);
             }
             return new CreatedUser(id, initialPassword);

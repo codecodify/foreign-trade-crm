@@ -14,9 +14,9 @@ import java.util.Objects;
  *     <li>{@link #QUOTED} - 已报价（默认赢率 30%）</li>
  *     <li>{@link #SAMPLING} - 样品中（默认赢率 50%）</li>
  *     <li>{@link #NEGOTIATION} - 谈判（默认赢率 70%）</li>
- *     <li>{@link #WON} - 赢单（终态，固定赢率 100%）</li>
- *     <li>{@link #LOST} - 输单（终态，固定赢率 0%，必填原因）</li>
- *     <li>{@link #INVALID} - 无效（终态，固定赢率 0%，必填原因）</li>
+ *     <li>{@link #WON} - 赢单（结束状态，固定赢率 100%）</li>
+ *     <li>{@link #LOST} - 输单（结束状态，固定赢率 0%，必填原因）</li>
+ *     <li>{@link #INVALID} - 无效（结束状态，固定赢率 0%，必填原因）</li>
  * </ul>
  */
 public enum OpportunityStage {
@@ -79,7 +79,7 @@ public enum OpportunityStage {
         }
     }
 
-    /** 校验允许从当前阶段跃迁到目标阶段。 */
+    /** 校验允许从当前阶段流转到目标阶段。 */
     public void assertTransitionTo(OpportunityStage targetStage) {
         Objects.requireNonNull(targetStage, "targetStage 不能为空");
         if (this == targetStage) {
@@ -92,7 +92,7 @@ public enum OpportunityStage {
 
     /**
      * 计算当前阶段的有效赢率：
-     * 终态阶段（WON=100, LOST=0, INVALID=0）强制锁定赢率；进行中阶段支持自定义赢率覆盖（0..100）。
+     * 结束阶段（WON=100, LOST=0, INVALID=0）固定锁定赢率；进行中阶段支持自定义赢率覆盖（0..100）。
      */
     public int resolveEffectiveWinRate(Integer customWinRate) {
         if (this.closed || customWinRate == null) {

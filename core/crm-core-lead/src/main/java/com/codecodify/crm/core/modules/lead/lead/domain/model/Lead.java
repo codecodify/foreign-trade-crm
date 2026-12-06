@@ -12,7 +12,7 @@ import java.util.Set;
 /**
  * 外贸线索（Lead）领域聚合根：
  * 组合 {@link LeadContactProfile} 与 {@link LeadLifecycleState}，
- * 守护线索从建档、写跟进自动推进状态、标记无效与主管恢复、负责人转移到一键转化为客户的生命周期不变量。
+ * 维护线索从建档、写跟进自动更新状态、标记无效与主管恢复、负责人转移到一键转化为客户的业务规则。
  */
 public final class Lead {
 

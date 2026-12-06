@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 /**
  * 外贸报价单与形式发票（Quotation / PI）领域聚合根：
  * 组合 {@link QuotationTermsAndPricing} 与 {@link QuotationStatus}，
- * 守护草稿编辑、底价与折扣审批触发、主管审批通过/驳回、撤回重编、发送、客户确认与一键生成形式发票（PI）的状态机不变量。
+ * 维护草稿编辑、底价与折扣审批触发、主管审批通过/驳回、撤回重编、发送、客户确认与一键生成形式发票（PI）的业务规则。
  */
 public final class Quotation {
 

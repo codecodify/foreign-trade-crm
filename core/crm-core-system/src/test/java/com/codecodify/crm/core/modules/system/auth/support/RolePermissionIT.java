@@ -504,14 +504,14 @@ class RolePermissionIT {
         String upgraded = sideSchema(settings, serverId, "upgrade", (source, flyway) -> {
             flyway.target("6").load().migrate();
             var fixture = new JdbcTemplate(source);
-            fixture.update("INSERT INTO sys_user (id, username, password, nickname) VALUES (88001, 'upgrade-sentinel', 'hash', '升级哨兵')");
+            fixture.update("INSERT INTO sys_user (id, username, password, nickname) VALUES (88001, 'upgrade-sentinel', 'hash', '升级校验用户')");
             var history = fixture.queryForList(
                     "SELECT version, checksum FROM flyway_schema_history WHERE version <= '6' ORDER BY installed_rank");
             Flyway.configure().dataSource(source).locations("classpath:db/migration/system").load().migrate();
             assertThat(fixture.queryForList(
                     "SELECT version, checksum FROM flyway_schema_history WHERE version <= '6' ORDER BY installed_rank"))
                     .isEqualTo(history);
-            assertThat(fixture.queryForObject("SELECT nickname FROM sys_user WHERE id=88001", String.class)).isEqualTo("升级哨兵");
+            assertThat(fixture.queryForObject("SELECT nickname FROM sys_user WHERE id=88001", String.class)).isEqualTo("升级校验用户");
             assertThat(fixture.queryForObject("SELECT perms FROM sys_menu WHERE id=2", String.class)).isEqualTo("system:user:query");
             assertThat(fixture.queryForObject("SELECT data_scope FROM sys_role WHERE id=1", Integer.class)).isEqualTo(1);
             assertThat(fixture.queryForObject("SELECT COUNT(*) FROM sys_menu WHERE id BETWEEN 11 AND 17", Integer.class)).isEqualTo(7);

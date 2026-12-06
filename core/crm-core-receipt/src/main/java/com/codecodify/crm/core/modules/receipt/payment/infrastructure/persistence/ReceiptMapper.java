@@ -54,7 +54,7 @@ public interface ReceiptMapper extends BaseMapper<ReceiptPO> {
 
     /**
      * 加锁汇总指定销售订单下全部未删除且非驳回（{@code status IN (0, 1, 2)}，即草稿 + 审批中 + 已通过）回款单的冲抵金额之和
-     * （excludeReceiptId 非 null 时排除自身），供防超收硬校验使用。
+     * （excludeReceiptId 非 null 时排除自身），用于防超收金额校验。
      */
     @Select("""
             <script>
