@@ -3,7 +3,14 @@ import type { LucideIcon } from 'lucide-react';
 
 export interface NavItemExtension {
   id: string;
-  group: 'workspace' | 'customer' | 'activity' | 'product' | 'trade' | 'system';
+  group:
+    | 'workspace'
+    | 'customer'
+    | 'activity'
+    | 'product'
+    | 'trade'
+    | 'fulfillment'
+    | 'system';
   label: string;
   path: string;
   icon?: LucideIcon;

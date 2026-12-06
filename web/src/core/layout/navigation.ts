@@ -1,8 +1,11 @@
 import {
+  BarChart3,
   Bell,
   Briefcase,
   Building2,
+  CalendarClock,
   CheckSquare,
+  ClipboardCheck,
   Coins,
   Contact,
   FileSpreadsheet,
@@ -21,6 +24,7 @@ import {
   ShieldCheck,
   Sparkles,
   Users,
+  Wallet,
   Waves,
   type LucideIcon,
 } from 'lucide-react';
@@ -36,7 +40,14 @@ export interface NavItem {
 }
 
 export interface NavGroup {
-  id: 'workspace' | 'customer' | 'activity' | 'product' | 'trade' | 'system';
+  id:
+    | 'workspace'
+    | 'customer'
+    | 'activity'
+    | 'product'
+    | 'trade'
+    | 'fulfillment'
+    | 'system';
   label: string;
   items: NavItem[];
 }
@@ -51,6 +62,13 @@ const CORE_NAV_GROUPS: NavGroup[] = [
         label: '今日工作台',
         path: '/workspace',
         icon: LayoutDashboard,
+      },
+      {
+        id: 'workspace-statistics',
+        label: '经营数据看板',
+        path: '/statistics',
+        icon: BarChart3,
+        permission: 'statistics:dashboard:query',
       },
     ],
   },
@@ -173,6 +191,33 @@ const CORE_NAV_GROUPS: NavGroup[] = [
         path: '/quotation',
         icon: FileSpreadsheet,
         permission: 'quotation:quotation:query',
+      },
+    ],
+  },
+  {
+    id: 'fulfillment',
+    label: '订单与回款',
+    items: [
+      {
+        id: 'fulfillment-order',
+        label: '销售订单与合同',
+        path: '/order',
+        icon: ClipboardCheck,
+        permission: 'order:order:query',
+      },
+      {
+        id: 'fulfillment-receipt-plan',
+        label: '回款计划',
+        path: '/receipt/plan',
+        icon: CalendarClock,
+        permission: 'receipt:plan:query',
+      },
+      {
+        id: 'fulfillment-receipt',
+        label: '回款单管理',
+        path: '/receipt',
+        icon: Wallet,
+        permission: 'receipt:receipt:query',
       },
     ],
   },

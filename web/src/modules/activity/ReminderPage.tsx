@@ -79,6 +79,10 @@ export function ReminderPage() {
       navigate(`/quotation?quotationId=${item.bizId}`);
       return;
     }
+    if (item.reminderType === 'RECEIPT_PLAN_DUE' && item.bizId) {
+      navigate(`/receipt/plan?planId=${item.bizId}`);
+      return;
+    }
     if (item.customerId) {
       navigate(`/customer/profile?customerId=${item.customerId}`);
       return;

@@ -36,9 +36,13 @@ import { PoolPage } from '@/modules/customer/PoolPage';
 import { InquiryInboxPage } from '@/modules/inquiry/InquiryInboxPage';
 import { LeadPage } from '@/modules/lead/LeadPage';
 import { OpportunityPage } from '@/modules/opportunity/OpportunityPage';
+import { OrderPage } from '@/modules/order/OrderPage';
 import { ProductCatalogPage } from '@/modules/product/ProductCatalogPage';
 import { ProductCategoryPage } from '@/modules/product/ProductCategoryPage';
 import { QuotationPage } from '@/modules/quotation/QuotationPage';
+import { ReceiptPage } from '@/modules/receipt/ReceiptPage';
+import { ReceiptPlanPage } from '@/modules/receipt/ReceiptPlanPage';
+import { StatisticsDashboardPage } from '@/modules/statistics/StatisticsDashboardPage';
 import { CurrencyPage } from '@/modules/system/CurrencyPage';
 import { DeptPage } from '@/modules/system/DeptPage';
 import { LoginLogPage } from '@/modules/system/LoginLogPage';
@@ -284,6 +288,38 @@ function AppRoutes() {
             element={
               <RoutePermissionGuard permission="quotation:quotation:query">
                 <QuotationPage />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="/order"
+            element={
+              <RoutePermissionGuard permission="order:order:query">
+                <OrderPage />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="/receipt/plan"
+            element={
+              <RoutePermissionGuard permission="receipt:plan:query">
+                <ReceiptPlanPage />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="/receipt"
+            element={
+              <RoutePermissionGuard permission="receipt:receipt:query">
+                <ReceiptPage />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="/statistics"
+            element={
+              <RoutePermissionGuard permission="statistics:dashboard:query">
+                <StatisticsDashboardPage />
               </RoutePermissionGuard>
             }
           />

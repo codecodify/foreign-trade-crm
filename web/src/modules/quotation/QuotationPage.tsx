@@ -6,6 +6,7 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  ClipboardCheck,
   Eye,
   FileCheck2,
   Pencil,
@@ -19,7 +20,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { DataTable } from '@/components/common/DataTable';
@@ -141,6 +142,7 @@ function createEmptyLine(): DraftQuotationLine {
 }
 
 export function QuotationPage() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const perms = useAuthStore((s) => s.userInfo?.permissions);
@@ -153,6 +155,7 @@ export function QuotationPage() {
   const canSend = hasPermission(perms, 'quotation:quotation:send');
   const canConfirm = hasPermission(perms, 'quotation:quotation:confirm');
   const canConvertPi = hasPermission(perms, 'quotation:quotation:convert-pi');
+  const canCreateOrder = hasPermission(perms, 'order:order:create');
   const canQueryCurrency = hasPermission(perms, 'system:currency:query');
 
   // 列表与筛选状态
@@ -1078,6 +1081,20 @@ export function QuotationPage() {
                     一键转 PI
                   </Button>
                 )}
+              {canCreateOrder && [2, 4, 5, 6].includes(detailQ.status) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    navigate(
+                      `/order?action=createFromQuotation&quotationId=${encodeURIComponent(detailQ.id)}`,
+                    )
+                  }
+                >
+                  <ClipboardCheck className="h-3.5 w-3.5" />
+                  一键转订单
+                </Button>
+              )}
               {detailEditable && canUpdate && (
                 <Button
                   size="sm"

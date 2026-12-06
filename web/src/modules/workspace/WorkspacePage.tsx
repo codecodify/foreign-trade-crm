@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   Bell,
   Building2,
   CheckCircle2,
@@ -58,6 +59,7 @@ const REMINDER_CARDS: { key: string; label: string; tone: StatusTone }[] = [
   { key: 'TODAY_CONTACT_CUSTOMER', label: '今日待跟进客户', tone: 'primary' },
   { key: 'NEVER_FOLLOWED_CUSTOMER', label: '分配后从未跟进', tone: 'info' },
   { key: 'POOL_EXPIRING_CUSTOMER', label: '即将进公海预警', tone: 'warning' },
+  { key: 'RECEIPT_PLAN_DUE', label: '回款计划到期', tone: 'info' },
 ];
 
 const PRIORITY_META: Record<number, { label: string; tone: StatusTone }> = {
@@ -81,6 +83,7 @@ export function WorkspacePage() {
   const canCustomer = hasPermission(perms, 'customer:customer:query');
   const canCustomerCreate = hasPermission(perms, 'customer:customer:create');
   const canPool = hasPermission(perms, 'customer:pool:query');
+  const canStatistics = hasPermission(perms, 'statistics:dashboard:query');
 
   const { data: reminderSummary, isLoading: loadingReminders } = useQuery({
     queryKey: ['activity', 'reminder', 'summary'],
@@ -142,6 +145,12 @@ export function WorkspacePage() {
         description={`当前角色：${roleLabels} · 聚焦今日外贸跟进优先级与公海防回收预警`}
         actions={
           <>
+            {canStatistics && (
+              <Button variant="outline" onClick={() => navigate('/statistics')}>
+                <BarChart3 className="h-4 w-4" />
+                经营数据看板
+              </Button>
+            )}
             {canCustomer && (
               <Button variant="outline" onClick={() => setDedupOpen(true)}>
                 <Search className="h-4 w-4" />
@@ -166,7 +175,7 @@ export function WorkspacePage() {
 
       {/* 提醒汇总卡片 */}
       {canReminder && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
           {REMINDER_CARDS.map((card) => {
             const count = reminderSummary?.countsByType?.[card.key] ?? 0;
             return (
