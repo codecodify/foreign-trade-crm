@@ -1,5 +1,5 @@
 #!/usr/bin/env zsh
 set -euo pipefail
 
-REPO_ROOT="$(git rev-parse --show-toplevel)"
-"$REPO_ROOT/scripts/check-code-quality.sh"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+"$SCRIPT_DIR/../scripts/check-code-quality.sh"

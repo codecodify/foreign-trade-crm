@@ -1,0 +1,12 @@
+# OS & IDE
+.DS_Store
+.idea/
+.vscode/
+
+# Local environment secrets
+.env
+
+# Local docs & AI workspace files (kept locally, not tracked in Git)
+docs/
+AGENTS.md
+.gemini/

@@ -1,0 +1,59 @@
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+00:00
+    environment:
+      MYSQL_DATABASE: ${CRM_DB_NAME:-crm}
+      MYSQL_ROOT_PASSWORD: ${CRM_MYSQL_ROOT_PASSWORD}
+      MYSQL_USER: ${CRM_DB_USERNAME:-crm}
+      MYSQL_PASSWORD: ${CRM_DB_PASSWORD}
+    volumes:
+      - crm_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: ./core
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      CRM_DB_URL: jdbc:mysql://mysql:3306/${CRM_DB_NAME:-crm}?createDatabaseIfNotExist=true&characterEncoding=UTF-8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+      CRM_DB_USERNAME: ${CRM_DB_USERNAME:-crm}
+      CRM_DB_PASSWORD: ${CRM_DB_PASSWORD}
+      CRM_ADMIN_INITIAL_PASSWORD: ${CRM_ADMIN_INITIAL_PASSWORD}
+      CRM_SECRET_KEY: ${CRM_SECRET_KEY:-}
+      CRM_FILE_STORAGE_DIR: /data/crm-files
+      CRM_MAIL_SYNC_ENABLED: ${CRM_MAIL_SYNC_ENABLED:-true}
+      CRM_DEMO_SEED_ENABLED: ${CRM_DEMO_SEED_ENABLED:-false}
+    volumes:
+      - crm_files_data:/data/crm-files
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 35s
+
+  web:
+    build:
+      context: ./web
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${CRM_WEB_PORT:-8088}:80"
+
+volumes:
+  crm_mysql_data:
+  crm_files_data:

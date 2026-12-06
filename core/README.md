@@ -84,5 +84,3 @@ auth_it_db="crm_auth_it_$(uuidgen | tr -d '-' | tr '[:upper:]' '[:lower:]')"
 - 主键：`bigint`，应用侧雪花 ID（MyBatis-Plus `ASSIGN_ID`）。
 - 逻辑删除：`deleted_millis bigint`，未删除为 `0`，删除后写入 UTC 毫秒时间戳；手写 SQL 显式过滤 `deleted_millis = 0`。
 - 时间精度：事件时刻使用 `datetime(3)` 存 UTC（Java `Instant`），业务日期用 `date` / `LocalDate`，工作时间用 `time` / `LocalTime`。
-
-更多目录规范、DDD 分层及编码细则见 `../docs/` 目录下的设计文档。
