@@ -40,6 +40,8 @@ public class DataPermissionQueryConfiguration {
         exemptTable("sys_biz_member", "业务记录协作成员表，作为成员 EXISTS 子查询基础表，仅由权限接口校验后写入");
         exemptTable("sys_currency_config", "企业币种设置单行配置表，全公司共享，由 system:currency:* 功能权限控制查看与维护");
         exemptTable("sys_currency_rate", "固定汇率表，随企业币种设置整体维护，由 system:currency:* 功能权限控制查看与维护");
+        exemptTable("sys_company_profile", "企业抬头单行配置表，全公司共享，登录可查供报价/PI 打印，维护受 system:company:update 控制");
+        exemptTable("sys_company_bank_account", "企业收款银行账户表，全公司共享，随企业抬头配置整体维护");
     }
 
     /** 登记一张受数据权限保护的业务表及其默认查询权限串。 */

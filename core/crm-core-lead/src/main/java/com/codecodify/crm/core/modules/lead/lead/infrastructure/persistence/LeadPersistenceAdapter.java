@@ -137,4 +137,19 @@ public class LeadPersistenceAdapter implements LeadRepository, LeadQueryPort {
         return leadMapper.rebindCustomerLeads(
                 sourceCustomerId, targetCustomerId, targetOwnerUserId, targetDeptId, operator, now);
     }
+
+    @Override
+    public long countActiveByOwner(long ownerUserId) {
+        return leadMapper.countActiveByOwner(ownerUserId);
+    }
+
+    @Override
+    public int reassignActiveByOwner(
+            long fromUserId,
+            long targetUserId,
+            Long targetDeptId,
+            long operator,
+            Instant now) {
+        return leadMapper.reassignActiveByOwner(fromUserId, targetUserId, targetDeptId, operator, now);
+    }
 }

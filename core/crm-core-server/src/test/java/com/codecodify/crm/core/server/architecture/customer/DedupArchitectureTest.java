@@ -49,7 +49,9 @@ class DedupArchitectureTest {
                                 "org.springframework.transaction",
                                 "org.springframework.dao",
                                 "lombok"),
-                        Set.of(CUSTOMER_ERRORS, CUSTOMER_DEDUP_GUARD)))
+                        Set.of(CUSTOMER_ERRORS,
+                                CUSTOMER_DEDUP_GUARD,
+                                CUSTOMER_DEDUP_GUARD + "$PreviewDuplicateOutcome")))
                 .check(PRODUCTION);
     }
 

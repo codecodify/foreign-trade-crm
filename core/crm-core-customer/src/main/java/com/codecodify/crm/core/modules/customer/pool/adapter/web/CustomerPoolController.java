@@ -6,6 +6,7 @@ import com.codecodify.crm.core.modules.customer.pool.adapter.web.request.Custome
 import com.codecodify.crm.core.modules.customer.pool.adapter.web.request.CustomerPoolPageRequest;
 import com.codecodify.crm.core.modules.customer.pool.adapter.web.request.CustomerPoolPutBackRequest;
 import com.codecodify.crm.core.modules.customer.pool.adapter.web.response.CustomerOwnerRecordResponse;
+import com.codecodify.crm.core.modules.customer.pool.adapter.web.response.PoolRecycleResponse;
 import com.codecodify.crm.core.modules.customer.pool.application.CustomerPoolService;
 import com.codecodify.crm.core.modules.customer.profile.adapter.web.response.ContactResponse;
 import com.codecodify.crm.core.modules.customer.profile.adapter.web.response.CustomerPageResponse;
@@ -86,6 +87,13 @@ public class CustomerPoolController {
     public MutationResponse putBackToPool(@Valid @RequestBody CustomerPoolPutBackRequest request) {
         poolService.putBackToPool(request.toCommand());
         return MutationResponse.OK;
+    }
+
+    /** 管理员手动立即执行一轮公海超时客户回收。 */
+    @PostMapping("/pool/recycle-now")
+    @PreAuthorize("@permission.hasPermission('customer:pool-config:update')")
+    public PoolRecycleResponse recycleNow() {
+        return new PoolRecycleResponse(poolService.recycleExpiredCustomersNow());
     }
 
     @PutMapping("/lock")

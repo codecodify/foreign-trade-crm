@@ -88,7 +88,8 @@ class CustomerApplicationServiceTest {
         service = new CustomerApplicationService(
                 customerRepository, customerQueries, contactRepository, contactQueries,
                 List.of(deleteGuard), Optional.empty(), Optional.empty(), currentUserAccessor, dataPermissionApi,
-                operatorResolver, validator, accessAuthorizer, csvExporter, new CustomerWriteTransactions(tm), clock);
+                operatorResolver, validator, accessAuthorizer, csvExporter, new CustomerCsvImporter(),
+                new CustomerWriteTransactions(tm), clock);
     }
 
     @Test

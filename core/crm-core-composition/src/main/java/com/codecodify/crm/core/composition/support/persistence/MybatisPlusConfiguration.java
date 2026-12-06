@@ -175,6 +175,12 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 taskMapper + ".selectPendingByAssigneeAndDueWindow",
                 "按明确执行人 ID 分页查询本人今日待办或逾期未完成待办明细，仅供提醒中心查询当前登录用户本人提醒使用");
+        queryConfiguration.exemptStatement(
+                taskMapper + ".countPendingByAssignee",
+                "按明确执行人 ID 统计待处理任务条数，仅供具备 system:user:handover 权限的离职交接预览使用");
+        queryConfiguration.exemptStatement(
+                taskMapper + ".reassignPendingByAssignee",
+                "离职工作一键交接事务内全量移交离职员工名下的待处理任务，调用前已由系统服务校验 system:user:handover 权限");
 
         queryConfiguration.exemptTable(
                 "crm_product_category",
@@ -212,6 +218,12 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 leadMapper + ".rebindCustomerLeads",
                 "主管客户合并事务内将被合并源客户的线索归并至保留主客户，须跨行级范围更新，调用前已由客户合并服务完成合并权限校验");
+        queryConfiguration.exemptStatement(
+                leadMapper + ".countActiveByOwner",
+                "按明确负责人 ID 统计跟进中线索条数，仅供具备 system:user:handover 权限的离职交接预览使用");
+        queryConfiguration.exemptStatement(
+                leadMapper + ".reassignActiveByOwner",
+                "离职工作一键交接事务内全量移交离职员工名下的跟进中线索，调用前已由系统服务校验 system:user:handover 权限");
 
         queryConfiguration.registerTableRule(new TableDataPermissionRule(
                 "crm_inquiry",
@@ -263,6 +275,12 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 inquiryMapper + ".rebindCustomerInquiries",
                 "主管客户合并事务内将被合并源客户的询盘归并至保留主客户，须跨行级范围更新，调用前已由客户合并服务完成合并权限校验");
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".countActiveByOwner",
+                "按明确负责人 ID 统计进行中询盘条数，仅供具备 system:user:handover 权限的离职交接预览使用");
+        queryConfiguration.exemptStatement(
+                inquiryMapper + ".reassignActiveByOwner",
+                "离职工作一键交接事务内全量移交离职员工名下的进行中询盘，调用前已由系统服务校验 system:user:handover 权限");
 
         queryConfiguration.registerTableRule(new TableDataPermissionRule(
                 "crm_opportunity",
@@ -470,5 +488,21 @@ public class MybatisPlusConfiguration {
         queryConfiguration.exemptStatement(
                 receiptMapper + ".update",
                 "按主键更新已加行锁的回款单，调用前已由应用层按具体动作（update/submit/approve/reject/withdraw）完成 DataPermissionApi 写权限校验");
+
+        queryConfiguration.exemptTable(
+                "crm_inquiry_webhook_channel",
+                "询盘公共 Webhook 渠道配置全局表，管理端受 inquiry:webhook:manage 保护，匿名端仅按精确 channel_key 读取配置验签");
+        queryConfiguration.exemptTable(
+                "sys_file_object",
+                "本地存储文件元数据表，上传、下载与删除前均由应用层按 BizAttachmentAccessChecker 或创建人身份校验权限");
+        queryConfiguration.exemptTable(
+                "crm_biz_attachment",
+                "业务单据附件关联表，读写与删除前均由应用层先通过 BizAttachmentAccessChecker 校验所属业务单据权限");
+        queryConfiguration.exemptTable(
+                "crm_mail_account",
+                "企业邮箱账号配置表严格按 owner_user_id = 当前登录人归属隔离，后台同步仅读取 enabled=1 AND sync_enabled=1 记录");
+        queryConfiguration.exemptTable(
+                "crm_mail_message",
+                "业务往来邮件表严格按邮箱归属人或客户/询盘 DataPermissionApi 读权限校验后访问");
     }
 }

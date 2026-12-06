@@ -53,7 +53,16 @@ public enum SystemErrorCodes implements ErrorCode {
     CURRENCY_RATE_DUPLICATED(1002005003, "同一币种只能设置一个固定汇率"),
     CURRENCY_MAIN_ALREADY_SET(1002005004, "主币种已设置，不能修改"),
     CURRENCY_RATE_FOR_MAIN(1002005005, "固定汇率不能包含主币种自身"),
-    CURRENCY_MAIN_REQUIRED(1002005006, "请先设置主币种，再维护固定汇率");
+    CURRENCY_MAIN_REQUIRED(1002005006, "请先设置主币种，再维护固定汇率"),
+
+    COMPANY_CURRENCY_INVALID(1002008001, "收款账户币种须为 3 位大写的 ISO 4217 代码，如 USD、EUR"),
+    COMPANY_BANK_ACCOUNT_INVALID(1002008002, "收款账户的简称、受益人、开户行与账号均不能为空"),
+    COMPANY_BANK_DEFAULT_DUPLICATED(1002008003, "同一币种最多只能设置一个默认收款账户"),
+    COMPANY_BANK_COUNT_EXCEEDED(1002008004, "收款银行账户最多只能维护 20 个"),
+
+    USER_HANDOVER_SAME_USER(1002009001, "交接目标接收人不能与离职员工相同"),
+    USER_HANDOVER_TARGET_DISABLED(1002009002, "目标接收人不存在或已被禁用，无法接收工作交接"),
+    USER_HANDOVER_SELF_DISABLE_FORBIDDEN(1002009003, "不允许在离职交接中禁用当前登录账号自身");
 
     private final int code;
     private final String message;

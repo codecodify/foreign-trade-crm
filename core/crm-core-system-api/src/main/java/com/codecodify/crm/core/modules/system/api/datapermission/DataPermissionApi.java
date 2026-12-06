@@ -1,6 +1,8 @@
 package com.codecodify.crm.core.modules.system.api.datapermission;
 
 import java.util.List;
+import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * 数据权限与记录协作对外纯 Java 接口。
@@ -47,4 +49,15 @@ public interface DataPermissionApi {
      * @param permission 功能权限串（如 customer:customer:query）
      */
     DataScopeDto resolveDataScope(String permission);
+
+    /**
+     * 在显式指定的业务类型作用域内以系统后台上下文执行无返回值操作；退出作用域时自动清理。
+     * 仅供定时任务、公开接入等无登录会话的后台流程调用，禁止传入通配符 '*'。
+     */
+    void runWithSystemBypass(Set<String> allowedBizTypes, Runnable action);
+
+    /**
+     * 在显式指定的业务类型作用域内以系统后台上下文执行有返回值操作；退出作用域时自动清理。
+     */
+    <T> T callWithSystemBypass(Set<String> allowedBizTypes, Supplier<T> action);
 }

@@ -37,3 +37,6 @@ build/
 /config/application-local.yml
 /crm-core-server/config/application-local.yaml
 /crm-core-server/config/application-local.yml
+
+### Local AI instructions ###
+AGENTS.md

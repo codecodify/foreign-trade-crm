@@ -69,6 +69,7 @@ class ProductCatalogArchitectureTest {
                                 ROOT + ".modules.product.support.web.binding",
                                 ROOT + ".modules.product.support.web.response",
                                 "org.springframework.stereotype",
+                                "org.springframework.http",
                                 "org.springframework.web",
                                 "org.springframework.security.access.prepost",
                                 "jakarta.validation",

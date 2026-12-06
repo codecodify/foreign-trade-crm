@@ -126,6 +126,39 @@ public class CustomerDedupService implements CustomerDedupGuard {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public PreviewDuplicateOutcome previewDuplicatesBeforeCustomerCreate(
+            String companyName,
+            String website,
+            String contactEmail,
+            String contactMobile,
+            String contactWhatsapp) {
+        DedupCandidate candidate = DedupCandidate.of(
+                companyName, website, contactEmail, contactMobile, contactWhatsapp, null, null);
+        if (!candidate.hasAnyCriterion()) {
+            return PreviewDuplicateOutcome.NONE;
+        }
+        DedupCheckResult result = check(new DedupCheckQuery(
+                companyName, website, contactEmail, contactMobile, contactWhatsapp, null, null));
+        if (!result.blacklistHits().isEmpty()) {
+            var hit = result.blacklistHits().getFirst();
+            String reason = (hit.reason() == null || hit.reason().isBlank())
+                    ? hit.maskedValue()
+                    : hit.reason();
+            return new PreviewDuplicateOutcome(true, "命中建档黑名单：" + reason);
+        }
+        if (!result.exactMatches().isEmpty()) {
+            var match = result.exactMatches().getFirst();
+            return new PreviewDuplicateOutcome(true, "精确查重命中已有客户：" + match.customerName());
+        }
+        if (!result.fuzzyMatches().isEmpty()) {
+            var match = result.fuzzyMatches().getFirst();
+            return new PreviewDuplicateOutcome(false, "存在相似名称客户：" + match.customerName());
+        }
+        return PreviewDuplicateOutcome.NONE;
+    }
+
+    @Override
     public void validateBeforeCustomerUpdate(long customerId, String companyName, String website) {
         DedupCandidate candidate = DedupCandidate.of(
                 companyName, website, null, null, null, customerId, null);

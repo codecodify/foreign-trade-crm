@@ -225,4 +225,19 @@ public class InquiryPersistenceAdapter implements InquiryRepository, InquiryQuer
         return inquiryMapper.rebindCustomerInquiries(
                 sourceCustomerId, targetCustomerId, targetOwnerUserId, targetDeptId, operator, now);
     }
+
+    @Override
+    public long countActiveByOwner(long ownerUserId) {
+        return inquiryMapper.countActiveByOwner(ownerUserId);
+    }
+
+    @Override
+    public int reassignActiveByOwner(
+            long fromUserId,
+            long targetUserId,
+            Long targetDeptId,
+            long operator,
+            Instant now) {
+        return inquiryMapper.reassignActiveByOwner(fromUserId, targetUserId, targetDeptId, operator, now);
+    }
 }

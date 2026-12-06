@@ -1,9 +1,13 @@
 package com.codecodify.crm.core.modules.customer.profile.adapter.web;
 
 import com.codecodify.crm.core.common.annotation.OperateLog;
+import com.codecodify.crm.core.common.error.InvalidParameterException;
 import com.codecodify.crm.core.modules.customer.profile.adapter.web.binding.CustomerUpdateBinder;
 import com.codecodify.crm.core.modules.customer.profile.adapter.web.request.CustomerCreateRequest;
+import com.codecodify.crm.core.modules.customer.profile.adapter.web.request.CustomerCsvImportCommitRequest;
 import com.codecodify.crm.core.modules.customer.profile.adapter.web.request.CustomerPageRequest;
+import com.codecodify.crm.core.modules.customer.profile.adapter.web.response.CustomerCsvImportPreviewResponse;
+import com.codecodify.crm.core.modules.customer.profile.adapter.web.response.CustomerCsvImportResultResponse;
 import com.codecodify.crm.core.modules.customer.profile.adapter.web.response.CustomerPageResponse;
 import com.codecodify.crm.core.modules.customer.profile.adapter.web.response.CustomerResponse;
 import com.codecodify.crm.core.modules.customer.profile.application.CustomerApplicationService;
@@ -27,8 +31,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.JsonNode;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -98,5 +104,37 @@ public class CustomerController {
                 .contentType(CSV_UTF8)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"customers.csv\"")
                 .body(csv.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** 下载客户批量导入 CSV 模板（UTF-8 BOM）。 */
+    @GetMapping("/import/template")
+    @PreAuthorize("@permission.hasPermission('customer:customer:import')")
+    public ResponseEntity<byte[]> downloadImportTemplate() {
+        return ResponseEntity.ok()
+                .contentType(CSV_UTF8)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"customer-import-template.csv\"")
+                .body(customerService.downloadCsvImportTemplate());
+    }
+
+    /** 解析并预校验上传的客户 CSV 文件。 */
+    @PostMapping("/import/preview")
+    @PreAuthorize("@permission.hasPermission('customer:customer:import')")
+    public CustomerCsvImportPreviewResponse previewImport(@RequestParam("file") MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new InvalidParameterException("请先选择需要导入的 CSV 文件");
+        }
+        try {
+            return CustomerCsvImportPreviewResponse.from(customerService.previewCsvImport(file.getBytes()));
+        } catch (IOException ex) {
+            throw new InvalidParameterException("读取上传 CSV 文件失败：" + ex.getMessage());
+        }
+    }
+
+    /** 提交确认导入的客户记录。 */
+    @PostMapping("/import/commit")
+    @PreAuthorize("@permission.hasPermission('customer:customer:import')")
+    @OperateLog(module = "customer", type = "import", action = "import")
+    public CustomerCsvImportResultResponse commitImport(@Valid @RequestBody CustomerCsvImportCommitRequest request) {
+        return CustomerCsvImportResultResponse.from(customerService.commitCsvImport(request.toCommand()));
     }
 }

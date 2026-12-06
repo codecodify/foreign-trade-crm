@@ -46,6 +46,7 @@ class OrderArchitectureTest {
                                 ROOT + ".modules.opportunity.api",
                                 ROOT + ".modules.customer.api",
                                 ROOT + ".modules.product.api",
+                                ROOT + ".modules.infra.api",
                                 ROOT + ".modules.system.api",
                                 ROOT + ".modules.order.support.audit",
                                 ROOT + ".modules.order.support.transaction",

@@ -41,6 +41,7 @@ class CustomerArchitectureTest {
                 .should().onlyDependOnClassesThat(allowedDependencies(
                         Set.of("java", ROOT + ".common", PROFILE + ".application", PROFILE + ".domain",
                                 ROOT + ".modules.system.api",
+                                ROOT + ".modules.infra.api",
                                 ROOT + ".modules.customer.api",
                                 ROOT + ".modules.customer.support.audit",
                                 ROOT + ".modules.customer.support.transaction",

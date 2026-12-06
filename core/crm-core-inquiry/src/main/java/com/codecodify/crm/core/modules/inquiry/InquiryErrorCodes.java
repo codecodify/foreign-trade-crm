@@ -6,6 +6,7 @@ import com.codecodify.crm.core.common.error.ErrorCode;
  * Inquiry 模块（{@code 1007xxxxxx}）错误码定义。
  * <ul>
  *     <li>{@code 1007001xxx}：01-询盘收件箱与分级分配（{@code inbox}）</li>
+ *     <li>{@code 1007002xxx}：02-公共 Webhook 接收渠道（{@code webhook}）</li>
  * </ul>
  */
 public enum InquiryErrorCodes implements ErrorCode {
@@ -23,14 +24,29 @@ public enum InquiryErrorCodes implements ErrorCode {
     INQUIRY_OWNER_INVALID(1_007_001_010, "指定的询盘负责人不存在、已停用或未分配启用部门"),
     INQUIRY_IGNORE_REASON_REQUIRED(1_007_001_011, "忽略垃圾或推销询盘时必须填写忽略原因"),
     INQUIRY_CUSTOMER_IN_POOL_CANNOT_LINK(1_007_001_012, "目标客户当前处于公海，请先领取客户后再关联询盘"),
-    INQUIRY_CONCURRENT_MODIFICATION(1_007_001_013, "询盘数据存在并发修改，请刷新后重试");
+    INQUIRY_CONCURRENT_MODIFICATION(1_007_001_013, "询盘数据存在并发修改，请刷新后重试"),
+
+    // ==================== 02 公共 Webhook 接收渠道 (1007002xxx) ====================
+    WEBHOOK_CHANNEL_NOT_FOUND(1_007_002_001, "Webhook 渠道不存在或已删除"),
+    WEBHOOK_CHANNEL_KEY_EXISTS(1_007_002_002, "Webhook 渠道标识已存在，请更换"),
+    WEBHOOK_CHANNEL_DISABLED(1_007_002_003, "Webhook 渠道已停用", 403),
+    WEBHOOK_SIGNATURE_INVALID(1_007_002_004, "Webhook 签名校验失败", 401),
+    WEBHOOK_TIMESTAMP_EXPIRED(1_007_002_005, "Webhook 请求时间戳已过期或偏差过大", 401),
+    WEBHOOK_RATE_LIMIT_EXCEEDED(1_007_002_006, "Webhook 请求过于频繁，请稍后重试", 429),
+    WEBHOOK_PAYLOAD_INVALID(1_007_002_007, "Webhook 请求体 JSON 格式错误或缺少必填字段");
 
     private final int code;
     private final String message;
+    private final int httpStatus;
 
     InquiryErrorCodes(int code, String message) {
+        this(code, message, 400);
+    }
+
+    InquiryErrorCodes(int code, String message, int httpStatus) {
         this.code = code;
         this.message = message;
+        this.httpStatus = httpStatus;
     }
 
     @Override
@@ -41,5 +57,10 @@ public enum InquiryErrorCodes implements ErrorCode {
     @Override
     public String message() {
         return message;
+    }
+
+    @Override
+    public int httpStatus() {
+        return httpStatus;
     }
 }

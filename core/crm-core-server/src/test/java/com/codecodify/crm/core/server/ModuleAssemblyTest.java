@@ -19,6 +19,16 @@ import com.codecodify.crm.core.modules.activity.task.infrastructure.persistence.
 import com.codecodify.crm.core.modules.customer.CustomerModuleConfiguration;
 import com.codecodify.crm.core.modules.customer.api.CustomerHandoverParticipant;
 import com.codecodify.crm.core.modules.customer.api.CustomerReferenceDeleteGuard;
+import com.codecodify.crm.core.modules.infra.InfraModuleConfiguration;
+import com.codecodify.crm.core.modules.infra.api.file.BizAttachmentAccessChecker;
+import com.codecodify.crm.core.modules.infra.api.file.FileStorageApi;
+import com.codecodify.crm.core.modules.infra.file.application.port.BizAttachmentQueryPort;
+import com.codecodify.crm.core.modules.infra.file.application.port.FileBinaryStoragePort;
+import com.codecodify.crm.core.modules.infra.file.domain.repository.BizAttachmentRepository;
+import com.codecodify.crm.core.modules.infra.file.domain.repository.FileObjectRepository;
+import com.codecodify.crm.core.modules.infra.file.infrastructure.persistence.BizAttachmentMapper;
+import com.codecodify.crm.core.modules.infra.file.infrastructure.persistence.FileObjectMapper;
+import com.codecodify.crm.core.modules.infra.file.infrastructure.persistence.FilePersistenceAdapter;
 import com.codecodify.crm.core.modules.inquiry.InquiryModuleConfiguration;
 import com.codecodify.crm.core.modules.inquiry.api.InquiryApi;
 import com.codecodify.crm.core.modules.inquiry.api.InquiryClassifier;
@@ -26,8 +36,22 @@ import com.codecodify.crm.core.modules.inquiry.inbox.application.port.InquiryQue
 import com.codecodify.crm.core.modules.inquiry.inbox.domain.repository.InquiryRepository;
 import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.InquiryMapper;
 import com.codecodify.crm.core.modules.inquiry.inbox.infrastructure.persistence.InquiryPersistenceAdapter;
+import com.codecodify.crm.core.modules.inquiry.webhook.application.port.InquiryWebhookChannelQueryPort;
+import com.codecodify.crm.core.modules.inquiry.webhook.domain.repository.InquiryWebhookChannelRepository;
+import com.codecodify.crm.core.modules.inquiry.webhook.infrastructure.persistence.InquiryWebhookChannelMapper;
+import com.codecodify.crm.core.modules.inquiry.webhook.infrastructure.persistence.InquiryWebhookChannelPersistenceAdapter;
 import com.codecodify.crm.core.modules.lead.LeadModuleConfiguration;
 import com.codecodify.crm.core.modules.lead.api.LeadReferenceDeleteGuard;
+import com.codecodify.crm.core.modules.mail.MailModuleConfiguration;
+import com.codecodify.crm.core.modules.mail.mailbox.application.port.MailHtmlSanitizerPort;
+import com.codecodify.crm.core.modules.mail.mailbox.application.port.MailQueryPort;
+import com.codecodify.crm.core.modules.mail.mailbox.application.port.MailSecretCipherPort;
+import com.codecodify.crm.core.modules.mail.mailbox.application.port.MailTransportPort;
+import com.codecodify.crm.core.modules.mail.mailbox.domain.repository.MailAccountRepository;
+import com.codecodify.crm.core.modules.mail.mailbox.domain.repository.MailMessageRepository;
+import com.codecodify.crm.core.modules.mail.mailbox.infrastructure.persistence.MailAccountMapper;
+import com.codecodify.crm.core.modules.mail.mailbox.infrastructure.persistence.MailMessageMapper;
+import com.codecodify.crm.core.modules.mail.mailbox.infrastructure.persistence.MailPersistenceAdapter;
 import com.codecodify.crm.core.modules.opportunity.OpportunityModuleConfiguration;
 import com.codecodify.crm.core.modules.opportunity.api.OpportunityApi;
 import com.codecodify.crm.core.modules.opportunity.api.OpportunityReferenceDeleteGuard;
@@ -105,8 +129,10 @@ import com.codecodify.crm.core.modules.customer.profile.infrastructure.persisten
 import com.codecodify.crm.core.modules.customer.profile.infrastructure.persistence.CustomerPersistenceAdapter;
 import com.codecodify.crm.core.modules.system.SystemModuleConfiguration;
 import com.codecodify.crm.core.modules.system.api.auth.CurrentUserAccessor;
+import com.codecodify.crm.core.modules.system.api.company.CompanyProfileApi;
 import com.codecodify.crm.core.modules.system.api.currency.CurrencyApi;
 import com.codecodify.crm.core.modules.system.api.datapermission.DataPermissionApi;
+import com.codecodify.crm.core.modules.system.api.handover.UserOffboardingHandoverParticipant;
 import com.codecodify.crm.core.modules.system.api.role.PermissionChecker;
 import com.codecodify.crm.core.modules.system.api.role.RoleApi;
 import com.codecodify.crm.core.modules.system.api.sensitive.SensitiveFormatter;
@@ -117,6 +143,10 @@ import com.codecodify.crm.core.modules.system.datapermission.application.DataPer
 import com.codecodify.crm.core.modules.system.datapermission.application.port.BizMemberPort;
 import com.codecodify.crm.core.modules.system.datapermission.infrastructure.persistence.BizMemberMapper;
 import com.codecodify.crm.core.modules.system.datapermission.infrastructure.persistence.BizMemberPersistenceAdapter;
+import com.codecodify.crm.core.modules.system.company.domain.repository.CompanyProfileRepository;
+import com.codecodify.crm.core.modules.system.company.infrastructure.persistence.CompanyBankAccountMapper;
+import com.codecodify.crm.core.modules.system.company.infrastructure.persistence.CompanyProfileMapper;
+import com.codecodify.crm.core.modules.system.company.infrastructure.persistence.CompanyProfilePersistenceAdapter;
 import com.codecodify.crm.core.modules.system.currency.domain.repository.CurrencyConfigRepository;
 import com.codecodify.crm.core.modules.system.currency.infrastructure.persistence.CurrencyConfigMapper;
 import com.codecodify.crm.core.modules.system.currency.infrastructure.persistence.CurrencyPersistenceAdapter;
@@ -174,6 +204,7 @@ class ModuleAssemblyTest {
     void applicationExplicitlyAssemblesCoreWithoutScanningUnselectedPackages() {
         assertThat(context.getBeansOfType(CrmCoreConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(SystemModuleConfiguration.class)).hasSize(1);
+        assertThat(context.getBeansOfType(InfraModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(CustomerModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(ActivityModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(ProductModuleConfiguration.class)).hasSize(1);
@@ -184,6 +215,7 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(OrderModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(ReceiptModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(StatisticsModuleConfiguration.class)).hasSize(1);
+        assertThat(context.getBeansOfType(MailModuleConfiguration.class)).hasSize(1);
         assertThat(context.getBeansOfType(DataSource.class)).hasSize(1);
         assertThat(context.containsBean("unselectedMarker")).isFalse();
         assertThat(context.getBeansOfType(MybatisPlusInterceptor.class)).hasSize(1);
@@ -221,7 +253,8 @@ class ModuleAssemblyTest {
         assertThat(scan.basePackageClasses()).containsExactlyInAnyOrder(DeptMapper.class, UserMapper.class,
                 UserTokenMapper.class, LoginLogMapper.class, RoleMapper.class, MenuMapper.class,
                 UserRoleMapper.class, RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class,
-                CurrencyConfigMapper.class, CurrencyRateMapper.class);
+                CurrencyConfigMapper.class, CurrencyRateMapper.class,
+                CompanyProfileMapper.class, CompanyBankAccountMapper.class);
         assertThat(scan.basePackages()).isEmpty();
         assertThat(scan.value()).isEmpty();
         assertThat(scan.annotationClass()).isEqualTo(Mapper.class);
@@ -266,15 +299,18 @@ class ModuleAssemblyTest {
                         LoginLogMapper.class, RoleMapper.class, MenuMapper.class, UserRoleMapper.class,
                         RoleMenuMapper.class, RoleDeptMapper.class, BizMemberMapper.class,
                         CurrencyConfigMapper.class, CurrencyRateMapper.class,
+                        CompanyProfileMapper.class, CompanyBankAccountMapper.class,
                         CustomerMapper.class, ContactMapper.class, CustomerBlacklistMapper.class,
                         CustomerPoolConfigMapper.class, CustomerOwnerRecordMapper.class, CustomerClaimLogMapper.class,
                         FollowUpMapper.class, ActivityTaskMapper.class,
                         ProductCategoryMapper.class, ProductMapper.class, ProductPriceTierMapper.class,
-                        LeadMapper.class, InquiryMapper.class,
+                        LeadMapper.class, InquiryMapper.class, InquiryWebhookChannelMapper.class,
+                        FileObjectMapper.class, BizAttachmentMapper.class,
                         OpportunityMapper.class, OpportunityItemMapper.class,
                         QuotationMapper.class, QuotationItemMapper.class,
                         OrderMapper.class, OrderItemMapper.class,
-                        ReceiptPlanMapper.class, ReceiptMapper.class);
+                        ReceiptPlanMapper.class, ReceiptMapper.class,
+                        MailAccountMapper.class, MailMessageMapper.class);
         assertThat(context.getBean(HikariDataSource.class).isRunning()).isFalse();
     }
 
@@ -375,6 +411,21 @@ class ModuleAssemblyTest {
                 .containsOnlyKeys("inquiryPersistenceAdapter");
         assertThat(context.getBean(InquiryRepository.class)).isSameAs(inquiryAdapter);
         assertThat(context.getBean(InquiryQueryPort.class)).isSameAs(inquiryAdapter);
+        var webhookAdapter = context.getBean(InquiryWebhookChannelPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(InquiryWebhookChannelRepository.class))
+                .containsOnlyKeys("inquiryWebhookChannelPersistenceAdapter");
+        assertThat(context.getBeansOfType(InquiryWebhookChannelQueryPort.class))
+                .containsOnlyKeys("inquiryWebhookChannelPersistenceAdapter");
+        assertThat(context.getBean(InquiryWebhookChannelRepository.class)).isSameAs(webhookAdapter);
+        assertThat(context.getBean(InquiryWebhookChannelQueryPort.class)).isSameAs(webhookAdapter);
+        var fileAdapter = context.getBean(FilePersistenceAdapter.class);
+        assertThat(context.getBeansOfType(FileObjectRepository.class)).containsOnlyKeys("filePersistenceAdapter");
+        assertThat(context.getBeansOfType(BizAttachmentRepository.class)).containsOnlyKeys("filePersistenceAdapter");
+        assertThat(context.getBeansOfType(BizAttachmentQueryPort.class)).containsOnlyKeys("filePersistenceAdapter");
+        assertThat(context.getBean(FileObjectRepository.class)).isSameAs(fileAdapter);
+        assertThat(context.getBean(BizAttachmentRepository.class)).isSameAs(fileAdapter);
+        assertThat(context.getBean(BizAttachmentQueryPort.class)).isSameAs(fileAdapter);
+        assertThat(context.getBeansOfType(FileBinaryStoragePort.class)).containsOnlyKeys("localFileStorageAdapter");
         var opportunityAdapter = context.getBean(OpportunityPersistenceAdapter.class);
         assertThat(context.getBeansOfType(OpportunityRepository.class))
                 .containsOnlyKeys("opportunityPersistenceAdapter");
@@ -406,6 +457,19 @@ class ModuleAssemblyTest {
         assertThat(context.getBean(ReceiptPlanRepository.class)).isSameAs(receiptAdapter);
         assertThat(context.getBean(ReceiptRepository.class)).isSameAs(receiptAdapter);
         assertThat(context.getBean(ReceiptQueryPort.class)).isSameAs(receiptAdapter);
+        var mailAdapter = context.getBean(MailPersistenceAdapter.class);
+        assertThat(context.getBeansOfType(MailAccountRepository.class))
+                .containsOnlyKeys("mailPersistenceAdapter");
+        assertThat(context.getBeansOfType(MailMessageRepository.class))
+                .containsOnlyKeys("mailPersistenceAdapter");
+        assertThat(context.getBeansOfType(MailQueryPort.class))
+                .containsOnlyKeys("mailPersistenceAdapter");
+        assertThat(context.getBean(MailAccountRepository.class)).isSameAs(mailAdapter);
+        assertThat(context.getBean(MailMessageRepository.class)).isSameAs(mailAdapter);
+        assertThat(context.getBean(MailQueryPort.class)).isSameAs(mailAdapter);
+        assertThat(context.getBeansOfType(MailSecretCipherPort.class)).containsOnlyKeys("aesGcmMailSecretCipher");
+        assertThat(context.getBeansOfType(MailHtmlSanitizerPort.class)).containsOnlyKeys("jsoupMailHtmlSanitizer");
+        assertThat(context.getBeansOfType(MailTransportPort.class)).containsOnlyKeys("jakartaMailTransportAdapter");
         assertThat(context.getBeansOfType(CustomerApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(ContactApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(ActivityApi.class)).hasSize(1);
@@ -418,6 +482,11 @@ class ModuleAssemblyTest {
         assertThat(context.getBeansOfType(PricingCalculator.class)).hasSize(1);
         assertThat(context.getBeansOfType(OrderApi.class)).hasSize(1);
         assertThat(context.getBeansOfType(ReceiptApi.class)).hasSize(1);
+        assertThat(context.getBeansOfType(FileStorageApi.class)).hasSize(1);
+        assertThat(context.getBeansOfType(BizAttachmentAccessChecker.class)).containsOnlyKeys(
+                "companyLogoAttachmentAccessChecker", "customerBizAttachmentAccessChecker",
+                "inquiryBizAttachmentAccessChecker", "quotationBizAttachmentAccessChecker",
+                "orderBizAttachmentAccessChecker");
         assertThat(context.containsBean("permission")).isTrue();
     }
 
@@ -560,5 +629,43 @@ class ModuleAssemblyTest {
         var queryConfiguration = context.getBean(DataPermissionQueryConfiguration.class);
         assertThat(queryConfiguration.isExempted("sys_currency_config")).isTrue();
         assertThat(queryConfiguration.isExempted("sys_currency_rate")).isTrue();
+
+        var companyAdapter = context.getBean(CompanyProfilePersistenceAdapter.class);
+        assertThat(context.getBeansOfType(CompanyProfileRepository.class))
+                .containsOnlyKeys("companyProfilePersistenceAdapter");
+        assertThat(context.getBean(CompanyProfileRepository.class)).isSameAs(companyAdapter);
+        assertThat(context.getBeansOfType(CompanyProfileApi.class)).hasSize(1);
+        assertThat(context.getBeansOfType(CompanyProfileMapper.class)).containsOnlyKeys("companyProfileMapper");
+        assertThat(context.getBeansOfType(CompanyBankAccountMapper.class))
+                .containsOnlyKeys("companyBankAccountMapper");
+        assertThat(queryConfiguration.isExempted("sys_company_profile")).isTrue();
+        assertThat(queryConfiguration.isExempted("sys_company_bank_account")).isTrue();
+    }
+
+    @Test
+    void offboardingHandoverReachesEveryModuleAndExemptsItsQueries() {
+        assertThat(context.getBeansOfType(UserOffboardingHandoverParticipant.class))
+                .containsOnlyKeys("customerUserOffboardingParticipant", "leadUserOffboardingParticipant",
+                        "inquiryUserOffboardingParticipant", "taskUserOffboardingParticipant");
+
+        var queryConfiguration = context.getBean(DataPermissionQueryConfiguration.class);
+        var mappedStatements = context.getBean(SqlSessionFactory.class).getConfiguration();
+        for (String statementId : List.of(
+                LeadMapper.class.getName() + ".countActiveByOwner",
+                LeadMapper.class.getName() + ".reassignActiveByOwner",
+                InquiryMapper.class.getName() + ".countActiveByOwner",
+                InquiryMapper.class.getName() + ".reassignActiveByOwner",
+                ActivityTaskMapper.class.getName() + ".countPendingByAssignee",
+                ActivityTaskMapper.class.getName() + ".reassignPendingByAssignee")) {
+            assertThat(mappedStatements.hasStatement(statementId))
+                    .as("离职交接语句必须存在：%s", statementId).isTrue();
+            assertThat(queryConfiguration.isStatementExempted(statementId))
+                    .as("离职交接语句必须豁免数据权限：%s", statementId).isTrue();
+        }
+        assertThat(queryConfiguration.isExempted("crm_inquiry_webhook_channel")).isTrue();
+        assertThat(queryConfiguration.isExempted("sys_file_object")).isTrue();
+        assertThat(queryConfiguration.isExempted("crm_biz_attachment")).isTrue();
+        assertThat(queryConfiguration.isExempted("crm_mail_account")).isTrue();
+        assertThat(queryConfiguration.isExempted("crm_mail_message")).isTrue();
     }
 }

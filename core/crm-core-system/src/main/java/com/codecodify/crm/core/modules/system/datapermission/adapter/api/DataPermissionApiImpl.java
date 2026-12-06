@@ -19,6 +19,8 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Supplier;
 
 /** System 对外数据权限与记录协作成员接口实现。 */
 @Service
@@ -48,6 +50,16 @@ public class DataPermissionApiImpl implements DataPermissionApi {
         }
         ResolvedDataScope scope = dataScopeResolver.resolve(currentUserAccessor.getCurrentUser().orElse(null), permission);
         return new DataScopeDto(scope.permitted(), scope.allAccess(), scope.deptIds(), scope.currentUserId());
+    }
+
+    @Override
+    public void runWithSystemBypass(Set<String> allowedBizTypes, Runnable action) {
+        SystemExecutionContext.runWithBypass(allowedBizTypes, action);
+    }
+
+    @Override
+    public <T> T callWithSystemBypass(Set<String> allowedBizTypes, Supplier<T> action) {
+        return SystemExecutionContext.callWithBypass(allowedBizTypes, action);
     }
 
     @Override

@@ -43,6 +43,7 @@ class ProductApplicationServiceTest {
             mock(ProductCategoryQueryPort.class),
             List.of(),
             mock(ProductPriceAccessGuard.class),
+            new ProductCsvImporter(),
             () -> 10L,
             new ProductWriteTransactions(mock(PlatformTransactionManager.class)),
             Clock.fixed(NOW, ZoneOffset.UTC));

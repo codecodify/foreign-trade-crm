@@ -6,6 +6,11 @@ import com.codecodify.crm.core.modules.customer.CustomerErrorCodes;
 import com.codecodify.crm.core.modules.customer.api.CustomerReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.ContactView;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerCreateCommand;
+import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerCsvImportCommitCommand;
+import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerCsvImportError;
+import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerCsvImportPreviewView;
+import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerCsvImportResultView;
+import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerCsvImportRowData;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerPageQuery;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerPageView;
 import com.codecodify.crm.core.modules.customer.profile.application.dto.CustomerUpdateCommand;
@@ -35,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -66,6 +72,7 @@ public class CustomerApplicationService {
     private final CustomerProfileValidator profileValidator;
     private final CustomerAccessAuthorizer accessAuthorizer;
     private final CustomerCsvExporter csvExporter;
+    private final CustomerCsvImporter csvImporter;
     private final CustomerWriteTransactions writeTransactions;
     private final Clock clock;
 
@@ -233,6 +240,46 @@ public class CustomerApplicationService {
                 ? Map.of()
                 : contactQueries.findPrimariesByCustomerIds(customers.stream().map(CustomerView::id).toList());
         return csvExporter.export(customers, primaries);
+    }
+
+    /** 下载客户批量导入 CSV 模板字节流（UTF-8 BOM）。 */
+    public byte[] downloadCsvImportTemplate() {
+        return csvImporter.templateBytes();
+    }
+
+    /** 解析并逐行预校验上传的客户 CSV 文件（包含格式校验、全公司查重与当前用户私海名额提示）。 */
+    @Transactional(readOnly = true)
+    public CustomerCsvImportPreviewView previewCsvImport(byte[] rawBytes) {
+        long currentUserId = currentUserAccessor.getCurrentUser()
+                .map(LoginUser::id)
+                .orElseGet(operatorResolver::resolve);
+        return csvImporter.preview(rawBytes, currentUserId, profileValidator, dedupGuard, poolLifecyclePort);
+    }
+
+    /** 逐行提交确认导入的客户记录（每行独立写事务，单行失败不影响其余已成功行）。 */
+    public CustomerCsvImportResultView commitCsvImport(CustomerCsvImportCommitCommand command) {
+        if (command == null) {
+            throw new InvalidParameterException("command 不能为空");
+        }
+        int importedCount = 0;
+        List<CustomerCsvImportError> failures = new ArrayList<>();
+        for (CustomerCsvImportRowData row : command.rows()) {
+            if (row == null) {
+                failures.add(new CustomerCsvImportError(0, "行数据", "导入行不能为空"));
+                continue;
+            }
+            try {
+                this.createCustomer(csvImporter.toCreateCommand(row));
+                importedCount++;
+            } catch (BusinessException | InvalidParameterException ex) {
+                failures.add(new CustomerCsvImportError(row.rowNo(), "导入失败", ex.getMessage()));
+            }
+        }
+        return new CustomerCsvImportResultView(
+                command.rows().size(),
+                importedCount,
+                failures.size(),
+                failures);
     }
 
     /** 供跨模块 CustomerApi 按主键查询单个未删除客户。 */

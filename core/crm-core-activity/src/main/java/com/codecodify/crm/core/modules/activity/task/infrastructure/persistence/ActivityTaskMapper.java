@@ -154,4 +154,31 @@ public interface ActivityTaskMapper extends BaseMapper<ActivityTaskPO> {
                                                              @Param("endExclusive") Instant endExclusive,
                                                              @Param("offset") int offset,
                                                              @Param("limit") int limit);
+
+    /** 统计指定执行人名下尚未完成的待处理任务数量（用于员工离职交接盘点）。 */
+    @Select("""
+            SELECT COUNT(*)
+            FROM crm_activity_task
+            WHERE assignee_user_id = #{assigneeUserId}
+              AND status = 0
+              AND deleted_millis = 0
+            """)
+    long countPendingByAssignee(@Param("assigneeUserId") long assigneeUserId);
+
+    /** 员工离职一键交接：将被交接人名下尚未完成的全部待办任务转交给接收人。 */
+    @Update("""
+            UPDATE crm_activity_task
+            SET assignee_user_id = #{targetUserId},
+                dept_id = #{targetDeptId},
+                updater = #{operator},
+                update_time = #{updateTime}
+            WHERE assignee_user_id = #{fromUserId}
+              AND status = 0
+              AND deleted_millis = 0
+            """)
+    int reassignPendingByAssignee(@Param("fromUserId") long fromUserId,
+                                  @Param("targetUserId") long targetUserId,
+                                  @Param("targetDeptId") Long targetDeptId,
+                                  @Param("operator") long operator,
+                                  @Param("updateTime") Instant updateTime);
 }

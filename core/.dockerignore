@@ -1,0 +1,6 @@
+**/target
+.git
+.idea
+*.log
+*.iml
+crm-core-server/config/application-local.yaml

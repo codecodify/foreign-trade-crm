@@ -66,6 +66,7 @@ class LeadArchitectureTest {
                                 ROOT + ".modules.lead.support.web.binding",
                                 ROOT + ".modules.lead.support.web.response",
                                 "org.springframework.stereotype",
+                                "org.springframework.http",
                                 "org.springframework.web",
                                 "org.springframework.security.access.prepost",
                                 "jakarta.validation",

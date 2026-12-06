@@ -47,6 +47,7 @@ class InquiryArchitectureTest {
                                 ROOT + ".modules.customer.api",
                                 ROOT + ".modules.product.api",
                                 ROOT + ".modules.activity.api",
+                                ROOT + ".modules.infra.api",
                                 ROOT + ".modules.system.api",
                                 ROOT + ".modules.inquiry.support.audit",
                                 ROOT + ".modules.inquiry.support.transaction",

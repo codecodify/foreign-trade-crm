@@ -247,4 +247,31 @@ public interface InquiryMapper extends BaseMapper<InquiryPO> {
     /** 看板询盘首响时长计算行。 */
     record InquiryFirstReplyRow(Long ownerUserId, Instant createTime, Instant firstReplyAt) {
     }
+
+    /** 统计指定负责人名下处于已分配或已回复（status IN (3, 4)）的进行中询盘条数（用于员工离职交接盘点）。 */
+    @Select("""
+            SELECT COUNT(*)
+            FROM crm_inquiry
+            WHERE owner_user_id = #{ownerUserId}
+              AND status IN (3, 4)
+              AND deleted_millis = 0
+            """)
+    long countActiveByOwner(@Param("ownerUserId") long ownerUserId);
+
+    /** 员工离职一键交接：将被交接人名下的进行中询盘全量转交给接收人。 */
+    @Update("""
+            UPDATE crm_inquiry
+            SET owner_user_id = #{targetUserId},
+                dept_id = #{targetDeptId},
+                updater = #{operator},
+                update_time = #{updateTime}
+            WHERE owner_user_id = #{fromUserId}
+              AND status IN (3, 4)
+              AND deleted_millis = 0
+            """)
+    int reassignActiveByOwner(@Param("fromUserId") long fromUserId,
+                              @Param("targetUserId") long targetUserId,
+                              @Param("targetDeptId") Long targetDeptId,
+                              @Param("operator") long operator,
+                              @Param("updateTime") Instant updateTime);
 }

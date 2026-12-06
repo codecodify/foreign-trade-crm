@@ -10,6 +10,11 @@ import com.codecodify.crm.core.modules.customer.api.dto.CustomerDupMatchDto;
 import com.codecodify.crm.core.modules.lead.LeadErrorCodes;
 import com.codecodify.crm.core.modules.lead.api.LeadReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.lead.lead.application.dto.LeadCreateCommand;
+import com.codecodify.crm.core.modules.lead.lead.application.dto.LeadCsvImportCommitCommand;
+import com.codecodify.crm.core.modules.lead.lead.application.dto.LeadCsvImportError;
+import com.codecodify.crm.core.modules.lead.lead.application.dto.LeadCsvImportPreviewView;
+import com.codecodify.crm.core.modules.lead.lead.application.dto.LeadCsvImportResultView;
+import com.codecodify.crm.core.modules.lead.lead.application.dto.LeadCsvImportRowData;
 import com.codecodify.crm.core.modules.lead.lead.application.dto.LeadDuplicateMatchView;
 import com.codecodify.crm.core.modules.lead.lead.application.dto.LeadPageQuery;
 import com.codecodify.crm.core.modules.lead.lead.application.dto.LeadPageView;
@@ -33,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -64,6 +70,7 @@ public class LeadApplicationService {
     private final ActivityApi activityApi;
     private final UserApi userApi;
     private final LeadAccessAuthorizer accessAuthorizer;
+    private final LeadCsvImporter csvImporter;
     private final LeadAuditOperatorResolver operatorResolver;
     private final LeadWriteTransactions writeTransactions;
     private final Clock clock;
@@ -309,6 +316,43 @@ public class LeadApplicationService {
                 }
             }
         });
+    }
+
+    /** 下载线索批量导入 CSV 模板字节流（UTF-8 BOM）。 */
+    public byte[] downloadCsvImportTemplate() {
+        return csvImporter.templateBytes();
+    }
+
+    /** 解析并逐行预校验上传的线索 CSV 文件（自动提示疑似已有客户，但不阻断导入）。 */
+    @Transactional(readOnly = true)
+    public LeadCsvImportPreviewView previewCsvImport(byte[] rawBytes) {
+        return csvImporter.preview(rawBytes, customerApi);
+    }
+
+    /** 逐行提交确认导入的线索记录（每行独立写事务，单行失败不影响其余已成功行）。 */
+    public LeadCsvImportResultView commitCsvImport(LeadCsvImportCommitCommand command) {
+        if (command == null) {
+            throw new InvalidParameterException("command 不能为空");
+        }
+        int importedCount = 0;
+        List<LeadCsvImportError> failures = new ArrayList<>();
+        for (LeadCsvImportRowData row : command.rows()) {
+            if (row == null) {
+                failures.add(new LeadCsvImportError(0, "行数据", "导入行不能为空"));
+                continue;
+            }
+            try {
+                this.createLead(csvImporter.toCreateCommand(row));
+                importedCount++;
+            } catch (BusinessException | InvalidParameterException ex) {
+                failures.add(new LeadCsvImportError(row.rowNo(), "导入失败", ex.getMessage()));
+            }
+        }
+        return new LeadCsvImportResultView(
+                command.rows().size(),
+                importedCount,
+                failures.size(),
+                failures);
     }
 
     /** 供跨模块 LeadApi 按主键查询未删除线索。 */

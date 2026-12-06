@@ -145,6 +145,21 @@ public class ActivityTaskPersistenceAdapter implements ActivityTaskRepository, A
                 .toList();
     }
 
+    @Override
+    public long countPendingByAssignee(long assigneeUserId) {
+        return mapper.countPendingByAssignee(assigneeUserId);
+    }
+
+    @Override
+    public int reassignPendingByAssignee(
+            long fromUserId,
+            long targetUserId,
+            Long targetDeptId,
+            long operator,
+            Instant now) {
+        return mapper.reassignPendingByAssignee(fromUserId, targetUserId, targetDeptId, operator, now);
+    }
+
     private static LambdaQueryWrapper<ActivityTaskPO> buildTaskQuery(
             ActivityTaskPageQuery query,
             Long currentUserId,

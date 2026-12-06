@@ -76,4 +76,31 @@ public interface LeadMapper extends BaseMapper<LeadPO> {
                             @Param("targetDeptId") Long targetDeptId,
                             @Param("operator") long operator,
                             @Param("updateTime") Instant updateTime);
+
+    /** 统计指定负责人名下尚未转化且未作废的线索数量（用于员工离职交接盘点）。 */
+    @Select("""
+            SELECT COUNT(*)
+            FROM crm_lead
+            WHERE owner_user_id = #{ownerUserId}
+              AND status IN (0, 1)
+              AND deleted_millis = 0
+            """)
+    long countActiveByOwner(@Param("ownerUserId") long ownerUserId);
+
+    /** 员工离职一键交接：将该员工名下尚未转化且未作废的线索全量转交给接收人。 */
+    @Update("""
+            UPDATE crm_lead
+            SET owner_user_id = #{targetUserId},
+                dept_id = #{targetDeptId},
+                updater = #{operator},
+                update_time = #{updateTime}
+            WHERE owner_user_id = #{fromUserId}
+              AND status IN (0, 1)
+              AND deleted_millis = 0
+            """)
+    int reassignActiveByOwner(@Param("fromUserId") long fromUserId,
+                              @Param("targetUserId") long targetUserId,
+                              @Param("targetDeptId") Long targetDeptId,
+                              @Param("operator") long operator,
+                              @Param("updateTime") Instant updateTime);
 }

@@ -11,7 +11,7 @@ import org.springframework.context.annotation.FilterType;
 
 /**
  * Order 模块显式装配配置入口。
- * 组件扫描锚定本模块根包并保留 {@link TypeExcludeFilter}，Mapper 扫描仅精确指向持久化包并过滤 {@link Mapper} 注解。
+ * 组件扫描限于本模块根包并保留 {@link TypeExcludeFilter}，Mapper 扫描仅精确指向持久化包并过滤 {@link Mapper} 注解。
  */
 @Configuration(proxyBeanMethods = false)
 @ComponentScan(basePackageClasses = OrderModuleConfiguration.class,

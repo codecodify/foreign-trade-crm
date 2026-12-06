@@ -1,12 +1,17 @@
 package com.codecodify.crm.core.modules.lead.lead.adapter.web;
 
+import com.codecodify.crm.core.common.annotation.OperateLog;
+import com.codecodify.crm.core.common.error.InvalidParameterException;
 import com.codecodify.crm.core.modules.lead.lead.adapter.web.binding.LeadUpdateBinder;
 import com.codecodify.crm.core.modules.lead.lead.adapter.web.request.LeadCreateRequest;
+import com.codecodify.crm.core.modules.lead.lead.adapter.web.request.LeadCsvImportCommitRequest;
 import com.codecodify.crm.core.modules.lead.lead.adapter.web.request.LeadDisqualifyRequest;
 import com.codecodify.crm.core.modules.lead.lead.adapter.web.request.LeadPageRequest;
 import com.codecodify.crm.core.modules.lead.lead.adapter.web.request.LeadReopenRequest;
 import com.codecodify.crm.core.modules.lead.lead.adapter.web.request.LeadTransferRequest;
 import com.codecodify.crm.core.modules.lead.lead.adapter.web.request.LeadTransformRequest;
+import com.codecodify.crm.core.modules.lead.lead.adapter.web.response.LeadCsvImportPreviewResponse;
+import com.codecodify.crm.core.modules.lead.lead.adapter.web.response.LeadCsvImportResultResponse;
 import com.codecodify.crm.core.modules.lead.lead.adapter.web.response.LeadDuplicateMatchResponse;
 import com.codecodify.crm.core.modules.lead.lead.adapter.web.response.LeadPageResponse;
 import com.codecodify.crm.core.modules.lead.lead.adapter.web.response.LeadResponse;
@@ -17,6 +22,9 @@ import com.codecodify.crm.core.modules.lead.support.web.response.IdResponse;
 import com.codecodify.crm.core.modules.lead.support.web.response.MutationResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,8 +34,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.JsonNode;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -37,6 +48,8 @@ import java.util.List;
 @RequestMapping("/admin-api/lead")
 @RequiredArgsConstructor
 public class LeadController {
+
+    private static final MediaType CSV_UTF8 = new MediaType("text", "csv", StandardCharsets.UTF_8);
 
     private final LeadApplicationService leadService;
     private final LeadUpdateBinder updateBinder;
@@ -109,5 +122,37 @@ public class LeadController {
     public MutationResponse transfer(@Valid @RequestBody LeadTransferRequest request) {
         leadService.transferLead(request.id(), request.targetOwnerUserId());
         return MutationResponse.OK;
+    }
+
+    /** 下载线索批量导入 CSV 模板（UTF-8 BOM）。 */
+    @GetMapping("/import/template")
+    @PreAuthorize("@permission.hasPermission('lead:lead:import')")
+    public ResponseEntity<byte[]> downloadImportTemplate() {
+        return ResponseEntity.ok()
+                .contentType(CSV_UTF8)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"lead-import-template.csv\"")
+                .body(leadService.downloadCsvImportTemplate());
+    }
+
+    /** 解析并预校验上传的线索 CSV 文件。 */
+    @PostMapping("/import/preview")
+    @PreAuthorize("@permission.hasPermission('lead:lead:import')")
+    public LeadCsvImportPreviewResponse previewImport(@RequestParam("file") MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new InvalidParameterException("请先选择需要导入的 CSV 文件");
+        }
+        try {
+            return LeadCsvImportPreviewResponse.from(leadService.previewCsvImport(file.getBytes()));
+        } catch (IOException ex) {
+            throw new InvalidParameterException("读取上传 CSV 文件失败：" + ex.getMessage());
+        }
+    }
+
+    /** 提交确认导入的线索记录。 */
+    @PostMapping("/import/commit")
+    @PreAuthorize("@permission.hasPermission('lead:lead:import')")
+    @OperateLog(module = "lead", type = "import", action = "import")
+    public LeadCsvImportResultResponse commitImport(@Valid @RequestBody LeadCsvImportCommitRequest request) {
+        return LeadCsvImportResultResponse.from(leadService.commitCsvImport(request.toCommand()));
     }
 }

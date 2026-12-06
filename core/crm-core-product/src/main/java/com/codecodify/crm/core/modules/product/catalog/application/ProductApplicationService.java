@@ -6,6 +6,11 @@ import com.codecodify.crm.core.modules.product.ProductErrorCodes;
 import com.codecodify.crm.core.modules.product.api.ProductReferenceDeleteGuard;
 import com.codecodify.crm.core.modules.product.catalog.application.dto.PriceTierCommand;
 import com.codecodify.crm.core.modules.product.catalog.application.dto.ProductCreateCommand;
+import com.codecodify.crm.core.modules.product.catalog.application.dto.ProductCsvImportCommitCommand;
+import com.codecodify.crm.core.modules.product.catalog.application.dto.ProductCsvImportError;
+import com.codecodify.crm.core.modules.product.catalog.application.dto.ProductCsvImportPreviewView;
+import com.codecodify.crm.core.modules.product.catalog.application.dto.ProductCsvImportResultView;
+import com.codecodify.crm.core.modules.product.catalog.application.dto.ProductCsvImportRowData;
 import com.codecodify.crm.core.modules.product.catalog.application.dto.ProductPageQuery;
 import com.codecodify.crm.core.modules.product.catalog.application.dto.ProductPageView;
 import com.codecodify.crm.core.modules.product.catalog.application.dto.ProductPriceEvaluationView;
@@ -33,6 +38,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -57,6 +63,7 @@ public class ProductApplicationService {
     private final ProductCategoryQueryPort categoryQueries;
     private final List<ProductReferenceDeleteGuard> deleteGuards;
     private final ProductPriceAccessGuard priceAccessGuard;
+    private final ProductCsvImporter csvImporter;
     private final ProductAuditOperatorResolver operatorResolver;
     private final ProductWriteTransactions writeTransactions;
     private final Clock clock;
@@ -260,6 +267,43 @@ public class ProductApplicationService {
                 recommendedPrice,
                 scaledQuoted,
                 belowFloor);
+    }
+
+    /** 下载产品批量导入 CSV 模板字节流（UTF-8 BOM）。 */
+    public byte[] downloadCsvImportTemplate() {
+        return csvImporter.templateBytes();
+    }
+
+    /** 解析并逐行预校验上传的产品 CSV 文件（含分类匹配、SKU 去重与底价/成本价权限校验）。 */
+    @Transactional(readOnly = true)
+    public ProductCsvImportPreviewView previewCsvImport(byte[] rawBytes) {
+        return csvImporter.preview(rawBytes, categoryQueries, productQueries, priceAccessGuard);
+    }
+
+    /** 逐行提交确认导入的产品记录（每行独立写事务，单行失败不影响其余已成功行）。 */
+    public ProductCsvImportResultView commitCsvImport(ProductCsvImportCommitCommand command) {
+        if (command == null) {
+            throw new InvalidParameterException("command 不能为空");
+        }
+        int importedCount = 0;
+        List<ProductCsvImportError> failures = new ArrayList<>();
+        for (ProductCsvImportRowData row : command.rows()) {
+            if (row == null) {
+                failures.add(new ProductCsvImportError(0, "行数据", "导入行不能为空"));
+                continue;
+            }
+            try {
+                this.createProduct(csvImporter.toCreateCommand(row));
+                importedCount++;
+            } catch (BusinessException | InvalidParameterException ex) {
+                failures.add(new ProductCsvImportError(row.rowNo(), "导入失败", ex.getMessage()));
+            }
+        }
+        return new ProductCsvImportResultView(
+                command.rows().size(),
+                importedCount,
+                failures.size(),
+                failures);
     }
 
     /** 供跨模块 ProductApi 按主键查询产品（含价格阶梯）。 */

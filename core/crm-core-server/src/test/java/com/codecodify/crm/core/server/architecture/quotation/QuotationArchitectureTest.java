@@ -46,6 +46,7 @@ class QuotationArchitectureTest {
                                 ROOT + ".modules.customer.api",
                                 ROOT + ".modules.product.api",
                                 ROOT + ".modules.activity.api",
+                                ROOT + ".modules.infra.api",
                                 ROOT + ".modules.system.api",
                                 ROOT + ".modules.quotation.support.audit",
                                 ROOT + ".modules.quotation.support.transaction",

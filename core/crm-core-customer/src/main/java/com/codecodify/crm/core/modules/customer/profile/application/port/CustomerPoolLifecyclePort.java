@@ -25,4 +25,9 @@ public interface CustomerPoolLifecyclePort {
     default List<CustomerView> listExpiringCustomers() {
         return List.of();
     }
+
+    /** 查询指定员工当前仍可新建或领取的私海客户剩余名额。 */
+    default int remainingPrivateQuota(long ownerUserId) {
+        return Integer.MAX_VALUE;
+    }
 }

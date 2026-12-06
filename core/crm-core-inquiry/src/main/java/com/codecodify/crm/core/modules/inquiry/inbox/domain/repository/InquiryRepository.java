@@ -50,4 +50,15 @@ public interface InquiryRepository {
             Long targetDeptId,
             long operator,
             Instant now);
+
+    /** 统计指定负责人名下处于已分配或已回复（status IN (3, 4)）的进行中询盘条数。 */
+    long countActiveByOwner(long ownerUserId);
+
+    /** 员工离职交接时将被交接人名下的进行中询盘批量转给接收人。 */
+    int reassignActiveByOwner(
+            long fromUserId,
+            long targetUserId,
+            Long targetDeptId,
+            long operator,
+            Instant now);
 }

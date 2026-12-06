@@ -69,7 +69,7 @@ class CodeStyleAndOodConventionTest {
     @Test
     void applicationServicesInSameSubdomainDoNotDirectlyCoupledToEachOther() {
         // 同一子域下的多个 ApplicationService 之间禁止直接互相依赖；
-        // 共享的权限守卫、校验或领域规则应下沉为同包 package-private 组件或领域模型。
+        // 共享的权限守卫、校验或领域规则应提取为同包 package-private 组件或放入领域模型。
         var violations = new ArrayList<String>();
         for (JavaClass origin : PRODUCTION) {
             if (!origin.getSimpleName().endsWith("ApplicationService")

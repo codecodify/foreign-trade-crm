@@ -68,12 +68,18 @@ class ProductAndCategoryApplicationServiceTest {
         guardCtor.setAccessible(true);
         Object priceGuard = guardCtor.newInstance(categoryRepository, permissionChecker);
 
+        Class<?> importerClass = Class.forName(
+                "com.codecodify.crm.core.modules.product.catalog.application.ProductCsvImporter");
+        Constructor<?> importerCtor = importerClass.getDeclaredConstructor();
+        importerCtor.setAccessible(true);
+        Object csvImporter = importerCtor.newInstance();
+
         Constructor<ProductApplicationService> serviceCtor =
                 (Constructor<ProductApplicationService>) ProductApplicationService.class.getDeclaredConstructors()[0];
         serviceCtor.setAccessible(true);
         productService = serviceCtor.newInstance(
                 productRepository, productQueries, categoryQueries, List.of(),
-                priceGuard, operatorResolver, writeTransactions, clock);
+                priceGuard, csvImporter, operatorResolver, writeTransactions, clock);
 
         when(categoryRepository.lockById(100L)).thenReturn(Optional.of(
                 ProductCategory.restore(100L, 0L, "0", "光伏组件", "SOLAR", 10L, 1, CategoryStatus.ENABLED)));

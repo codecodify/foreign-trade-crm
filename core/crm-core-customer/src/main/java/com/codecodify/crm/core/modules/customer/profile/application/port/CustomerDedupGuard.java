@@ -27,4 +27,19 @@ public interface CustomerDedupGuard {
             String email,
             String mobile,
             String whatsapp);
+
+    /** CSV 批量导入预览阶段查重提示：检查是否命中黑名单、精确重复或模糊相似客户。 */
+    default PreviewDuplicateOutcome previewDuplicatesBeforeCustomerCreate(
+            String companyName,
+            String website,
+            String contactEmail,
+            String contactMobile,
+            String contactWhatsapp) {
+        return PreviewDuplicateOutcome.NONE;
+    }
+
+    /** 导入预览查重结论（blocked=true 表示正式导入时将被拦截）。 */
+    record PreviewDuplicateOutcome(boolean blocked, String message) {
+        public static final PreviewDuplicateOutcome NONE = new PreviewDuplicateOutcome(false, null);
+    }
 }

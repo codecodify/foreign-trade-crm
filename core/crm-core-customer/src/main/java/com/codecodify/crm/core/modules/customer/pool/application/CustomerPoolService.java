@@ -384,6 +384,18 @@ public class CustomerPoolService implements CustomerPoolLifecyclePort {
     }
 
     @Override
+    public int remainingPrivateQuota(long ownerUserId) {
+        CustomerPoolPolicy policy = quotaValidator.getPolicy();
+        int maxCount = policy.maxOwnerCount();
+        if (maxCount <= 0) {
+            return Integer.MAX_VALUE;
+        }
+        long currentOwned = customerRepository.countActivePrivateByOwner(ownerUserId, policy.dealCountInLimit());
+        long remaining = Math.max(0L, (long) maxCount - currentOwned);
+        return (int) Math.min(Integer.MAX_VALUE, remaining);
+    }
+
+    @Override
     public int recycleExpiredCustomers(int batchSize) {
         if (batchSize <= 0) {
             throw new InvalidParameterException("batchSize 必须大于 0");
@@ -409,6 +421,21 @@ public class CustomerPoolService implements CustomerPoolLifecyclePort {
             }
         }
         return recycled;
+    }
+
+    /** 管理员在配置页手动立即执行一轮公海超期客户回收（每批 100 条，最多 20 批）。 */
+    public int recycleExpiredCustomersNow() {
+        return dataPermissionApi.callWithSystemBypass(Set.of(BIZ_TYPE_CUSTOMER), () -> {
+            int total = 0;
+            for (int round = 0; round < 20; round++) {
+                int recycled = recycleExpiredCustomers(100);
+                total += recycled;
+                if (recycled < 100) {
+                    break;
+                }
+            }
+            return total;
+        });
     }
 
     private boolean recycleSingleCustomer(long customerId, Instant now) {

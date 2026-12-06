@@ -9,7 +9,11 @@ spring:
     init:
       mode: never
   flyway:
-    locations: classpath:db/migration/system,classpath:db/migration/customer,classpath:db/migration/activity,classpath:db/migration/product,classpath:db/migration/lead,classpath:db/migration/inquiry,classpath:db/migration/opportunity,classpath:db/migration/quotation,classpath:db/migration/order,classpath:db/migration/receipt,classpath:db/migration/statistics
+    locations: classpath:db/migration/system,classpath:db/migration/infra,classpath:db/migration/customer,classpath:db/migration/activity,classpath:db/migration/product,classpath:db/migration/lead,classpath:db/migration/inquiry,classpath:db/migration/opportunity,classpath:db/migration/quotation,classpath:db/migration/order,classpath:db/migration/receipt,classpath:db/migration/statistics,classpath:db/migration/mail
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 25MB
 
 server:
   forward-headers-strategy: native
@@ -25,3 +29,28 @@ mybatis-plus:
       logic-delete-field: deletedMillis
       logic-not-delete-value: 0
       logic-delete-value: "CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000 AS UNSIGNED)"
+
+crm:
+  scheduling:
+    enabled: true
+  demo:
+    seed:
+      enabled: ${CRM_DEMO_SEED_ENABLED:false}
+  system:
+    security:
+      admin-initial-password: ${CRM_ADMIN_INITIAL_PASSWORD:}
+  infra:
+    file:
+      storage-dir: ${CRM_FILE_STORAGE_DIR:./data/crm-files}
+      max-size-bytes: ${CRM_FILE_MAX_SIZE_BYTES:10485760}
+  customer:
+    pool:
+      recycle:
+        cron: "0 15 2 * * *"
+  mail:
+    secret-key: ${CRM_SECRET_KEY:}
+    allow-loopback-hosts: false
+    sync:
+      enabled: ${CRM_MAIL_SYNC_ENABLED:true}
+      interval-ms: 600000
+      initial-delay-ms: 120000

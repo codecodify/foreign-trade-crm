@@ -43,4 +43,15 @@ public interface ActivityTaskRepository {
 
     /** 加锁检查指定业务对象（bizType + bizId）下是否存在未删除的待办任务（供删除业务单据前的关联检查使用）。 */
     boolean existsActiveByBizForUpdate(String bizType, long bizId);
+
+    /** 统计指定执行人名下处于待处理（status = 0）状态的任务数。 */
+    long countPendingByAssignee(long assigneeUserId);
+
+    /** 员工离职交接时将被交接人名下全部未完成待办任务批量转给接收人。 */
+    int reassignPendingByAssignee(
+            long fromUserId,
+            long targetUserId,
+            Long targetDeptId,
+            long operator,
+            Instant now);
 }

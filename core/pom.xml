@@ -19,6 +19,8 @@
         <module>crm-core-common</module>
         <module>crm-core-system-api</module>
         <module>crm-core-system</module>
+        <module>crm-core-infra-api</module>
+        <module>crm-core-infra</module>
         <module>crm-core-customer-api</module>
         <module>crm-core-customer</module>
         <module>crm-core-activity-api</module>
@@ -38,6 +40,7 @@
         <module>crm-core-receipt-api</module>
         <module>crm-core-receipt</module>
         <module>crm-core-statistics</module>
+        <module>crm-core-mail</module>
         <module>crm-core-composition</module>
         <module>crm-core-server</module>
     </modules>
@@ -47,6 +50,8 @@
         <mybatis-plus.version>3.5.17</mybatis-plus.version>
         <mybatis-spring.version>4.0.0</mybatis-spring.version>
         <archunit.version>1.5.0</archunit.version>
+        <jsoup.version>1.19.1</jsoup.version>
+        <greenmail.version>2.1.3</greenmail.version>
     </properties>
     <dependencyManagement>
         <dependencies>
@@ -63,6 +68,16 @@
             <dependency>
                 <groupId>com.codecodify.crm</groupId>
                 <artifactId>crm-core-system</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.codecodify.crm</groupId>
+                <artifactId>crm-core-infra-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.codecodify.crm</groupId>
+                <artifactId>crm-core-infra</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -159,6 +174,22 @@
                 <groupId>com.codecodify.crm</groupId>
                 <artifactId>crm-core-statistics</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.codecodify.crm</groupId>
+                <artifactId>crm-core-mail</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.jsoup</groupId>
+                <artifactId>jsoup</artifactId>
+                <version>${jsoup.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.icegreen</groupId>
+                <artifactId>greenmail-junit5</artifactId>
+                <version>${greenmail.version}</version>
+                <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>com.codecodify.crm</groupId>

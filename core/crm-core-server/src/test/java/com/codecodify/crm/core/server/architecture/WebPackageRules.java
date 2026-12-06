@@ -30,6 +30,10 @@ public final class WebPackageRules {
             "com.codecodify.crm.core.modules.order.support.web.binding";
     public static final String RECEIPT_SUPPORT_BINDING =
             "com.codecodify.crm.core.modules.receipt.support.web.binding";
+    public static final String INFRA_SUPPORT_BINDING =
+            "com.codecodify.crm.core.modules.infra.support.web.binding";
+    public static final String MAIL_SUPPORT_BINDING =
+            "com.codecodify.crm.core.modules.mail.support.web.binding";
     public static final String STRICT_INTEGER_DESERIALIZER =
             SUPPORT_BINDING + ".StrictIntegerDeserializer";
     public static final String STRICT_CUSTOMER_ID_DESERIALIZER =
@@ -68,6 +72,12 @@ public final class WebPackageRules {
             RECEIPT_SUPPORT_BINDING + ".StrictReceiptIdDeserializer";
     public static final String STRICT_RECEIPT_INTEGER_DESERIALIZER =
             RECEIPT_SUPPORT_BINDING + ".StrictReceiptIntegerDeserializer";
+    public static final String STRICT_INFRA_ID_DESERIALIZER =
+            INFRA_SUPPORT_BINDING + ".StrictInfraIdDeserializer";
+    public static final String STRICT_MAIL_ID_DESERIALIZER =
+            MAIL_SUPPORT_BINDING + ".StrictMailIdDeserializer";
+    public static final String STRICT_MAIL_INTEGER_DESERIALIZER =
+            MAIL_SUPPORT_BINDING + ".StrictMailIntegerDeserializer";
     private static final Set<String> REQUEST_JSON_TYPES = Set.of(
             "tools.jackson.databind.KeyDeserializer$None",
             "tools.jackson.databind.ValueDeserializer$None",
@@ -90,7 +100,10 @@ public final class WebPackageRules {
             STRICT_ORDER_ID_DESERIALIZER,
             STRICT_ORDER_INTEGER_DESERIALIZER,
             STRICT_RECEIPT_ID_DESERIALIZER,
-            STRICT_RECEIPT_INTEGER_DESERIALIZER);
+            STRICT_RECEIPT_INTEGER_DESERIALIZER,
+            STRICT_INFRA_ID_DESERIALIZER,
+            STRICT_MAIL_ID_DESERIALIZER,
+            STRICT_MAIL_INTEGER_DESERIALIZER);
 
     private WebPackageRules() {
     }
@@ -127,7 +140,7 @@ public final class WebPackageRules {
                                 SUPPORT_BINDING, CUSTOMER_SUPPORT_BINDING, ACTIVITY_SUPPORT_BINDING,
                                 PRODUCT_SUPPORT_BINDING, LEAD_SUPPORT_BINDING, INQUIRY_SUPPORT_BINDING,
                                 OPPORTUNITY_SUPPORT_BINDING, QUOTATION_SUPPORT_BINDING, ORDER_SUPPORT_BINDING,
-                                RECEIPT_SUPPORT_BINDING, dtoRoot,
+                                RECEIPT_SUPPORT_BINDING, INFRA_SUPPORT_BINDING, MAIL_SUPPORT_BINDING, dtoRoot,
                                 "jakarta.validation", "tools.jackson.databind.annotation"), REQUEST_JSON_TYPES))
                 .allowEmptyShould(true).check(production);
         classes().that().resideInAPackage(webRoot + ".response..")
@@ -135,7 +148,8 @@ public final class WebPackageRules {
                         Set.of("java", webRoot + ".response", SUPPORT_BINDING, CUSTOMER_SUPPORT_BINDING,
                                 ACTIVITY_SUPPORT_BINDING, PRODUCT_SUPPORT_BINDING, LEAD_SUPPORT_BINDING,
                                 INQUIRY_SUPPORT_BINDING, OPPORTUNITY_SUPPORT_BINDING, QUOTATION_SUPPORT_BINDING,
-                                ORDER_SUPPORT_BINDING, RECEIPT_SUPPORT_BINDING, dtoRoot),
+                                ORDER_SUPPORT_BINDING, RECEIPT_SUPPORT_BINDING, INFRA_SUPPORT_BINDING,
+                                MAIL_SUPPORT_BINDING, dtoRoot),
                         additionalResponseTypes))
                 .allowEmptyShould(true).check(production);
     }
@@ -147,7 +161,7 @@ public final class WebPackageRules {
                                 CUSTOMER_SUPPORT_BINDING, ACTIVITY_SUPPORT_BINDING, PRODUCT_SUPPORT_BINDING,
                                 LEAD_SUPPORT_BINDING, INQUIRY_SUPPORT_BINDING, OPPORTUNITY_SUPPORT_BINDING,
                                 QUOTATION_SUPPORT_BINDING, ORDER_SUPPORT_BINDING, RECEIPT_SUPPORT_BINDING,
-                                dtoRoot, "org.springframework.stereotype",
+                                INFRA_SUPPORT_BINDING, MAIL_SUPPORT_BINDING, dtoRoot, "org.springframework.stereotype",
                                 "tools.jackson"), Set.of()))
                 .allowEmptyShould(true).check(production);
     }

@@ -20,8 +20,10 @@ class ModuleArchitectureTest {
             Map.entry("common", Set.of()),
             Map.entry("system-api", Set.of("common")),
             Map.entry("system", Set.of("system-api", "common")),
+            Map.entry("infra-api", Set.of("common")),
+            Map.entry("infra", Set.of("infra-api", "system-api", "common")),
             Map.entry("customer-api", Set.of("common")),
-            Map.entry("customer", Set.of("customer-api", "system-api", "common")),
+            Map.entry("customer", Set.of("customer-api", "infra-api", "system-api", "common")),
             Map.entry("activity-api", Set.of("common")),
             Map.entry("activity", Set.of("activity-api", "customer-api", "system-api", "common")),
             Map.entry("product-api", Set.of("common")),
@@ -30,26 +32,27 @@ class ModuleArchitectureTest {
             Map.entry("lead", Set.of("lead-api", "customer-api", "activity-api", "system-api", "common")),
             Map.entry("inquiry-api", Set.of("common")),
             Map.entry("inquiry", Set.of("inquiry-api", "lead-api", "customer-api", "product-api",
-                    "activity-api", "system-api", "common")),
+                    "activity-api", "infra-api", "system-api", "common")),
             Map.entry("opportunity-api", Set.of("common")),
             Map.entry("opportunity", Set.of("opportunity-api", "customer-api", "product-api",
                     "activity-api", "system-api", "common")),
             Map.entry("quotation-api", Set.of("common")),
             Map.entry("quotation", Set.of("quotation-api", "opportunity-api", "customer-api",
-                    "product-api", "activity-api", "system-api", "common")),
+                    "product-api", "activity-api", "infra-api", "system-api", "common")),
             Map.entry("order-api", Set.of("common")),
             Map.entry("order", Set.of("order-api", "quotation-api", "opportunity-api",
-                    "customer-api", "product-api", "system-api", "common")),
+                    "customer-api", "product-api", "infra-api", "system-api", "common")),
             Map.entry("receipt-api", Set.of("common")),
             Map.entry("receipt", Set.of("receipt-api", "order-api", "customer-api",
                     "activity-api", "system-api", "common")),
             Map.entry("statistics", Set.of("inquiry-api", "opportunity-api", "order-api", "receipt-api",
                     "customer-api", "activity-api", "system-api", "common")),
-            Map.entry("composition", Set.of("system", "system-api", "customer", "customer-api",
+            Map.entry("mail", Set.of("customer-api", "inquiry-api", "system-api", "common")),
+            Map.entry("composition", Set.of("system", "system-api", "infra", "infra-api", "customer", "customer-api",
                     "activity", "activity-api", "product", "product-api", "lead", "lead-api",
                     "inquiry", "inquiry-api", "opportunity", "opportunity-api",
                     "quotation", "quotation-api", "order", "order-api",
-                    "receipt", "receipt-api", "statistics", "common")),
+                    "receipt", "receipt-api", "statistics", "mail", "common")),
             Map.entry("server", Set.of("composition")));
 
     @Test
@@ -82,6 +85,10 @@ class ModuleArchitectureTest {
         classes().that().resideInAPackage(ROOT + ".modules.system.api..")
                 .should().onlyDependOnClassesThat()
                 .resideInAnyPackage("java..", ROOT + ".common..", ROOT + ".modules.system.api..")
+                .allowEmptyShould(true).check(PRODUCTION);
+        classes().that().resideInAPackage(ROOT + ".modules.infra.api..")
+                .should().onlyDependOnClassesThat()
+                .resideInAnyPackage("java..", ROOT + ".common..", ROOT + ".modules.infra.api..")
                 .allowEmptyShould(true).check(PRODUCTION);
         classes().that().resideInAPackage(ROOT + ".modules.customer.api..")
                 .should().onlyDependOnClassesThat()
@@ -125,6 +132,8 @@ class ModuleArchitectureTest {
         if (isInPackage(type, ROOT + ".common")) return "common";
         if (isInPackage(type, ROOT + ".modules.system.api")) return "system-api";
         if (isInPackage(type, ROOT + ".modules.system")) return "system";
+        if (isInPackage(type, ROOT + ".modules.infra.api")) return "infra-api";
+        if (isInPackage(type, ROOT + ".modules.infra")) return "infra";
         if (isInPackage(type, ROOT + ".modules.customer.api")) return "customer-api";
         if (isInPackage(type, ROOT + ".modules.customer")) return "customer";
         if (isInPackage(type, ROOT + ".modules.activity.api")) return "activity-api";
@@ -144,6 +153,7 @@ class ModuleArchitectureTest {
         if (isInPackage(type, ROOT + ".modules.receipt.api")) return "receipt-api";
         if (isInPackage(type, ROOT + ".modules.receipt")) return "receipt";
         if (isInPackage(type, ROOT + ".modules.statistics")) return "statistics";
+        if (isInPackage(type, ROOT + ".modules.mail")) return "mail";
         if (isInPackage(type, ROOT + ".composition")) return "composition";
         if (isInPackage(type, ROOT + ".server")) return "server";
         throw new AssertionError("生产类型缺少模块归属：" + type.getName());

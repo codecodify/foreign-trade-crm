@@ -72,12 +72,18 @@ class LeadApplicationServiceTest {
         Object accessAuthorizer = authorizerCtor.newInstance(
                 currentUserAccessor, userApi, deptApi, dataPermissionApi);
 
+        Class<?> importerClass = Class.forName(
+                "com.codecodify.crm.core.modules.lead.lead.application.LeadCsvImporter");
+        Constructor<?> importerCtor = importerClass.getDeclaredConstructor();
+        importerCtor.setAccessible(true);
+        Object csvImporter = importerCtor.newInstance();
+
         Constructor<LeadApplicationService> serviceCtor =
                 (Constructor<LeadApplicationService>) LeadApplicationService.class.getDeclaredConstructors()[0];
         serviceCtor.setAccessible(true);
         leadService = serviceCtor.newInstance(
                 leadRepository, leadQueries, List.of(), customerApi, activityApi, userApi,
-                accessAuthorizer, operatorResolver, writeTransactions, clock);
+                accessAuthorizer, csvImporter, operatorResolver, writeTransactions, clock);
     }
 
     @Test

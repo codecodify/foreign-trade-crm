@@ -34,4 +34,15 @@ public interface LeadRepository {
             Long targetDeptId,
             long operator,
             Instant now);
+
+    /** 统计指定负责人名下处于未跟进或跟进中（status IN (0, 1)）的线索条数。 */
+    long countActiveByOwner(long ownerUserId);
+
+    /** 员工离职交接时将被交接人名下的跟进中线索批量转给接收人。 */
+    int reassignActiveByOwner(
+            long fromUserId,
+            long targetUserId,
+            Long targetDeptId,
+            long operator,
+            Instant now);
 }
