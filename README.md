@@ -7,6 +7,7 @@
 *Self-hosted open-source Foreign Trade / Export CRM built with Java 25, Spring Boot 4, React 19, MySQL 8 & Docker.*
 
 <p>
+  <a href="https://crm-demo.codecodify.com"><img src="https://img.shields.io/badge/Online%20Demo-Live-brightgreen.svg" alt="Online Demo"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="AGPL-3.0 License"></a>
   <img src="https://img.shields.io/badge/Java-25-orange.svg" alt="Java 25">
   <img src="https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F.svg" alt="Spring Boot 4.1">
@@ -16,6 +17,7 @@
 </p>
 
 <p>
+  <a href="#在线演示">在线演示</a> ·
   <a href="#为什么选择-foreign-trade-crm">为什么选择我们</a> ·
   <a href="#业务主线一览">业务主线</a> ·
   <a href="#核心功能">核心功能</a> ·
@@ -26,6 +28,14 @@
 </p>
 
 </div>
+
+---
+
+## 在线演示
+
+- **演示地址**：[https://crm-demo.codecodify.com](https://crm-demo.codecodify.com)
+- **体验账号**：`admin` / `admin123`
+- **数据说明**：已内置外贸示例数据（企业抬头、多币种银行账户、产品、客户、线索、询盘与待办），演示环境**每天凌晨 04:00 自动重置**，请勿修改体验账号密码或录入真实敏感资料。
 
 ---
 
